@@ -1,0 +1,805 @@
+[
+ {
+  "at": "2026-11-29T08:57:13.283Z",
+  "id": "WEB-AUTH-01",
+  "title": "Trang đăng nhập hiển thị",
+  "status": "PASS",
+  "file": "screenshots/web/00-login.png"
+ },
+ {
+  "at": "2026-11-29T08:57:14.265Z",
+  "id": "WEB-AUTH-02",
+  "title": "Sai mật khẩu bị từ chối, vẫn ở trang đăng nhập",
+  "status": "PASS",
+  "detail": "Email hoặc mật khẩu không đúng.",
+  "file": "screenshots/web/01-login-invalid.png"
+ },
+ {
+  "at": "2026-11-29T08:57:30.339Z",
+  "id": "WEB-AUTH-03",
+  "title": "Đăng nhập quản trị viên vào bảng điều khiển",
+  "status": "PASS",
+  "url": "/app/dashboard",
+  "file": "screenshots/web/02-login-success-dashboard.png"
+ },
+ {
+  "at": "2026-11-29T08:57:30.420Z",
+  "id": "WEB-RT-01",
+  "title": "Header báo kênh realtime đang kết nối trực tiếp",
+  "status": "PASS",
+  "detail": "Cập nhật trực tiếp",
+  "file": "screenshots/web/03-realtime-indicator.png"
+ },
+ {
+  "at": "2026-11-29T08:57:46.282Z",
+  "id": "WEB-TAB-dashboard",
+  "title": "Mở phân hệ Tổng quan vận hành",
+  "status": "PASS",
+  "heading": "10 công việc quá hạn",
+  "flags": {
+   "undefined": false,
+   "NaN": false,
+   "null": false,
+   "chars": 48000
+  },
+  "alerts": [],
+  "problems": [],
+  "file": "screenshots/web/10-dashboard.png"
+ },
+ {
+  "at": "2026-11-29T08:58:02.158Z",
+  "id": "WEB-TAB-work-queue",
+  "title": "Mở phân hệ Danh sách công việc",
+  "status": "FAIL",
+  "heading": "Công việc cần xử lý",
+  "flags": {
+   "undefined": false,
+   "NaN": false,
+   "null": false,
+   "chars": 11872
+  },
+  "alerts": [
+   "Không tải được một số dữ liệu: manifests/2e1dd1ba-fdbb-4b72-ac8e-e137dbbfdbfd: Yêu cầu không thể được xử lý. | manifests/85fa822b-74bb-4907-9be2-a543254c19d8: Yêu cầu không thể được xử lý. | manifests/581c41d1-3c19-40be-aa79-75f34b51113d: Yêu cầu không thể được xử lý. | manifests/9b5dedc2-3f93-4c90-89dc-4b6816302784: Yêu cầu không thể được xử lý. | manifests/6e6cd353-29ed-4ea8-8e2a-611d161bee25: Y … [rút gọn, độ dài gốc 6066 ký tự, 57 mục]"
+  ],
+  "problems": {
+   "count": 57,
+   "byKind": {
+    "http-429": 57
+   },
+   "firstOfEachKind": [
+    "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+   ],
+   "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+  },
+  "file": "screenshots/web/11-work-queue.png"
+ },
+ {
+  "at": "2026-11-29T08:58:18.004Z",
+  "id": "WEB-TAB-manifests",
+  "title": "Mở phân hệ Manifest",
+  "status": "FAIL",
+  "heading": "Manifest và vận đơn",
+  "flags": {
+   "undefined": false,
+   "NaN": false,
+   "null": false,
+   "chars": 95587
+  },
+  "alerts": [
+   "Không tải được một số dữ liệu: manifests/bb0973fe-f3e0-434f-8d4c-4797940cae0a: Yêu cầu không thể được xử lý. | manifests/2f462a2a-9a93-42cd-bb3d-8503a061932f: Yêu cầu không thể được xử lý. | manifests/305f5a49-a332-4c6e-a26c-e73f6cdbcdb3: Yêu cầu không thể được xử lý. | manifests/a157e63a-3ce2-4753-965f-5121b86dd61e: Yêu cầu không thể được xử lý. | manifests/b64e1691-5624-438d-a8f1-94f31051a260: Y … [rút gọn, độ dài gốc 69646 ký tự, 619 mục]",
+   "Chi tiết chưa tải đầy đủ. Chưa xác nhận dữ liệu liên quan.\n\nTải lại chi tiết"
+  ],
+  "problems": {
+   "count": 619,
+   "byKind": {
+    "http-429": 619
+   },
+   "firstOfEachKind": [
+    "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+   ],
+   "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+  },
+  "file": "screenshots/web/12-manifests.png"
+ },
+ {
+  "at": "2026-11-29T08:58:33.894Z",
+  "id": "WEB-TAB-containers",
+  "title": "Mở phân hệ Container",
+  "status": "FAIL",
+  "heading": "Container",
+  "flags": {
+   "undefined": false,
+   "NaN": false,
+   "null": false,
+   "chars": 94625
+  },
+  "alerts": [
+   "Không tải được một số dữ liệu: manifests/bb0973fe-f3e0-434f-8d4c-4797940cae0a: Yêu cầu không thể được xử lý. | manifests/2f462a2a-9a93-42cd-bb3d-8503a061932f: Yêu cầu không thể được xử lý. | manifests/305f5a49-a332-4c6e-a26c-e73f6cdbcdb3: Yêu cầu không thể được xử lý. | manifests/a157e63a-3ce2-4753-965f-5121b86dd61e: Yêu cầu không thể được xử lý. | manifests/b64e1691-5624-438d-a8f1-94f31051a260: Y … [rút gọn, độ dài gốc 69646 ký tự, 619 mục]"
+  ],
+  "problems": {
+   "count": 619,
+   "byKind": {
+    "http-429": 619
+   },
+   "firstOfEachKind": [
+    "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+   ],
+   "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+  },
+  "file": "screenshots/web/13-containers.png"
+ },
+ {
+  "at": "2026-11-29T08:58:49.758Z",
+  "id": "WEB-TAB-movement-orders",
+  "title": "Mở phân hệ Lệnh di chuyển",
+  "status": "FAIL",
+  "heading": "Movement Order — Lệnh cho phép container di chuyển về ICD",
+  "flags": {
+   "undefined": false,
+   "NaN": false,
+   "null": false,
+   "chars": 96733
+  },
+  "alerts": [
+   "Không tải được một số dữ liệu: manifests/bb0973fe-f3e0-434f-8d4c-4797940cae0a: Yêu cầu không thể được xử lý. | manifests/2f462a2a-9a93-42cd-bb3d-8503a061932f: Yêu cầu không thể được xử lý. | manifests/305f5a49-a332-4c6e-a26c-e73f6cdbcdb3: Yêu cầu không thể được xử lý. | manifests/a157e63a-3ce2-4753-965f-5121b86dd61e: Yêu cầu không thể được xử lý. | manifests/b64e1691-5624-438d-a8f1-94f31051a260: Y … [rút gọn, độ dài gốc 69646 ký tự, 619 mục]"
+  ],
+  "problems": {
+   "count": 619,
+   "byKind": {
+    "http-429": 619
+   },
+   "firstOfEachKind": [
+    "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+   ],
+   "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+  },
+  "file": "screenshots/web/14-movement-orders.png"
+ },
+ {
+  "at": "2026-11-29T08:59:05.632Z",
+  "id": "WEB-TAB-truck-visits",
+  "title": "Mở phân hệ Chuyến xe ra/vào",
+  "status": "PASS",
+  "heading": "Quản lý Chuyến xe ra/vào (Truck Visits)",
+  "flags": {
+   "undefined": false,
+   "NaN": false,
+   "null": false,
+   "chars": 38978
+  },
+  "alerts": [],
+  "problems": [],
+  "file": "screenshots/web/15-truck-visits.png"
+ },
+ {
+  "at": "2026-11-29T08:59:21.448Z",
+  "id": "WEB-TAB-gate-in",
+  "title": "Mở phân hệ Nhập cổng",
+  "status": "PASS",
+  "heading": "Nhập cổng",
+  "flags": {
+   "undefined": false,
+   "NaN": false,
+   "null": false,
+   "chars": 281
+  },
+  "alerts": [],
+  "problems": [],
+  "file": "screenshots/web/16-gate-in.png"
+ },
+ {
+  "at": "2026-11-29T08:59:37.301Z",
+  "id": "WEB-TAB-yard",
+  "title": "Mở phân hệ Bãi container",
+  "status": "FAIL",
+  "heading": "Vận hành Bãi Container",
+  "flags": {
+   "undefined": false,
+   "NaN": false,
+   "null": false,
+   "chars": 27490
+  },
+  "alerts": [
+   "Không tải được một số dữ liệu: manifests/2e1dd1ba-fdbb-4b72-ac8e-e137dbbfdbfd: Yêu cầu không thể được xử lý. | manifests/85fa822b-74bb-4907-9be2-a543254c19d8: Yêu cầu không thể được xử lý. | manifests/581c41d1-3c19-40be-aa79-75f34b51113d: Yêu cầu không thể được xử lý. | manifests/9b5dedc2-3f93-4c90-89dc-4b6816302784: Yêu cầu không thể được xử lý. | manifests/6e6cd353-29ed-4ea8-8e2a-611d161bee25: Y … [rút gọn, độ dài gốc 6066 ký tự, 57 mục]",
+   "Chưa thể kiểm tra lệnh giữ (Holds). Dữ liệu đã tải trước chỉ để tham khảo, chưa xác nhận trạng thái hiện tại.\n\nTải lại dữ liệu kiểm tra"
+  ],
+  "problems": {
+   "count": 57,
+   "byKind": {
+    "http-429": 57
+   },
+   "firstOfEachKind": [
+    "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+   ],
+   "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+  },
+  "file": "screenshots/web/17-yard.png"
+ },
+ {
+  "at": "2026-11-29T08:59:53.197Z",
+  "id": "WEB-TAB-billing",
+  "title": "Mở phân hệ Dịch vụ & Thanh toán",
+  "status": "FAIL",
+  "heading": "Dịch vụ và thanh toán",
+  "flags": {
+   "undefined": false,
+   "NaN": false,
+   "null": false,
+   "chars": 90985
+  },
+  "alerts": [
+   "Không tải được một số dữ liệu: manifests/bb0973fe-f3e0-434f-8d4c-4797940cae0a: Yêu cầu không thể được xử lý. | manifests/2f462a2a-9a93-42cd-bb3d-8503a061932f: Yêu cầu không thể được xử lý. | manifests/305f5a49-a332-4c6e-a26c-e73f6cdbcdb3: Yêu cầu không thể được xử lý. | manifests/a157e63a-3ce2-4753-965f-5121b86dd61e: Yêu cầu không thể được xử lý. | manifests/b64e1691-5624-438d-a8f1-94f31051a260: Y … [rút gọn, độ dài gốc 69646 ký tự, 619 mục]"
+  ],
+  "problems": {
+   "count": 619,
+   "byKind": {
+    "http-429": 619
+   },
+   "firstOfEachKind": [
+    "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+   ],
+   "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+  },
+  "file": "screenshots/web/18-billing.png"
+ },
+ {
+  "at": "2026-11-29T09:00:09.013Z",
+  "id": "WEB-TAB-gate-pass",
+  "title": "Mở phân hệ Xuất cổng",
+  "status": "FAIL",
+  "heading": "Xuất cổng",
+  "flags": {
+   "undefined": false,
+   "NaN": false,
+   "null": false,
+   "chars": 70070
+  },
+  "alerts": [
+   "Không tải được một số dữ liệu: manifests/bb0973fe-f3e0-434f-8d4c-4797940cae0a: Yêu cầu không thể được xử lý. | manifests/2f462a2a-9a93-42cd-bb3d-8503a061932f: Yêu cầu không thể được xử lý. | manifests/305f5a49-a332-4c6e-a26c-e73f6cdbcdb3: Yêu cầu không thể được xử lý. | manifests/a157e63a-3ce2-4753-965f-5121b86dd61e: Yêu cầu không thể được xử lý. | manifests/b64e1691-5624-438d-a8f1-94f31051a260: Y … [rút gọn, độ dài gốc 69646 ký tự, 619 mục]",
+   "Chưa thể kiểm tra phiếu ra cổng (Gate Pass). Dữ liệu đã tải trước chỉ để tham khảo, chưa xác nhận trạng thái hiện tại.\n\nTải lại dữ liệu kiểm tra"
+  ],
+  "problems": {
+   "count": 619,
+   "byKind": {
+    "http-429": 619
+   },
+   "firstOfEachKind": [
+    "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+   ],
+   "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+  },
+  "file": "screenshots/web/19-gate-pass.png"
+ },
+ {
+  "at": "2026-11-29T09:00:24.876Z",
+  "id": "WEB-TAB-edi",
+  "title": "Mở phân hệ EDI / CODECO",
+  "status": "FAIL",
+  "heading": "EDI / CODECO",
+  "flags": {
+   "undefined": false,
+   "NaN": false,
+   "null": false,
+   "chars": 97410
+  },
+  "alerts": [
+   "Không tải được một số dữ liệu: manifests/bb0973fe-f3e0-434f-8d4c-4797940cae0a: Yêu cầu không thể được xử lý. | manifests/2f462a2a-9a93-42cd-bb3d-8503a061932f: Yêu cầu không thể được xử lý. | manifests/305f5a49-a332-4c6e-a26c-e73f6cdbcdb3: Yêu cầu không thể được xử lý. | manifests/a157e63a-3ce2-4753-965f-5121b86dd61e: Yêu cầu không thể được xử lý. | manifests/b64e1691-5624-438d-a8f1-94f31051a260: Y … [rút gọn, độ dài gốc 69646 ký tự, 619 mục]"
+  ],
+  "problems": {
+   "count": 619,
+   "byKind": {
+    "http-429": 619
+   },
+   "firstOfEachKind": [
+    "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+   ],
+   "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+  },
+  "file": "screenshots/web/20-edi.png"
+ },
+ {
+  "at": "2026-11-29T09:00:40.697Z",
+  "id": "WEB-TAB-handovers",
+  "title": "Mở phân hệ Bàn giao vận chuyển",
+  "status": "PASS",
+  "heading": "Bàn giao Vận chuyển Ngoài ICD (Partner Handover)",
+  "flags": {
+   "undefined": false,
+   "NaN": false,
+   "null": false,
+   "chars": 10224
+  },
+  "alerts": [],
+  "problems": [],
+  "file": "screenshots/web/21-handovers.png"
+ },
+ {
+  "at": "2026-11-29T09:00:56.512Z",
+  "id": "WEB-TAB-partner-clients",
+  "title": "Mở phân hệ Đối tác tích hợp API",
+  "status": "PASS",
+  "heading": "Đối tác tích hợp API",
+  "flags": {
+   "undefined": false,
+   "NaN": false,
+   "null": false,
+   "chars": 19972
+  },
+  "alerts": [],
+  "problems": [],
+  "file": "screenshots/web/22-partner-clients.png"
+ },
+ {
+  "at": "2026-11-29T09:01:12.373Z",
+  "id": "WEB-TAB-partner-api-logs",
+  "title": "Mở phân hệ Nhật ký API đối tác",
+  "status": "FAIL",
+  "heading": "Nhật ký API đối tác",
+  "flags": {
+   "undefined": false,
+   "NaN": false,
+   "null": false,
+   "chars": 20268
+  },
+  "alerts": [
+   "Không tải được một số dữ liệu: manifests/2e1dd1ba-fdbb-4b72-ac8e-e137dbbfdbfd: Yêu cầu không thể được xử lý. | manifests/85fa822b-74bb-4907-9be2-a543254c19d8: Yêu cầu không thể được xử lý. | manifests/581c41d1-3c19-40be-aa79-75f34b51113d: Yêu cầu không thể được xử lý. | manifests/9b5dedc2-3f93-4c90-89dc-4b6816302784: Yêu cầu không thể được xử lý. | manifests/6e6cd353-29ed-4ea8-8e2a-611d161bee25: Y … [rút gọn, độ dài gốc 6066 ký tự, 57 mục]"
+  ],
+  "problems": {
+   "count": 57,
+   "byKind": {
+    "http-429": 57
+   },
+   "firstOfEachKind": [
+    "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+   ],
+   "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+  },
+  "file": "screenshots/web/23-partner-api-logs.png"
+ },
+ {
+  "at": "2026-11-29T09:01:28.263Z",
+  "id": "WEB-TAB-master-data",
+  "title": "Mở phân hệ Danh mục dùng chung",
+  "status": "FAIL",
+  "heading": "Danh mục dùng chung",
+  "flags": {
+   "undefined": false,
+   "NaN": false,
+   "null": false,
+   "chars": 81133
+  },
+  "alerts": [
+   "Không tải được một số dữ liệu: manifests/bb0973fe-f3e0-434f-8d4c-4797940cae0a: Yêu cầu không thể được xử lý. | manifests/2f462a2a-9a93-42cd-bb3d-8503a061932f: Yêu cầu không thể được xử lý. | manifests/305f5a49-a332-4c6e-a26c-e73f6cdbcdb3: Yêu cầu không thể được xử lý. | manifests/a157e63a-3ce2-4753-965f-5121b86dd61e: Yêu cầu không thể được xử lý. | manifests/b64e1691-5624-438d-a8f1-94f31051a260: Y … [rút gọn, độ dài gốc 69646 ký tự, 619 mục]"
+  ],
+  "problems": {
+   "count": 619,
+   "byKind": {
+    "http-429": 619
+   },
+   "firstOfEachKind": [
+    "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+   ],
+   "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+  },
+  "file": "screenshots/web/24-master-data.png"
+ },
+ {
+  "at": "2026-11-29T09:01:44.105Z",
+  "id": "WEB-TAB-users-roles",
+  "title": "Mở phân hệ Người dùng & Phân quyền",
+  "status": "FAIL",
+  "heading": "Người dùng & Phân quyền (RBAC)",
+  "flags": {
+   "undefined": false,
+   "NaN": false,
+   "null": false,
+   "chars": 83394
+  },
+  "alerts": [
+   "Không tải được một số dữ liệu: manifests/bb0973fe-f3e0-434f-8d4c-4797940cae0a: Yêu cầu không thể được xử lý. | manifests/2f462a2a-9a93-42cd-bb3d-8503a061932f: Yêu cầu không thể được xử lý. | manifests/305f5a49-a332-4c6e-a26c-e73f6cdbcdb3: Yêu cầu không thể được xử lý. | manifests/a157e63a-3ce2-4753-965f-5121b86dd61e: Yêu cầu không thể được xử lý. | manifests/b64e1691-5624-438d-a8f1-94f31051a260: Y … [rút gọn, độ dài gốc 69646 ký tự, 619 mục]"
+  ],
+  "problems": {
+   "count": 619,
+   "byKind": {
+    "http-429": 619
+   },
+   "firstOfEachKind": [
+    "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+   ],
+   "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+  },
+  "file": "screenshots/web/25-users-roles.png"
+ },
+ {
+  "at": "2026-11-29T09:01:59.924Z",
+  "id": "WEB-TAB-admin",
+  "title": "Mở phân hệ Báo cáo",
+  "status": "FAIL",
+  "heading": "Báo cáo",
+  "flags": {
+   "undefined": false,
+   "NaN": false,
+   "null": false,
+   "chars": 79231
+  },
+  "alerts": [
+   "Không tải được một số dữ liệu: manifests/bb0973fe-f3e0-434f-8d4c-4797940cae0a: Yêu cầu không thể được xử lý. | manifests/2f462a2a-9a93-42cd-bb3d-8503a061932f: Yêu cầu không thể được xử lý. | manifests/305f5a49-a332-4c6e-a26c-e73f6cdbcdb3: Yêu cầu không thể được xử lý. | manifests/a157e63a-3ce2-4753-965f-5121b86dd61e: Yêu cầu không thể được xử lý. | manifests/b64e1691-5624-438d-a8f1-94f31051a260: Y … [rút gọn, độ dài gốc 69646 ký tự, 619 mục]"
+  ],
+  "problems": {
+   "count": 619,
+   "byKind": {
+    "http-429": 619
+   },
+   "firstOfEachKind": [
+    "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+   ],
+   "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+  },
+  "file": "screenshots/web/26-admin.png"
+ },
+ {
+  "at": "2026-11-29T09:02:15.765Z",
+  "id": "WEB-TAB-activity",
+  "title": "Mở phân hệ Nhật ký kiểm toán",
+  "status": "PASS",
+  "heading": "Nhật ký kiểm toán",
+  "flags": {
+   "undefined": false,
+   "NaN": false,
+   "null": false,
+   "chars": 27869
+  },
+  "alerts": [],
+  "problems": [],
+  "file": "screenshots/web/27-activity.png"
+ },
+ {
+  "at": "2026-11-29T09:02:32.309Z",
+  "id": "WEB-AUDIT-01",
+  "title": "Tìm nhật ký kiểm toán theo request ID trên Web",
+  "status": "PASS",
+  "detail": {
+   "requestId": "22784606-a072-4308-968f-a6441d24819c",
+   "totalRows": 234,
+   "matchedRows": 1
+  },
+  "file": "screenshots/web/28-audit-search-request-id.png"
+ },
+ {
+  "at": "2026-11-29T09:03:04.958Z",
+  "id": "WEB-RBAC-manager",
+  "title": "Vai trò manager: menu theo quyền",
+  "status": "FAIL",
+  "roles": [
+   "MANAGER"
+  ],
+  "permissionCount": 25,
+  "expected": [
+   "dashboard",
+   "work-queue",
+   "manifests",
+   "containers",
+   "movement-orders",
+   "truck-visits",
+   "yard",
+   "billing",
+   "edi",
+   "handovers",
+   "partner-api-logs",
+   "master-data",
+   "users-roles",
+   "admin",
+   "activity"
+  ],
+  "visible": [
+   "dashboard",
+   "work-queue",
+   "manifests",
+   "containers",
+   "movement-orders",
+   "truck-visits",
+   "yard",
+   "billing",
+   "edi",
+   "handovers",
+   "partner-api-logs",
+   "master-data",
+   "users-roles",
+   "admin",
+   "activity"
+  ],
+  "guard": {
+   "target": "gate-in",
+   "landed": "/app/gate-in",
+   "blocked": true
+  },
+  "problems": {
+   "count": 676,
+   "byKind": {
+    "http-429": 676
+   },
+   "firstOfEachKind": [
+    "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+   ],
+   "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+  },
+  "file": "screenshots/web/40-role-manager.png"
+ },
+ {
+  "at": "2026-11-29T09:03:37.495Z",
+  "id": "WEB-RBAC-operator",
+  "title": "Vai trò operator: menu theo quyền",
+  "status": "FAIL",
+  "roles": [
+   "OPERATOR"
+  ],
+  "permissionCount": 41,
+  "expected": [
+   "dashboard",
+   "work-queue",
+   "manifests",
+   "containers",
+   "movement-orders",
+   "truck-visits",
+   "gate-in",
+   "yard",
+   "billing",
+   "gate-pass",
+   "edi",
+   "handovers",
+   "master-data",
+   "admin"
+  ],
+  "visible": [
+   "dashboard",
+   "work-queue",
+   "manifests",
+   "containers",
+   "movement-orders",
+   "truck-visits",
+   "gate-in",
+   "yard",
+   "billing",
+   "gate-pass",
+   "edi",
+   "handovers",
+   "master-data",
+   "admin"
+  ],
+  "guard": {
+   "target": "users-roles",
+   "landed": "/app/users-roles",
+   "blocked": true
+  },
+  "problems": {
+   "count": 1238,
+   "byKind": {
+    "http-429": 1238
+   },
+   "firstOfEachKind": [
+    "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+   ],
+   "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+  },
+  "file": "screenshots/web/40-role-operator.png"
+ },
+ {
+  "at": "2026-11-29T09:04:09.913Z",
+  "id": "WEB-RBAC-docs",
+  "title": "Vai trò docs: menu theo quyền",
+  "status": "PASS",
+  "roles": [
+   "OPERATOR"
+  ],
+  "permissionCount": 41,
+  "expected": [
+   "dashboard",
+   "work-queue",
+   "manifests",
+   "containers",
+   "movement-orders",
+   "truck-visits",
+   "gate-in",
+   "yard",
+   "billing",
+   "gate-pass",
+   "edi",
+   "handovers",
+   "master-data",
+   "admin"
+  ],
+  "visible": [
+   "dashboard",
+   "work-queue",
+   "manifests",
+   "containers",
+   "movement-orders",
+   "truck-visits",
+   "gate-in",
+   "yard",
+   "billing",
+   "gate-pass",
+   "edi",
+   "handovers",
+   "master-data",
+   "admin"
+  ],
+  "guard": {
+   "target": "users-roles",
+   "landed": "/app/users-roles",
+   "blocked": true
+  },
+  "problems": [],
+  "file": "screenshots/web/40-role-docs.png"
+ },
+ {
+  "at": "2026-11-29T09:04:42.410Z",
+  "id": "WEB-RBAC-gate",
+  "title": "Vai trò gate: menu theo quyền",
+  "status": "FAIL",
+  "roles": [
+   "GATE_STAFF"
+  ],
+  "permissionCount": 12,
+  "expected": [
+   "dashboard",
+   "work-queue",
+   "containers",
+   "movement-orders",
+   "truck-visits",
+   "gate-in",
+   "gate-pass",
+   "handovers",
+   "master-data"
+  ],
+  "visible": [
+   "dashboard",
+   "work-queue",
+   "containers",
+   "movement-orders",
+   "truck-visits",
+   "gate-in",
+   "gate-pass",
+   "handovers",
+   "master-data"
+  ],
+  "guard": {
+   "target": "users-roles",
+   "landed": "/app/users-roles",
+   "blocked": true
+  },
+  "problems": {
+   "count": 440,
+   "byKind": {
+    "http-429": 440
+   },
+   "firstOfEachKind": [
+    "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+   ],
+   "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+  },
+  "file": "screenshots/web/40-role-gate.png"
+ },
+ {
+  "at": "2026-11-29T09:05:14.909Z",
+  "id": "WEB-RBAC-yard",
+  "title": "Vai trò yard: menu theo quyền",
+  "status": "FAIL",
+  "roles": [
+   "YARD_STAFF"
+  ],
+  "permissionCount": 10,
+  "expected": [
+   "dashboard",
+   "work-queue",
+   "containers",
+   "truck-visits",
+   "yard",
+   "handovers"
+  ],
+  "visible": [
+   "dashboard",
+   "work-queue",
+   "containers",
+   "truck-visits",
+   "yard",
+   "handovers"
+  ],
+  "guard": {
+   "target": "users-roles",
+   "landed": "/app/users-roles",
+   "blocked": true
+  },
+  "problems": {
+   "count": 820,
+   "byKind": {
+    "http-429": 820
+   },
+   "firstOfEachKind": [
+    "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+   ],
+   "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+  },
+  "file": "screenshots/web/40-role-yard.png"
+ },
+ {
+  "at": "2026-11-29T09:05:47.388Z",
+  "id": "WEB-RBAC-agent",
+  "title": "Vai trò agent: menu theo quyền",
+  "status": "PASS",
+  "roles": [
+   "AGENT"
+  ],
+  "permissionCount": 5,
+  "expected": [
+   "dashboard",
+   "work-queue",
+   "manifests",
+   "containers",
+   "gate-pass",
+   "handovers"
+  ],
+  "visible": [
+   "dashboard",
+   "work-queue",
+   "manifests",
+   "containers",
+   "gate-pass",
+   "handovers"
+  ],
+  "guard": {
+   "target": "users-roles",
+   "landed": "/app/users-roles",
+   "blocked": true
+  },
+  "problems": [],
+  "file": "screenshots/web/40-role-agent.png"
+ },
+ {
+  "at": "2026-11-29T09:06:19.765Z",
+  "id": "WEB-RBAC-consignee",
+  "title": "Vai trò consignee: menu theo quyền",
+  "status": "PASS",
+  "roles": [
+   "CONSIGNEE"
+  ],
+  "permissionCount": 2,
+  "expected": [
+   "dashboard",
+   "work-queue",
+   "containers",
+   "handovers"
+  ],
+  "visible": [
+   "dashboard",
+   "work-queue",
+   "containers",
+   "handovers"
+  ],
+  "guard": {
+   "target": "users-roles",
+   "landed": "/app/users-roles",
+   "blocked": true
+  },
+  "problems": [],
+  "file": "screenshots/web/40-role-consignee.png"
+ },
+ {
+  "at": "2026-11-29T09:06:57.000Z",
+  "id": "WEB-RT-02",
+  "title": "Manifest do tài khoản khác tạo tự hiện trên màn hình quản trị (không tải lại trang)",
+  "status": "PASS",
+  "detail": {
+   "createStatus": 201,
+   "manifestCode": "MF-20261129-68464630",
+   "voyage": "RT-43212248",
+   "appeared": true,
+   "latencyMs": 4649,
+   "reloads": 0
+  },
+  "files": [
+   "screenshots/web/50-realtime-before.png",
+   "screenshots/web/51-realtime-after.png"
+  ]
+ }
+]

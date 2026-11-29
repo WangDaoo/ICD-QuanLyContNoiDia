@@ -1,0 +1,59 @@
+
+> @icd/api@0.1.0 test <repo>\apps\api
+> cross-env NODE_OPTIONS=--experimental-vm-modules jest
+
+[Nest] 60084  - 15:55:13 29/11/2026    WARN [RealtimeService] Bỏ qua sự kiện realtime dành cho người dùng nhưng thiếu userId.
+(node:60084) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[Nest] 33264  - 15:55:13 29/11/2026    WARN [RealtimeChangeInterceptor] Không phát được sự kiện realtime: Error: bus down
+(node:33264) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:22044) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3604) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[Nest] 3604  - 15:56:14 29/11/2026    WARN [RealtimeStreamService] Không kiểm tra được phiên realtime: Error: database unavailable
+(node:23824) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:50420) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:4656) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:54072) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:53336) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[Nest] 16476  - 15:55:16 29/11/2026    WARN [EdiDispatcherService] Recovered 2 stale PROCESSING EDI messages back to PENDING
+[Nest] 16476  - 15:55:16 29/11/2026     LOG [EdiDispatcherService] Dispatching 1 EDI messages
+[Nest] 16476  - 15:55:16 29/11/2026     LOG [EdiDispatcherService] Dispatching 1 EDI messages
+[Nest] 16476  - 15:55:16 29/11/2026     LOG [EdiDispatcherService] Dispatching 1 EDI messages
+[Nest] 16476  - 15:55:16 29/11/2026     LOG [EdiDispatcherService] Dispatching 3 EDI messages
+[Nest] 16476  - 15:55:16 29/11/2026     LOG [EdiDispatcherService] Dispatching 1 EDI messages
+(node:16476) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:31844) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:42708) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:38868) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:12124) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:42136) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[Nest] 31844  - 15:55:20 29/11/2026    WARN [SmtpEmailProvider] SMTP credentials not fully provided. Email delivery is unavailable.
+[Nest] 31844  - 15:55:20 29/11/2026    WARN [FcmPushProvider] FCM credentials not provided. Push delivery is unavailable.
+[Nest] 31844  - 15:55:20 29/11/2026    WARN [FcmPushProvider] FCM credentials not provided. Push delivery is unavailable.
+[Nest] 31844  - 15:55:20 29/11/2026    WARN [ApnsPushProvider] iOS delivery uses FCM registration tokens and requires Firebase APNs configuration.
+[Nest] 42136  - 15:55:21 29/11/2026   DEBUG [EdiCorrelationService] Matched EDI ACK to outbox message outbox-1 via explicit ID
+[Nest] 42136  - 15:55:21 29/11/2026   DEBUG [EdiCorrelationService] Matched EDI ACK to outbox message outbox-2 via idempotencyKey
+[Nest] 42136  - 15:55:21 29/11/2026   DEBUG [EdiCorrelationService] Matched EDI ACK to outbox message outbox-3 via externalReference
+[Nest] 42136  - 15:55:21 29/11/2026    WARN [EdiCorrelationService] Could not correlate EDI ACK for shippingLine ship-1, externalReference: NON-EXISTENT
+[Nest] 22044  - 15:55:22 29/11/2026    WARN [MlClient] ML recommendation service returned HTTP status 500 for visit visit-1
+[Nest] 50420  - 15:55:22 29/11/2026     LOG [SmtpEmailProvider] SMTP Email Provider initialized with host 127.0.0.1:60876
+
+Test Suites: 59 passed, 59 total
+Tests:       342 passed, 342 total
+Snapshots:   0 total
+Time:        28.372 s, estimated 32 s
+Ran all test suites.
