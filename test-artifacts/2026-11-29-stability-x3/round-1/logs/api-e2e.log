@@ -1,0 +1,12 @@
+
+> @icd/api@0.1.0 test:e2e <repo>\apps\api
+> cross-env NODE_OPTIONS=--experimental-vm-modules jest --config ./test/jest-e2e.json --runInBand
+
+(node:32704) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+Test Suites: 1 skipped, 9 passed, 9 of 10 total
+Tests:       1 skipped, 48 passed, 49 total
+Snapshots:   0 total
+Time:        112.129 s, estimated 142 s
+Ran all test suites.

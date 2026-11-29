@@ -1,0 +1,59 @@
+
+> @icd/api@0.1.0 test <repo>\apps\api
+> cross-env NODE_OPTIONS=--experimental-vm-modules jest
+
+[Nest] 11972  - 16:15:40 29/11/2026    WARN [RealtimeService] Bỏ qua sự kiện realtime dành cho người dùng nhưng thiếu userId.
+(node:11972) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[Nest] 12244  - 16:15:40 29/11/2026    WARN [RealtimeChangeInterceptor] Không phát được sự kiện realtime: Error: bus down
+(node:12244) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:54744) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:23560) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[Nest] 23560  - 16:16:41 29/11/2026    WARN [RealtimeStreamService] Không kiểm tra được phiên realtime: Error: database unavailable
+[Nest] 32932  - 16:15:42 29/11/2026    WARN [EdiDispatcherService] Recovered 2 stale PROCESSING EDI messages back to PENDING
+(node:48100) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[Nest] 32932  - 16:15:42 29/11/2026     LOG [EdiDispatcherService] Dispatching 1 EDI messages
+[Nest] 32932  - 16:15:42 29/11/2026     LOG [EdiDispatcherService] Dispatching 1 EDI messages
+[Nest] 32932  - 16:15:42 29/11/2026     LOG [EdiDispatcherService] Dispatching 1 EDI messages
+[Nest] 32932  - 16:15:42 29/11/2026     LOG [EdiDispatcherService] Dispatching 3 EDI messages
+[Nest] 32932  - 16:15:42 29/11/2026     LOG [EdiDispatcherService] Dispatching 1 EDI messages
+(node:32932) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:47168) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:59608) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:52104) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:51964) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:14012) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:50028) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:18244) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:24144) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:59692) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[Nest] 47168  - 16:15:47 29/11/2026     LOG [SmtpEmailProvider] SMTP Email Provider initialized with host 127.0.0.1:49928
+[Nest] 14012  - 16:15:47 29/11/2026    WARN [SmtpEmailProvider] SMTP credentials not fully provided. Email delivery is unavailable.
+[Nest] 59692  - 16:15:47 29/11/2026   DEBUG [EdiCorrelationService] Matched EDI ACK to outbox message outbox-1 via explicit ID
+[Nest] 14012  - 16:15:47 29/11/2026    WARN [FcmPushProvider] FCM credentials not provided. Push delivery is unavailable.
+[Nest] 14012  - 16:15:47 29/11/2026    WARN [FcmPushProvider] FCM credentials not provided. Push delivery is unavailable.
+[Nest] 14012  - 16:15:47 29/11/2026    WARN [ApnsPushProvider] iOS delivery uses FCM registration tokens and requires Firebase APNs configuration.
+[Nest] 59692  - 16:15:47 29/11/2026   DEBUG [EdiCorrelationService] Matched EDI ACK to outbox message outbox-2 via idempotencyKey
+[Nest] 59692  - 16:15:47 29/11/2026   DEBUG [EdiCorrelationService] Matched EDI ACK to outbox message outbox-3 via externalReference
+[Nest] 59692  - 16:15:47 29/11/2026    WARN [EdiCorrelationService] Could not correlate EDI ACK for shippingLine ship-1, externalReference: NON-EXISTENT
+[Nest] 11972  - 16:15:48 29/11/2026    WARN [MlClient] ML recommendation service returned HTTP status 500 for visit visit-1
+
+Test Suites: 59 passed, 59 total
+Tests:       342 passed, 342 total
+Snapshots:   0 total
+Time:        27.853 s
+Ran all test suites.

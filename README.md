@@ -548,7 +548,7 @@ pnpm --filter @icd/api typecheck
 pnpm exec eslint apps/web/src apps/mobile/src --max-warnings 0
 ```
 
-E2E dùng DB cô lập đúng config; script test:e2e API có target riêng, không chạy vào DB đang vận hành. BAT không thay lệnh seed/migrate. [Schema](apps/api/prisma/schema.prisma), [API README](apps/api/README.md).
+E2E dùng DB cô lập: script test:e2e API không gán cứng chuỗi kết nối mà đọc `MYSQL_DATABASE` và `DATABASE_URL` từ môi trường; `apps/api/test/helpers/require-e2e-env.ts` dừng trước khi ứng dụng khởi động nếu hai biến không cùng trỏ tới một DB có tên kết thúc bằng `_e2e`, nên không chạy vào DB đang vận hành. BAT không thay lệnh seed/migrate. [Schema](apps/api/prisma/schema.prisma), [API README](apps/api/README.md).
 
 ```powershell
 node scripts/export-system-inventory.cjs

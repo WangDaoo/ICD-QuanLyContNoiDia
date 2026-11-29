@@ -1,0 +1,485 @@
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [NestFactory] Starting Nest application...
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] RequestContextModule dependencies initialized +29ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] ConfigHostModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] JwtModule dependencies initialized +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] DiscoveryModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026    WARN [SmtpEmailProvider] SMTP credentials not fully provided. Email delivery is unavailable.
+[Nest] 33916  - 15:37:24 29/11/2026    WARN [FcmPushProvider] FCM credentials not provided. Push delivery is unavailable.
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] ConfigModule dependencies initialized +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] ConfigModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] ScheduleModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026    WARN [ApnsPushProvider] iOS delivery uses FCM registration tokens and requires Firebase APNs configuration.
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] PrismaModule dependencies initialized +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] ThrottlerModule dependencies initialized +3ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] AppModule dependencies initialized +2ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] HealthModule dependencies initialized +3ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] UsersModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] RolesModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] ManifestsModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] SettingsModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] MasterDataModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] OperationalHoldsModule dependencies initialized +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] AuthModule dependencies initialized +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] RealtimeModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] YardModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] ReportsModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] BillingModule dependencies initialized +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] EdiModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] AuditModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] WorkQueueModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] PartnerHandoverModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] ContainersModule dependencies initialized +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] TruckVisitsModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] GatePassModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] GateOutModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] MovementOrdersModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] NotificationsModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [InstanceLoader] GateInModule dependencies initialized +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] AuditController {/api/audit-logs}: +311ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/audit-logs, GET} route +3ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/audit-logs/request/:requestId, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/audit-logs/entity/:entityType/:entityId, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] WorkQueueController {/api/containers/work-queue}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/work-queue, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/work-queue/stats, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] EdiController {/api/integrations/edi}: +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/integrations/edi/routes, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/integrations/edi/routes/:shippingLineId, PUT} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/integrations/edi/outbox, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/integrations/edi/outbox/:id, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/integrations/edi/outbox/:id/retry, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/integrations/edi/dispatch, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/integrations/edi/acks/ingest, POST} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/integrations/edi/acks, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/integrations/edi/acks/:id, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/integrations/edi/alerts, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/integrations/edi/alerts/:id, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/integrations/edi/alerts/:id/acknowledge, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/integrations/edi/alerts/:id/resolve, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/integrations/edi/alerts/sync, POST} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] ReportsController {/api/reports}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/reports/summary, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/reports/gate-activity, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/reports/container-turnover, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/reports/yard-inventory/current, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/reports/yard-inventory/eod, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/reports/revenue, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/reports/outstanding-debt, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/reports/export.xlsx, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] AuthController {/api/auth}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/auth/login, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/auth/refresh, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/auth/me, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/auth/logout, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] HealthController {/api/health}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/health, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/health/live, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/health/ready, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] UsersController {/api/admin/users}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/users, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/users/:userId, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/users, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/users/:userId, PATCH} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/users/:userId/activate, POST} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/users/:userId/deactivate, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/users/:userId/roles, PUT} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/users/:userId/password, PUT} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] RolesController {/api/admin/roles}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/roles, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/roles/:roleId, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/roles, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/roles/:roleId, PATCH} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/roles/:roleId/permissions, PUT} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] PermissionsController {/api/admin/permissions}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/permissions, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] ShippingLinesController {/api/admin/master-data/shipping-lines}: +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/shipping-lines, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/shipping-lines/:id, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/shipping-lines, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/shipping-lines/:id, PATCH} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/shipping-lines/:id/activate, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/shipping-lines/:id/deactivate, POST} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] ConsigneesController {/api/admin/master-data/consignees}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/consignees, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/consignees/:id, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/consignees, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/consignees/:id, PATCH} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/consignees/:id/activate, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/consignees/:id/deactivate, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] ClearingAgentsController {/api/admin/master-data/clearing-agents}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/clearing-agents, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/clearing-agents/:id, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/clearing-agents, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/clearing-agents/:id, PATCH} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/clearing-agents/:id/activate, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/clearing-agents/:id/deactivate, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] TransportersController {/api/admin/master-data/transporters}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/transporters, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/transporters/:id, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/transporters, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/transporters/:id, PATCH} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/transporters/:id/activate, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/transporters/:id/deactivate, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] MasterDataController {/api/admin/master-data}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/:type, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/master-data/:type/:id, PATCH} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] ManifestsController {/api/manifests}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/manifests, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/manifests/:manifestId, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/manifests, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/manifests/:manifestId, PATCH} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/manifests/:manifestId/submit, POST} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/manifests/:manifestId/cancel, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] MasterBlsController {/api/manifests/:manifestId/master-bls}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/manifests/:manifestId/master-bls, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/manifests/:manifestId/master-bls, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/manifests/:manifestId/master-bls/:mblId, PATCH} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/manifests/:manifestId/master-bls/:mblId, DELETE} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] HouseBlsController {/api/manifests/:manifestId/master-bls/:mblId/house-bls}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/manifests/:manifestId/master-bls/:mblId/house-bls, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/manifests/:manifestId/master-bls/:mblId/house-bls, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/manifests/:manifestId/master-bls/:mblId/house-bls/:hblId, PATCH} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/manifests/:manifestId/master-bls/:mblId/house-bls/:hblId, DELETE} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] ContainersController {/api/containers}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/events, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId, PATCH} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/cancel, POST} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] MovementOrdersController {/api}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/movement-orders, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/movement-orders/:orderId, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/movement-orders, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/movement-orders/:orderId, PATCH} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/movement-orders/:orderId/authorize, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/movement-orders/:orderId/cancel, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] TruckVisitsController {/api/gate/truck-visits}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/gate/truck-visits, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/gate/truck-visits/:visitId, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/gate/truck-visits, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/gate/truck-visits/:visitId/arrive, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/gate/truck-visits/:visitId/cancel, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] NotificationsController {/api/notifications}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/notifications/register-device, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/notifications/unregister-device, DELETE} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/notifications/history, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/notifications/:id/read, PATCH} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/notifications/read-all, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] GateInController {/api/containers}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/gate-in-context, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/gate-in, POST} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/reception, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] YardController {/api}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/yard/blocks, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/yard/blocks, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/yard/blocks/:blockId, PATCH} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/yard/slots, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/yard/blocks/:blockId/slots, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/yard/slots/:slotId, PATCH} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/yard/recommendations, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/yard/check, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/yard/assign, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/yard/location, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/yard/movements, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/yard/movements/:id, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/yard/movements, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/yard/movements/:id/start, POST} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/yard/movements/:id/complete, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/yard/movements/:id/cancel, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/yard/inspections, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/yard/inspections/:id, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/inspections, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/inspections/:id/start, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/inspections/:id/complete, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/inspections/:id/cancel, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/yard/bookings, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/yard/bookings/:id, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/yard-bookings, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/yard/bookings/:id/start, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/yard/bookings/:id/complete, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/yard/bookings/:id/cancel, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/yard/operations/active-summary, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] TariffController {/api/admin}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/service-types, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/tariffs, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/tariffs, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/tariffs/:id, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/tariffs/:id, PATCH} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/tariffs/:id/rules, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/tariffs/:id/rules/:ruleId, DELETE} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/tariffs/:id/activate, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/tariffs/:id/retire, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] BillingController {/api}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/service-orders/preview, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/service-orders, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/service-orders, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/service-orders/:id, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/service-orders/:id/recalculate, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/service-orders/:id/confirm, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/service-orders/:id/cancel, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] InvoicesController {/api}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/service-orders/:serviceOrderId/invoice, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/invoices, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/invoices/:id, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] PaymentsController {/api}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/invoices/:invoiceId/payments, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/payments, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/payments/:id, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] BillingReadinessController {/api}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:containerVisitId/billing, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] OperationalHoldsController {/api}: +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/holds, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/operational-holds/:holdId, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/holds, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/holds/:holdId/release, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] GatePassController {/api}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/gate-pass/readiness, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/gate-pass, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/gate-passes, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/gate-pass, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/gate-passes/:gatePassId/qr, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/gate-passes/:gatePassId/cancel, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/gate-pass/scan, POST} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] GateOutController {/api/gate-out}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/gate-out, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] PartnerClientController {/api/admin/partner-clients}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/partner-clients, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/partner-clients, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/partner-clients/:id, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/partner-clients/:id/rotate, POST} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/partner-clients/:id/revoke, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] PartnerApiLogController {/api/admin/partner-api-logs}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/partner-api-logs, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/partner-api-logs/:id, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] CustomerWarehouseController {/api/customer-warehouses}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/customer-warehouses, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/customer-warehouses, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/customer-warehouses/:id, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/customer-warehouses/:id, PATCH} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] TransportHandoverController {/api/handovers}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/handovers, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/handovers, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/handovers/partner-clients, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/handovers/:id, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/handovers/:id/publish, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/handovers/:id/icd-confirm, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/handovers/:id/dispute, POST} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] ContainerHandoverSummaryController {/api}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/containers/:visitId/handover-summary, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] ExternalHandoversController {/api/v1/external/handovers}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/v1/external/handovers, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/v1/external/handovers/:handoverId, GET} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/v1/external/handovers/:handoverId/accept, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/v1/external/handovers/:handoverId/reject, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/v1/external/handovers/:handoverId/in-transit, POST} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/v1/external/handovers/:handoverId/delivery-failed, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/v1/external/handovers/:handoverId/warehouse-received, POST} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] SettingsController {/api/admin/settings}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/settings, GET} route +1ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/admin/settings/:key, PATCH} route +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RoutesResolver] RealtimeController {/api/realtime}: +0ms
+[Nest] 33916  - 15:37:24 29/11/2026     LOG [RouterExplorer] Mapped {/api/realtime/events, GET} route +0ms
+[Nest] 33916  - 15:37:25 29/11/2026     LOG [NestApplication] Nest application successfully started +174ms
+[Nest] 33916  - 15:37:30 29/11/2026     LOG [EdiDispatcherService] Dispatching 3 EDI messages
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 5d5974d1-0801-4a78-844f-94699e1df180 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 4763d17a-86ce-4a4d-9f3c-8c73a3f2d9f0 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 1036fdfa-8d59-4b11-9309-c4c5cbe0c39b failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 24b74352-0f87-4fa7-84d6-0028a8834bfa failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 39846001-82ce-49d5-95e7-2ce07edc3143 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery e57be711-279e-4cee-927f-75e5bbb45285 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 051262a2-0355-4c1a-810d-6c6ea7f3b582 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery e548755e-3abb-4720-9e86-0310b4b2b75e failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 75567861-95ff-4a20-a00c-f3008865db02 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 16877eaa-2778-4935-b9a2-7c7f5f51dff7 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery d1f5bbb3-b4d3-48a0-b801-2972d8a434e5 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 06927fef-23bb-4894-9fb2-474b5f8bde38 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 70cd105e-fb34-4618-a738-9954dec2d3a2 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery d5b5637c-ed4c-42f1-b62f-6a45fb855453 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 0b7b1a06-6ee2-47cc-8b3a-c3bd7fb4f39d failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery a0474f55-8f74-4294-9da3-0e23eb1607bd failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 3de83cfd-251c-48cf-8a58-8eb838ccb350 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery c7f022ee-385a-40b3-9ce2-ea5cedb2786c failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery d242915b-dff9-4298-9e1b-f1b9c8c81269 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery f7f002c0-31f6-4902-b048-3003879e2966 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery a960c376-d022-413a-81a4-e65b633cb578 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery fa46aaeb-2fe9-4236-a52e-1abfa271ac60 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 45e6f7c7-b8ed-4267-b7d9-9719dc4de8bd failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 55ca4d22-7633-484b-ae8e-98e47cb8f611 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery cf39ddde-4420-417c-ac9d-8bfd63f50896 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery b96a97cc-a26d-4dab-afd4-49969c1d87c6 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 57b65f76-67bb-4c6c-9865-2acc1db2e72d failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery b36b770e-ecb7-450a-9374-74bd2db231cf failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery b7cb64c6-9930-4ce7-9b7d-b90dc7f05cb9 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery adf1a3dc-e81f-4293-9750-48ce29e60ba3 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery a1109819-3344-431a-9473-6f40d2e1f71d failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery f7340fcf-2a1c-46af-894f-85556a41e478 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 4fd51f8b-986f-4729-bf55-6f69e0dbda75 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery b578140b-c78b-4893-8ac7-3eb9804e1332 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 748854bd-5e43-4c02-8177-283f7c1622e3 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 9e619603-c3e4-4fb2-97f6-2f93ec2523cd failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 7fbf9e37-0726-4a94-acdb-944d576f59a8 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 1aec6171-37b2-4551-b20d-ff66bad300c1 failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026    WARN [NotificationDispatcherService] Delivery 849afe29-b352-452a-bfb8-9c8e0bae368d failed (1/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:37:30 29/11/2026   DEBUG [NotificationCronService] Dispatched 39 notification deliveries.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 5d5974d1-0801-4a78-844f-94699e1df180 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 4763d17a-86ce-4a4d-9f3c-8c73a3f2d9f0 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 1036fdfa-8d59-4b11-9309-c4c5cbe0c39b failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 24b74352-0f87-4fa7-84d6-0028a8834bfa failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 39846001-82ce-49d5-95e7-2ce07edc3143 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery e57be711-279e-4cee-927f-75e5bbb45285 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 051262a2-0355-4c1a-810d-6c6ea7f3b582 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery e548755e-3abb-4720-9e86-0310b4b2b75e failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 75567861-95ff-4a20-a00c-f3008865db02 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 16877eaa-2778-4935-b9a2-7c7f5f51dff7 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery d1f5bbb3-b4d3-48a0-b801-2972d8a434e5 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 06927fef-23bb-4894-9fb2-474b5f8bde38 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 70cd105e-fb34-4618-a738-9954dec2d3a2 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery d5b5637c-ed4c-42f1-b62f-6a45fb855453 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 0b7b1a06-6ee2-47cc-8b3a-c3bd7fb4f39d failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery a0474f55-8f74-4294-9da3-0e23eb1607bd failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 3de83cfd-251c-48cf-8a58-8eb838ccb350 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery c7f022ee-385a-40b3-9ce2-ea5cedb2786c failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery d242915b-dff9-4298-9e1b-f1b9c8c81269 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery f7f002c0-31f6-4902-b048-3003879e2966 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery a960c376-d022-413a-81a4-e65b633cb578 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery fa46aaeb-2fe9-4236-a52e-1abfa271ac60 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 45e6f7c7-b8ed-4267-b7d9-9719dc4de8bd failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 55ca4d22-7633-484b-ae8e-98e47cb8f611 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery cf39ddde-4420-417c-ac9d-8bfd63f50896 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery b96a97cc-a26d-4dab-afd4-49969c1d87c6 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 57b65f76-67bb-4c6c-9865-2acc1db2e72d failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery b36b770e-ecb7-450a-9374-74bd2db231cf failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery b7cb64c6-9930-4ce7-9b7d-b90dc7f05cb9 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery adf1a3dc-e81f-4293-9750-48ce29e60ba3 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery a1109819-3344-431a-9473-6f40d2e1f71d failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery f7340fcf-2a1c-46af-894f-85556a41e478 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 4fd51f8b-986f-4729-bf55-6f69e0dbda75 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery b578140b-c78b-4893-8ac7-3eb9804e1332 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 748854bd-5e43-4c02-8177-283f7c1622e3 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 9e619603-c3e4-4fb2-97f6-2f93ec2523cd failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 7fbf9e37-0726-4a94-acdb-944d576f59a8 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 1aec6171-37b2-4551-b20d-ff66bad300c1 failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 849afe29-b352-452a-bfb8-9c8e0bae368d failed (2/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:00 29/11/2026   DEBUG [NotificationCronService] Dispatched 39 notification deliveries.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 5d5974d1-0801-4a78-844f-94699e1df180 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 4763d17a-86ce-4a4d-9f3c-8c73a3f2d9f0 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 1036fdfa-8d59-4b11-9309-c4c5cbe0c39b failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 24b74352-0f87-4fa7-84d6-0028a8834bfa failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 39846001-82ce-49d5-95e7-2ce07edc3143 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery e57be711-279e-4cee-927f-75e5bbb45285 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 051262a2-0355-4c1a-810d-6c6ea7f3b582 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery e548755e-3abb-4720-9e86-0310b4b2b75e failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 75567861-95ff-4a20-a00c-f3008865db02 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 16877eaa-2778-4935-b9a2-7c7f5f51dff7 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery d1f5bbb3-b4d3-48a0-b801-2972d8a434e5 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 06927fef-23bb-4894-9fb2-474b5f8bde38 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 70cd105e-fb34-4618-a738-9954dec2d3a2 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery d5b5637c-ed4c-42f1-b62f-6a45fb855453 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 0b7b1a06-6ee2-47cc-8b3a-c3bd7fb4f39d failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery a0474f55-8f74-4294-9da3-0e23eb1607bd failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 3de83cfd-251c-48cf-8a58-8eb838ccb350 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery c7f022ee-385a-40b3-9ce2-ea5cedb2786c failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery d242915b-dff9-4298-9e1b-f1b9c8c81269 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery f7f002c0-31f6-4902-b048-3003879e2966 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery a960c376-d022-413a-81a4-e65b633cb578 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery fa46aaeb-2fe9-4236-a52e-1abfa271ac60 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 45e6f7c7-b8ed-4267-b7d9-9719dc4de8bd failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 55ca4d22-7633-484b-ae8e-98e47cb8f611 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery cf39ddde-4420-417c-ac9d-8bfd63f50896 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery b96a97cc-a26d-4dab-afd4-49969c1d87c6 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 57b65f76-67bb-4c6c-9865-2acc1db2e72d failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery b36b770e-ecb7-450a-9374-74bd2db231cf failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery b7cb64c6-9930-4ce7-9b7d-b90dc7f05cb9 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery adf1a3dc-e81f-4293-9750-48ce29e60ba3 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery a1109819-3344-431a-9473-6f40d2e1f71d failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery f7340fcf-2a1c-46af-894f-85556a41e478 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 4fd51f8b-986f-4729-bf55-6f69e0dbda75 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery b578140b-c78b-4893-8ac7-3eb9804e1332 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 748854bd-5e43-4c02-8177-283f7c1622e3 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 9e619603-c3e4-4fb2-97f6-2f93ec2523cd failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 7fbf9e37-0726-4a94-acdb-944d576f59a8 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 1aec6171-37b2-4551-b20d-ff66bad300c1 failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026    WARN [NotificationDispatcherService] Delivery 849afe29-b352-452a-bfb8-9c8e0bae368d failed (3/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:38:45 29/11/2026   DEBUG [NotificationCronService] Dispatched 39 notification deliveries.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 5d5974d1-0801-4a78-844f-94699e1df180 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 4763d17a-86ce-4a4d-9f3c-8c73a3f2d9f0 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 1036fdfa-8d59-4b11-9309-c4c5cbe0c39b failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 24b74352-0f87-4fa7-84d6-0028a8834bfa failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 39846001-82ce-49d5-95e7-2ce07edc3143 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery e57be711-279e-4cee-927f-75e5bbb45285 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 051262a2-0355-4c1a-810d-6c6ea7f3b582 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery e548755e-3abb-4720-9e86-0310b4b2b75e failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 75567861-95ff-4a20-a00c-f3008865db02 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 16877eaa-2778-4935-b9a2-7c7f5f51dff7 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery d1f5bbb3-b4d3-48a0-b801-2972d8a434e5 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 06927fef-23bb-4894-9fb2-474b5f8bde38 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 70cd105e-fb34-4618-a738-9954dec2d3a2 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery d5b5637c-ed4c-42f1-b62f-6a45fb855453 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 0b7b1a06-6ee2-47cc-8b3a-c3bd7fb4f39d failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery a0474f55-8f74-4294-9da3-0e23eb1607bd failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 3de83cfd-251c-48cf-8a58-8eb838ccb350 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery c7f022ee-385a-40b3-9ce2-ea5cedb2786c failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery d242915b-dff9-4298-9e1b-f1b9c8c81269 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery f7f002c0-31f6-4902-b048-3003879e2966 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery a960c376-d022-413a-81a4-e65b633cb578 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery fa46aaeb-2fe9-4236-a52e-1abfa271ac60 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 45e6f7c7-b8ed-4267-b7d9-9719dc4de8bd failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 55ca4d22-7633-484b-ae8e-98e47cb8f611 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery cf39ddde-4420-417c-ac9d-8bfd63f50896 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery b96a97cc-a26d-4dab-afd4-49969c1d87c6 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 57b65f76-67bb-4c6c-9865-2acc1db2e72d failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery b36b770e-ecb7-450a-9374-74bd2db231cf failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery b7cb64c6-9930-4ce7-9b7d-b90dc7f05cb9 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery adf1a3dc-e81f-4293-9750-48ce29e60ba3 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery a1109819-3344-431a-9473-6f40d2e1f71d failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery f7340fcf-2a1c-46af-894f-85556a41e478 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 4fd51f8b-986f-4729-bf55-6f69e0dbda75 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery b578140b-c78b-4893-8ac7-3eb9804e1332 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 748854bd-5e43-4c02-8177-283f7c1622e3 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 9e619603-c3e4-4fb2-97f6-2f93ec2523cd failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 7fbf9e37-0726-4a94-acdb-944d576f59a8 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 1aec6171-37b2-4551-b20d-ff66bad300c1 failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026    WARN [NotificationDispatcherService] Delivery 849afe29-b352-452a-bfb8-9c8e0bae368d failed (4/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:40:15 29/11/2026   DEBUG [NotificationCronService] Dispatched 39 notification deliveries.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 5d5974d1-0801-4a78-844f-94699e1df180 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 4763d17a-86ce-4a4d-9f3c-8c73a3f2d9f0 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 1036fdfa-8d59-4b11-9309-c4c5cbe0c39b failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 24b74352-0f87-4fa7-84d6-0028a8834bfa failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 39846001-82ce-49d5-95e7-2ce07edc3143 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery e57be711-279e-4cee-927f-75e5bbb45285 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 051262a2-0355-4c1a-810d-6c6ea7f3b582 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery e548755e-3abb-4720-9e86-0310b4b2b75e failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 75567861-95ff-4a20-a00c-f3008865db02 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 16877eaa-2778-4935-b9a2-7c7f5f51dff7 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery d1f5bbb3-b4d3-48a0-b801-2972d8a434e5 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 06927fef-23bb-4894-9fb2-474b5f8bde38 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 70cd105e-fb34-4618-a738-9954dec2d3a2 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery d5b5637c-ed4c-42f1-b62f-6a45fb855453 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 0b7b1a06-6ee2-47cc-8b3a-c3bd7fb4f39d failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery a0474f55-8f74-4294-9da3-0e23eb1607bd failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 3de83cfd-251c-48cf-8a58-8eb838ccb350 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery c7f022ee-385a-40b3-9ce2-ea5cedb2786c failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery d242915b-dff9-4298-9e1b-f1b9c8c81269 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery f7f002c0-31f6-4902-b048-3003879e2966 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery a960c376-d022-413a-81a4-e65b633cb578 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery fa46aaeb-2fe9-4236-a52e-1abfa271ac60 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 45e6f7c7-b8ed-4267-b7d9-9719dc4de8bd failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 55ca4d22-7633-484b-ae8e-98e47cb8f611 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery cf39ddde-4420-417c-ac9d-8bfd63f50896 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery b96a97cc-a26d-4dab-afd4-49969c1d87c6 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 57b65f76-67bb-4c6c-9865-2acc1db2e72d failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery b36b770e-ecb7-450a-9374-74bd2db231cf failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery b7cb64c6-9930-4ce7-9b7d-b90dc7f05cb9 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery adf1a3dc-e81f-4293-9750-48ce29e60ba3 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery a1109819-3344-431a-9473-6f40d2e1f71d failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery f7340fcf-2a1c-46af-894f-85556a41e478 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 4fd51f8b-986f-4729-bf55-6f69e0dbda75 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery b578140b-c78b-4893-8ac7-3eb9804e1332 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 748854bd-5e43-4c02-8177-283f7c1622e3 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 9e619603-c3e4-4fb2-97f6-2f93ec2523cd failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 7fbf9e37-0726-4a94-acdb-944d576f59a8 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 1aec6171-37b2-4551-b20d-ff66bad300c1 failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026    WARN [NotificationDispatcherService] Delivery 849afe29-b352-452a-bfb8-9c8e0bae368d failed (5/5). Error: FCM provider is not configured or initialization failed.
+[Nest] 33916  - 15:43:00 29/11/2026   DEBUG [NotificationCronService] Dispatched 39 notification deliveries.

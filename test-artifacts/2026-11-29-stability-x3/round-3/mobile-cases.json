@@ -1,0 +1,354 @@
+[
+ {
+  "at": "2026-11-29T09:28:31.635Z",
+  "id": "MB-AUTH-01",
+  "title": "Màn hình đăng nhập Mobile hiển thị",
+  "status": "PASS",
+  "file": "screenshots/mobile/00-login.jpg"
+ },
+ {
+  "at": "2026-11-29T09:28:34.324Z",
+  "id": "MB-AUTH-02",
+  "title": "Sai mật khẩu bị từ chối, vẫn ở màn đăng nhập",
+  "status": "PASS",
+  "detail": "Email hoặc mật khẩu không đúng.",
+  "problems": [
+   "console: Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+  ],
+  "file": "screenshots/mobile/01-login-invalid.jpg"
+ },
+ {
+  "at": "2026-11-29T09:28:44.947Z",
+  "id": "MB-ROLE-gate",
+  "title": "Vai trò gate: tab hiện trường theo quyền",
+  "status": "PASS",
+  "visibleTabs": [
+   "Cổng",
+   "Tra cứu",
+   "Việc ca"
+  ],
+  "forbidden": false,
+  "file": "screenshots/mobile/10-gate-home.jpg"
+ },
+ {
+  "at": "2026-11-29T09:28:54.576Z",
+  "id": "MB-TAB-gate-Cổng",
+  "title": "gate: mở tab Cổng",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/11-gate-tab-cong.jpg"
+ },
+ {
+  "at": "2026-11-29T09:29:04.224Z",
+  "id": "MB-TAB-gate-Tra cứu",
+  "title": "gate: mở tab Tra cứu",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/12-gate-tab-tra-cuu.jpg"
+ },
+ {
+  "at": "2026-11-29T09:29:13.982Z",
+  "id": "MB-TAB-gate-Việc ca",
+  "title": "gate: mở tab Việc ca",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/13-gate-tab-viec-ca.jpg"
+ },
+ {
+  "at": "2026-11-29T09:29:23.645Z",
+  "id": "MB-NOTI-gate",
+  "title": "gate: mở hộp thông báo",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/14-gate-notifications.jpg"
+ },
+ {
+  "at": "2026-11-29T09:29:41.914Z",
+  "id": "MB-ACC-gate",
+  "title": "gate: màn tài khoản hiển thị đúng người dùng",
+  "status": "PASS",
+  "showsUser": true,
+  "hasLogout": true,
+  "problems": [],
+  "file": "screenshots/mobile/15-gate-account.jpg"
+ },
+ {
+  "at": "2026-11-29T09:29:52.648Z",
+  "id": "MB-ROLE-yard",
+  "title": "Vai trò yard: tab hiện trường theo quyền",
+  "status": "PASS",
+  "visibleTabs": [
+   "Bãi",
+   "Giám định",
+   "Tra cứu",
+   "Việc ca"
+  ],
+  "forbidden": false,
+  "file": "screenshots/mobile/16-yard-home.jpg"
+ },
+ {
+  "at": "2026-11-29T09:30:02.277Z",
+  "id": "MB-TAB-yard-Bãi",
+  "title": "yard: mở tab Bãi",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/17-yard-tab-bai.jpg"
+ },
+ {
+  "at": "2026-11-29T09:30:11.979Z",
+  "id": "MB-TAB-yard-Giám định",
+  "title": "yard: mở tab Giám định",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/18-yard-tab-giam-dinh.jpg"
+ },
+ {
+  "at": "2026-11-29T09:30:21.623Z",
+  "id": "MB-TAB-yard-Tra cứu",
+  "title": "yard: mở tab Tra cứu",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/19-yard-tab-tra-cuu.jpg"
+ },
+ {
+  "at": "2026-11-29T09:30:31.295Z",
+  "id": "MB-TAB-yard-Việc ca",
+  "title": "yard: mở tab Việc ca",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/20-yard-tab-viec-ca.jpg"
+ },
+ {
+  "at": "2026-11-29T09:30:40.941Z",
+  "id": "MB-NOTI-yard",
+  "title": "yard: mở hộp thông báo",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/21-yard-notifications.jpg"
+ },
+ {
+  "at": "2026-11-29T09:30:59.193Z",
+  "id": "MB-ACC-yard",
+  "title": "yard: màn tài khoản hiển thị đúng người dùng",
+  "status": "PASS",
+  "showsUser": true,
+  "hasLogout": true,
+  "problems": [],
+  "file": "screenshots/mobile/22-yard-account.jpg"
+ },
+ {
+  "at": "2026-11-29T09:31:09.812Z",
+  "id": "MB-ROLE-operator",
+  "title": "Vai trò operator: tab hiện trường theo quyền",
+  "status": "PASS",
+  "visibleTabs": [
+   "Tra cứu",
+   "Việc ca",
+   "Điều phối"
+  ],
+  "forbidden": false,
+  "file": "screenshots/mobile/23-operator-home.jpg"
+ },
+ {
+  "at": "2026-11-29T09:31:19.453Z",
+  "id": "MB-TAB-operator-Tra cứu",
+  "title": "operator: mở tab Tra cứu",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/24-operator-tab-tra-cuu.jpg"
+ },
+ {
+  "at": "2026-11-29T09:31:29.141Z",
+  "id": "MB-TAB-operator-Việc ca",
+  "title": "operator: mở tab Việc ca",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/25-operator-tab-viec-ca.jpg"
+ },
+ {
+  "at": "2026-11-29T09:31:38.808Z",
+  "id": "MB-TAB-operator-Điều phối",
+  "title": "operator: mở tab Điều phối",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/26-operator-tab-dieu-phoi.jpg"
+ },
+ {
+  "at": "2026-11-29T09:31:48.455Z",
+  "id": "MB-NOTI-operator",
+  "title": "operator: mở hộp thông báo",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/27-operator-notifications.jpg"
+ },
+ {
+  "at": "2026-11-29T09:32:06.672Z",
+  "id": "MB-ACC-operator",
+  "title": "operator: màn tài khoản hiển thị đúng người dùng",
+  "status": "PASS",
+  "showsUser": true,
+  "hasLogout": true,
+  "problems": [],
+  "file": "screenshots/mobile/28-operator-account.jpg"
+ },
+ {
+  "at": "2026-11-29T09:32:17.255Z",
+  "id": "MB-ROLE-admin",
+  "title": "Vai trò admin: tab hiện trường theo quyền",
+  "status": "PASS",
+  "visibleTabs": [
+   "Cổng",
+   "Bãi",
+   "Giám định",
+   "Tra cứu",
+   "Việc ca"
+  ],
+  "forbidden": false,
+  "file": "screenshots/mobile/29-admin-home.jpg"
+ },
+ {
+  "at": "2026-11-29T09:32:26.872Z",
+  "id": "MB-TAB-admin-Cổng",
+  "title": "admin: mở tab Cổng",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/30-admin-tab-cong.jpg"
+ },
+ {
+  "at": "2026-11-29T09:32:36.584Z",
+  "id": "MB-TAB-admin-Bãi",
+  "title": "admin: mở tab Bãi",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/31-admin-tab-bai.jpg"
+ },
+ {
+  "at": "2026-11-29T09:32:46.254Z",
+  "id": "MB-TAB-admin-Giám định",
+  "title": "admin: mở tab Giám định",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/32-admin-tab-giam-dinh.jpg"
+ },
+ {
+  "at": "2026-11-29T09:32:55.949Z",
+  "id": "MB-TAB-admin-Tra cứu",
+  "title": "admin: mở tab Tra cứu",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/33-admin-tab-tra-cuu.jpg"
+ },
+ {
+  "at": "2026-11-29T09:33:05.656Z",
+  "id": "MB-TAB-admin-Việc ca",
+  "title": "admin: mở tab Việc ca",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/34-admin-tab-viec-ca.jpg"
+ },
+ {
+  "at": "2026-11-29T09:33:15.320Z",
+  "id": "MB-NOTI-admin",
+  "title": "admin: mở hộp thông báo",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/35-admin-notifications.jpg"
+ },
+ {
+  "at": "2026-11-29T09:33:33.605Z",
+  "id": "MB-ACC-admin",
+  "title": "admin: màn tài khoản hiển thị đúng người dùng",
+  "status": "PASS",
+  "showsUser": true,
+  "hasLogout": true,
+  "problems": [],
+  "file": "screenshots/mobile/36-admin-account.jpg"
+ },
+ {
+  "at": "2026-11-29T09:33:44.205Z",
+  "id": "MB-ROLE-docs",
+  "title": "Vai trò docs: tab hiện trường theo quyền",
+  "status": "PASS",
+  "visibleTabs": [
+   "Tra cứu",
+   "Việc ca",
+   "Điều phối"
+  ],
+  "forbidden": false,
+  "file": "screenshots/mobile/37-docs-home.jpg"
+ },
+ {
+  "at": "2026-11-29T09:33:53.848Z",
+  "id": "MB-TAB-docs-Tra cứu",
+  "title": "docs: mở tab Tra cứu",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/38-docs-tab-tra-cuu.jpg"
+ },
+ {
+  "at": "2026-11-29T09:34:03.533Z",
+  "id": "MB-TAB-docs-Việc ca",
+  "title": "docs: mở tab Việc ca",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/39-docs-tab-viec-ca.jpg"
+ },
+ {
+  "at": "2026-11-29T09:34:13.217Z",
+  "id": "MB-TAB-docs-Điều phối",
+  "title": "docs: mở tab Điều phối",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/40-docs-tab-dieu-phoi.jpg"
+ },
+ {
+  "at": "2026-11-29T09:34:22.879Z",
+  "id": "MB-NOTI-docs",
+  "title": "docs: mở hộp thông báo",
+  "status": "PASS",
+  "problems": [],
+  "file": "screenshots/mobile/41-docs-notifications.jpg"
+ },
+ {
+  "at": "2026-11-29T09:34:41.104Z",
+  "id": "MB-ACC-docs",
+  "title": "docs: màn tài khoản hiển thị đúng người dùng",
+  "status": "PASS",
+  "showsUser": true,
+  "hasLogout": true,
+  "problems": [],
+  "file": "screenshots/mobile/42-docs-account.jpg"
+ },
+ {
+  "at": "2026-11-29T09:35:10.331Z",
+  "id": "MB-LOOKUP-01",
+  "title": "Tra cứu container theo một phần số hiệu",
+  "status": "PASS",
+  "detail": {
+   "query": "TSTU828",
+   "containerNo": "TSTU8282212"
+  },
+  "problems": [],
+  "file": "screenshots/mobile/43-lookup-results.jpg"
+ },
+ {
+  "at": "2026-11-29T09:35:44.201Z",
+  "id": "MB-RT-01",
+  "title": "Mobile mở luồng realtime và tự làm mới \"Việc ca\" khi có thay đổi từ tài khoản khác",
+  "status": "PASS",
+  "detail": {
+   "createStatus": 201,
+   "streamOpened": true,
+   "refetchedPaths": [
+    "/containers/work-queue"
+   ],
+   "firstRefetchMs": 815,
+   "callsInQuietWindow": 0,
+   "reloads": 0
+  },
+  "files": [
+   "screenshots/mobile/44-realtime-before.jpg",
+   "screenshots/mobile/45-realtime-after.jpg"
+  ]
+ }
+]

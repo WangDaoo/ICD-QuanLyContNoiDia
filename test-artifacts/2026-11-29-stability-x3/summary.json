@@ -1,0 +1,1224 @@
+{
+  "started_at": "2026-11-29T15:34:20+0700",
+  "rounds": [
+    {
+      "round": 1,
+      "started_at": "2026-11-29T15:34:37+0700",
+      "steps": {
+        "api-unit": {
+          "exit": 0,
+          "duration_s": 36.1,
+          "suites": {
+            "passed": 59,
+            "total": 59
+          },
+          "tests": {
+            "passed": 342,
+            "total": 342
+          },
+          "failed_names": []
+        },
+        "web-unit": {
+          "exit": 0,
+          "duration_s": 3.1,
+          "tests": 125,
+          "suites": 0,
+          "pass": 125,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "failed_names": []
+        },
+        "mobile-unit": {
+          "exit": 0,
+          "duration_s": 3.2,
+          "tests": 193,
+          "suites": 0,
+          "pass": 193,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "failed_names": []
+        },
+        "api-e2e": {
+          "exit": 0,
+          "duration_s": 114.4,
+          "suites": {
+            "skipped": 1,
+            "passed": 9,
+            "total": 10
+          },
+          "tests": {
+            "skipped": 1,
+            "passed": 48,
+            "total": 49
+          },
+          "failed_names": []
+        },
+        "api-start": {
+          "healthy": true,
+          "duration_s": 10.7
+        },
+        "web-ui": {
+          "exit": 0,
+          "duration_s": 591.3,
+          "total": 31,
+          "passed": 15,
+          "failed": 16,
+          "failed_cases": [
+            {
+              "id": "WEB-TAB-manifests",
+              "title": "Mở phân hệ Manifest",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 296,
+                "byKind": {
+                  "http-429": 296
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/67300742-73f4-4042-9619-b77e2c23e821: Yêu cầu không thể được xử lý. | manifests/4283d1eb-fc17-4fcd-8618-9040f776a055: Yêu cầu không thể được xử lý. | manifests/5dd4e03a-dfea-423f-aca1-02e5b19c4a1a: Yêu cầu không thể được xử lý. | manifests/d3dfc905-b261-4057-aa18-62cad6b09de7: Yêu cầu không thể được xử lý. | manifests/7477e3a4-f1c8-4c73-9f6a-e5c422c91366: Y … [rút gọn, độ dài gốc 33124 ký tự, 296 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-containers",
+              "title": "Mở phân hệ Container",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 524,
+                "byKind": {
+                  "http-429": 524
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/6b278fa3-364b-4b67-8ceb-a115b38efae9: Yêu cầu không thể được xử lý. | manifests/0e7a4c16-ade3-4915-9b83-7524abe04117: Yêu cầu không thể được xử lý. | manifests/44ee13b8-d929-4e64-9a7f-f9cc794a9d51: Yêu cầu không thể được xử lý. | manifests/d453b764-e418-4d91-9ef1-68e925cde1ac: Yêu cầu không thể được xử lý. | manifests/d54a988c-50bf-422d-abe7-6b42384b3c36: Y … [rút gọn, độ dài gốc 59008 ký tự, 524 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-movement-orders",
+              "title": "Mở phân hệ Lệnh di chuyển",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 524,
+                "byKind": {
+                  "http-429": 524
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/6b278fa3-364b-4b67-8ceb-a115b38efae9: Yêu cầu không thể được xử lý. | manifests/0e7a4c16-ade3-4915-9b83-7524abe04117: Yêu cầu không thể được xử lý. | manifests/44ee13b8-d929-4e64-9a7f-f9cc794a9d51: Yêu cầu không thể được xử lý. | manifests/d453b764-e418-4d91-9ef1-68e925cde1ac: Yêu cầu không thể được xử lý. | manifests/d54a988c-50bf-422d-abe7-6b42384b3c36: Y … [rút gọn, độ dài gốc 59008 ký tự, 524 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-truck-visits",
+              "title": "Mở phân hệ Chuyến xe ra/vào",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 524,
+                "byKind": {
+                  "http-429": 524
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/6b278fa3-364b-4b67-8ceb-a115b38efae9: Yêu cầu không thể được xử lý. | manifests/0e7a4c16-ade3-4915-9b83-7524abe04117: Yêu cầu không thể được xử lý. | manifests/44ee13b8-d929-4e64-9a7f-f9cc794a9d51: Yêu cầu không thể được xử lý. | manifests/d453b764-e418-4d91-9ef1-68e925cde1ac: Yêu cầu không thể được xử lý. | manifests/d54a988c-50bf-422d-abe7-6b42384b3c36: Y … [rút gọn, độ dài gốc 59008 ký tự, 524 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-gate-in",
+              "title": "Mở phân hệ Nhập cổng",
+              "detail": null,
+              "error": null,
+              "problems": [
+                "console: Failed to load resource: net::ERR_NETWORK_CHANGED",
+                "console: Failed to load resource: net::ERR_NETWORK_CHANGED",
+                "console: Failed to load resource: net::ERR_NETWORK_CHANGED",
+                "console: Failed to load resource: net::ERR_NETWORK_CHANGED",
+                "console: Failed to load resource: net::ERR_NETWORK_CHANGED"
+              ],
+              "alerts": [
+                "Không tải được một số dữ liệu: /admin/master-data/consignees: Network Error | /admin/master-data/clearing-agents: Network Error | /admin/master-data/transporters: Network Error | /audit-logs: Network Error | /integrations/edi/outbox: Network Error\nTải lại"
+              ]
+            },
+            {
+              "id": "WEB-TAB-billing",
+              "title": "Mở phân hệ Dịch vụ & Thanh toán",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 124,
+                "byKind": {
+                  "net-changed": 20,
+                  "http-429": 104
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: net::ERR_NETWORK_CHANGED",
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/638e74a3-1c42-4d6b-951a-e8392a72e90e: Yêu cầu không thể được xử lý. | manifests/50bca2bd-98de-4c29-8d9a-f15ef29221f7: Yêu cầu không thể được xử lý. | manifests/e78c7e46-fc67-4f48-b0eb-ce21e0b5baf0: Yêu cầu không thể được xử lý. | manifests/75d58a79-4f45-4294-9e34-7b6c1efeb3a8: Yêu cầu không thể được xử lý. | manifests/15f63209-ceab-47e8-9c8c-b9c0597adf00: Y … [rút gọn, độ dài gốc 8356 ký tự, 104 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-gate-pass",
+              "title": "Mở phân hệ Xuất cổng",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 368,
+                "byKind": {
+                  "http-429": 368
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/6b278fa3-364b-4b67-8ceb-a115b38efae9: Yêu cầu không thể được xử lý. | manifests/0e7a4c16-ade3-4915-9b83-7524abe04117: Yêu cầu không thể được xử lý. | manifests/44ee13b8-d929-4e64-9a7f-f9cc794a9d51: Yêu cầu không thể được xử lý. | manifests/d453b764-e418-4d91-9ef1-68e925cde1ac: Yêu cầu không thể được xử lý. | manifests/d54a988c-50bf-422d-abe7-6b42384b3c36: Y … [rút gọn, độ dài gốc 38884 ký tự, 368 mục]",
+                "Chưa thể kiểm tra phiếu ra cổng (Gate Pass). Dữ liệu đã tải trước chỉ để tham khảo, chưa xác nhận trạng thái hiện tại.\n\nTải lại dữ liệu kiểm tra"
+              ]
+            },
+            {
+              "id": "WEB-TAB-edi",
+              "title": "Mở phân hệ EDI / CODECO",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 524,
+                "byKind": {
+                  "http-429": 524
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/6b278fa3-364b-4b67-8ceb-a115b38efae9: Yêu cầu không thể được xử lý. | manifests/0e7a4c16-ade3-4915-9b83-7524abe04117: Yêu cầu không thể được xử lý. | manifests/44ee13b8-d929-4e64-9a7f-f9cc794a9d51: Yêu cầu không thể được xử lý. | manifests/d453b764-e418-4d91-9ef1-68e925cde1ac: Yêu cầu không thể được xử lý. | manifests/d54a988c-50bf-422d-abe7-6b42384b3c36: Y … [rút gọn, độ dài gốc 59008 ký tự, 524 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-handovers",
+              "title": "Mở phân hệ Bàn giao vận chuyển",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 524,
+                "byKind": {
+                  "http-429": 524
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/6b278fa3-364b-4b67-8ceb-a115b38efae9: Yêu cầu không thể được xử lý. | manifests/0e7a4c16-ade3-4915-9b83-7524abe04117: Yêu cầu không thể được xử lý. | manifests/44ee13b8-d929-4e64-9a7f-f9cc794a9d51: Yêu cầu không thể được xử lý. | manifests/d453b764-e418-4d91-9ef1-68e925cde1ac: Yêu cầu không thể được xử lý. | manifests/d54a988c-50bf-422d-abe7-6b42384b3c36: Y … [rút gọn, độ dài gốc 59008 ký tự, 524 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-partner-clients",
+              "title": "Mở phân hệ Đối tác tích hợp API",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 524,
+                "byKind": {
+                  "http-429": 524
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/6b278fa3-364b-4b67-8ceb-a115b38efae9: Yêu cầu không thể được xử lý. | manifests/0e7a4c16-ade3-4915-9b83-7524abe04117: Yêu cầu không thể được xử lý. | manifests/44ee13b8-d929-4e64-9a7f-f9cc794a9d51: Yêu cầu không thể được xử lý. | manifests/d453b764-e418-4d91-9ef1-68e925cde1ac: Yêu cầu không thể được xử lý. | manifests/d54a988c-50bf-422d-abe7-6b42384b3c36: Y … [rút gọn, độ dài gốc 59008 ký tự, 524 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-admin",
+              "title": "Mở phân hệ Báo cáo",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 296,
+                "byKind": {
+                  "http-429": 296
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/67300742-73f4-4042-9619-b77e2c23e821: Yêu cầu không thể được xử lý. | manifests/4283d1eb-fc17-4fcd-8618-9040f776a055: Yêu cầu không thể được xử lý. | manifests/5dd4e03a-dfea-423f-aca1-02e5b19c4a1a: Yêu cầu không thể được xử lý. | manifests/d3dfc905-b261-4057-aa18-62cad6b09de7: Yêu cầu không thể được xử lý. | manifests/7477e3a4-f1c8-4c73-9f6a-e5c422c91366: Y … [rút gọn, độ dài gốc 33124 ký tự, 296 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-activity",
+              "title": "Mở phân hệ Nhật ký kiểm toán",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 524,
+                "byKind": {
+                  "http-429": 524
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/6b278fa3-364b-4b67-8ceb-a115b38efae9: Yêu cầu không thể được xử lý. | manifests/0e7a4c16-ade3-4915-9b83-7524abe04117: Yêu cầu không thể được xử lý. | manifests/44ee13b8-d929-4e64-9a7f-f9cc794a9d51: Yêu cầu không thể được xử lý. | manifests/d453b764-e418-4d91-9ef1-68e925cde1ac: Yêu cầu không thể được xử lý. | manifests/d54a988c-50bf-422d-abe7-6b42384b3c36: Y … [rút gọn, độ dài gốc 59008 ký tự, 524 mục]"
+              ]
+            },
+            {
+              "id": "WEB-RBAC-manager",
+              "title": "Vai trò manager: menu theo quyền",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 524,
+                "byKind": {
+                  "http-429": 524
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": null
+            },
+            {
+              "id": "WEB-RBAC-operator",
+              "title": "Vai trò operator: menu theo quyền",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 161,
+                "byKind": {
+                  "net-changed": 161
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: net::ERR_NETWORK_CHANGED"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": null
+            },
+            {
+              "id": "WEB-RBAC-docs",
+              "title": "Vai trò docs: menu theo quyền",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 820,
+                "byKind": {
+                  "http-429": 820
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": null
+            },
+            {
+              "id": "WEB-RBAC-gate",
+              "title": "Vai trò gate: menu theo quyền",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 696,
+                "byKind": {
+                  "http-429": 696
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": null
+            }
+          ],
+          "realtime": {
+            "WEB-RT-02": {
+              "latencyMs": 4829,
+              "reloads": 0,
+              "createStatus": 201,
+              "appeared": true,
+              "status": "PASS"
+            }
+          }
+        },
+        "mobile-ui": {
+          "exit": 0,
+          "duration_s": 390.3,
+          "total": 32,
+          "passed": 30,
+          "failed": 2,
+          "failed_cases": [
+            {
+              "id": "MB-NOTI-gate",
+              "title": "gate: mở hộp thông báo",
+              "detail": null,
+              "error": null,
+              "problems": [
+                "console: Failed to load resource: net::ERR_NETWORK_CHANGED"
+              ],
+              "alerts": null
+            },
+            {
+              "id": "MB-ROLE-operator",
+              "title": "Vai trò operator: đăng nhập và mở tab",
+              "detail": null,
+              "error": "TimeoutError: locator.waitFor: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByPlaceholder('Nhập email được cấp') to be detached\n    - locator resolved to visible <input rows=\"1\" readonly dir=\"auto\" type=\"email\" autocorrect=\"off\" spellcheck=\"false\" aria-label=\"Email\" autocomplete=\"email\" au",
+              "problems": null,
+              "alerts": null
+            }
+          ],
+          "realtime": {
+            "MB-RT-01": {
+              "firstRefetchMs": 814,
+              "reloads": 0,
+              "callsInQuietWindow": 0,
+              "createStatus": 201,
+              "streamOpened": true,
+              "status": "PASS"
+            }
+          }
+        }
+      },
+      "duration_s": 1215.0
+    },
+    {
+      "round": 2,
+      "started_at": "2026-11-29T15:54:52+0700",
+      "steps": {
+        "api-unit": {
+          "exit": 0,
+          "duration_s": 30.0,
+          "suites": {
+            "passed": 59,
+            "total": 59
+          },
+          "tests": {
+            "passed": 342,
+            "total": 342
+          },
+          "failed_names": []
+        },
+        "web-unit": {
+          "exit": 0,
+          "duration_s": 2.7,
+          "tests": 125,
+          "suites": 0,
+          "pass": 125,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "failed_names": []
+        },
+        "mobile-unit": {
+          "exit": 0,
+          "duration_s": 3.3,
+          "tests": 193,
+          "suites": 0,
+          "pass": 193,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "failed_names": []
+        },
+        "api-e2e": {
+          "exit": 0,
+          "duration_s": 92.1,
+          "suites": {
+            "skipped": 1,
+            "passed": 9,
+            "total": 10
+          },
+          "tests": {
+            "skipped": 1,
+            "passed": 48,
+            "total": 49
+          },
+          "failed_names": []
+        },
+        "api-start": {
+          "healthy": true,
+          "duration_s": 10.7
+        },
+        "web-ui": {
+          "exit": 0,
+          "duration_s": 585.5,
+          "total": 31,
+          "passed": 15,
+          "failed": 16,
+          "failed_cases": [
+            {
+              "id": "WEB-TAB-work-queue",
+              "title": "Mở phân hệ Danh sách công việc",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 57,
+                "byKind": {
+                  "http-429": 57
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/2e1dd1ba-fdbb-4b72-ac8e-e137dbbfdbfd: Yêu cầu không thể được xử lý. | manifests/85fa822b-74bb-4907-9be2-a543254c19d8: Yêu cầu không thể được xử lý. | manifests/581c41d1-3c19-40be-aa79-75f34b51113d: Yêu cầu không thể được xử lý. | manifests/9b5dedc2-3f93-4c90-89dc-4b6816302784: Yêu cầu không thể được xử lý. | manifests/6e6cd353-29ed-4ea8-8e2a-611d161bee25: Y … [rút gọn, độ dài gốc 6066 ký tự, 57 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-manifests",
+              "title": "Mở phân hệ Manifest",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 619,
+                "byKind": {
+                  "http-429": 619
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/bb0973fe-f3e0-434f-8d4c-4797940cae0a: Yêu cầu không thể được xử lý. | manifests/2f462a2a-9a93-42cd-bb3d-8503a061932f: Yêu cầu không thể được xử lý. | manifests/305f5a49-a332-4c6e-a26c-e73f6cdbcdb3: Yêu cầu không thể được xử lý. | manifests/a157e63a-3ce2-4753-965f-5121b86dd61e: Yêu cầu không thể được xử lý. | manifests/b64e1691-5624-438d-a8f1-94f31051a260: Y … [rút gọn, độ dài gốc 69646 ký tự, 619 mục]",
+                "Chi tiết chưa tải đầy đủ. Chưa xác nhận dữ liệu liên quan.\n\nTải lại chi tiết"
+              ]
+            },
+            {
+              "id": "WEB-TAB-containers",
+              "title": "Mở phân hệ Container",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 619,
+                "byKind": {
+                  "http-429": 619
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/bb0973fe-f3e0-434f-8d4c-4797940cae0a: Yêu cầu không thể được xử lý. | manifests/2f462a2a-9a93-42cd-bb3d-8503a061932f: Yêu cầu không thể được xử lý. | manifests/305f5a49-a332-4c6e-a26c-e73f6cdbcdb3: Yêu cầu không thể được xử lý. | manifests/a157e63a-3ce2-4753-965f-5121b86dd61e: Yêu cầu không thể được xử lý. | manifests/b64e1691-5624-438d-a8f1-94f31051a260: Y … [rút gọn, độ dài gốc 69646 ký tự, 619 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-movement-orders",
+              "title": "Mở phân hệ Lệnh di chuyển",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 619,
+                "byKind": {
+                  "http-429": 619
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/bb0973fe-f3e0-434f-8d4c-4797940cae0a: Yêu cầu không thể được xử lý. | manifests/2f462a2a-9a93-42cd-bb3d-8503a061932f: Yêu cầu không thể được xử lý. | manifests/305f5a49-a332-4c6e-a26c-e73f6cdbcdb3: Yêu cầu không thể được xử lý. | manifests/a157e63a-3ce2-4753-965f-5121b86dd61e: Yêu cầu không thể được xử lý. | manifests/b64e1691-5624-438d-a8f1-94f31051a260: Y … [rút gọn, độ dài gốc 69646 ký tự, 619 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-yard",
+              "title": "Mở phân hệ Bãi container",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 57,
+                "byKind": {
+                  "http-429": 57
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/2e1dd1ba-fdbb-4b72-ac8e-e137dbbfdbfd: Yêu cầu không thể được xử lý. | manifests/85fa822b-74bb-4907-9be2-a543254c19d8: Yêu cầu không thể được xử lý. | manifests/581c41d1-3c19-40be-aa79-75f34b51113d: Yêu cầu không thể được xử lý. | manifests/9b5dedc2-3f93-4c90-89dc-4b6816302784: Yêu cầu không thể được xử lý. | manifests/6e6cd353-29ed-4ea8-8e2a-611d161bee25: Y … [rút gọn, độ dài gốc 6066 ký tự, 57 mục]",
+                "Chưa thể kiểm tra lệnh giữ (Holds). Dữ liệu đã tải trước chỉ để tham khảo, chưa xác nhận trạng thái hiện tại.\n\nTải lại dữ liệu kiểm tra"
+              ]
+            },
+            {
+              "id": "WEB-TAB-billing",
+              "title": "Mở phân hệ Dịch vụ & Thanh toán",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 619,
+                "byKind": {
+                  "http-429": 619
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/bb0973fe-f3e0-434f-8d4c-4797940cae0a: Yêu cầu không thể được xử lý. | manifests/2f462a2a-9a93-42cd-bb3d-8503a061932f: Yêu cầu không thể được xử lý. | manifests/305f5a49-a332-4c6e-a26c-e73f6cdbcdb3: Yêu cầu không thể được xử lý. | manifests/a157e63a-3ce2-4753-965f-5121b86dd61e: Yêu cầu không thể được xử lý. | manifests/b64e1691-5624-438d-a8f1-94f31051a260: Y … [rút gọn, độ dài gốc 69646 ký tự, 619 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-gate-pass",
+              "title": "Mở phân hệ Xuất cổng",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 619,
+                "byKind": {
+                  "http-429": 619
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/bb0973fe-f3e0-434f-8d4c-4797940cae0a: Yêu cầu không thể được xử lý. | manifests/2f462a2a-9a93-42cd-bb3d-8503a061932f: Yêu cầu không thể được xử lý. | manifests/305f5a49-a332-4c6e-a26c-e73f6cdbcdb3: Yêu cầu không thể được xử lý. | manifests/a157e63a-3ce2-4753-965f-5121b86dd61e: Yêu cầu không thể được xử lý. | manifests/b64e1691-5624-438d-a8f1-94f31051a260: Y … [rút gọn, độ dài gốc 69646 ký tự, 619 mục]",
+                "Chưa thể kiểm tra phiếu ra cổng (Gate Pass). Dữ liệu đã tải trước chỉ để tham khảo, chưa xác nhận trạng thái hiện tại.\n\nTải lại dữ liệu kiểm tra"
+              ]
+            },
+            {
+              "id": "WEB-TAB-edi",
+              "title": "Mở phân hệ EDI / CODECO",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 619,
+                "byKind": {
+                  "http-429": 619
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/bb0973fe-f3e0-434f-8d4c-4797940cae0a: Yêu cầu không thể được xử lý. | manifests/2f462a2a-9a93-42cd-bb3d-8503a061932f: Yêu cầu không thể được xử lý. | manifests/305f5a49-a332-4c6e-a26c-e73f6cdbcdb3: Yêu cầu không thể được xử lý. | manifests/a157e63a-3ce2-4753-965f-5121b86dd61e: Yêu cầu không thể được xử lý. | manifests/b64e1691-5624-438d-a8f1-94f31051a260: Y … [rút gọn, độ dài gốc 69646 ký tự, 619 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-partner-api-logs",
+              "title": "Mở phân hệ Nhật ký API đối tác",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 57,
+                "byKind": {
+                  "http-429": 57
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/2e1dd1ba-fdbb-4b72-ac8e-e137dbbfdbfd: Yêu cầu không thể được xử lý. | manifests/85fa822b-74bb-4907-9be2-a543254c19d8: Yêu cầu không thể được xử lý. | manifests/581c41d1-3c19-40be-aa79-75f34b51113d: Yêu cầu không thể được xử lý. | manifests/9b5dedc2-3f93-4c90-89dc-4b6816302784: Yêu cầu không thể được xử lý. | manifests/6e6cd353-29ed-4ea8-8e2a-611d161bee25: Y … [rút gọn, độ dài gốc 6066 ký tự, 57 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-master-data",
+              "title": "Mở phân hệ Danh mục dùng chung",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 619,
+                "byKind": {
+                  "http-429": 619
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/bb0973fe-f3e0-434f-8d4c-4797940cae0a: Yêu cầu không thể được xử lý. | manifests/2f462a2a-9a93-42cd-bb3d-8503a061932f: Yêu cầu không thể được xử lý. | manifests/305f5a49-a332-4c6e-a26c-e73f6cdbcdb3: Yêu cầu không thể được xử lý. | manifests/a157e63a-3ce2-4753-965f-5121b86dd61e: Yêu cầu không thể được xử lý. | manifests/b64e1691-5624-438d-a8f1-94f31051a260: Y … [rút gọn, độ dài gốc 69646 ký tự, 619 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-users-roles",
+              "title": "Mở phân hệ Người dùng & Phân quyền",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 619,
+                "byKind": {
+                  "http-429": 619
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/bb0973fe-f3e0-434f-8d4c-4797940cae0a: Yêu cầu không thể được xử lý. | manifests/2f462a2a-9a93-42cd-bb3d-8503a061932f: Yêu cầu không thể được xử lý. | manifests/305f5a49-a332-4c6e-a26c-e73f6cdbcdb3: Yêu cầu không thể được xử lý. | manifests/a157e63a-3ce2-4753-965f-5121b86dd61e: Yêu cầu không thể được xử lý. | manifests/b64e1691-5624-438d-a8f1-94f31051a260: Y … [rút gọn, độ dài gốc 69646 ký tự, 619 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-admin",
+              "title": "Mở phân hệ Báo cáo",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 619,
+                "byKind": {
+                  "http-429": 619
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/bb0973fe-f3e0-434f-8d4c-4797940cae0a: Yêu cầu không thể được xử lý. | manifests/2f462a2a-9a93-42cd-bb3d-8503a061932f: Yêu cầu không thể được xử lý. | manifests/305f5a49-a332-4c6e-a26c-e73f6cdbcdb3: Yêu cầu không thể được xử lý. | manifests/a157e63a-3ce2-4753-965f-5121b86dd61e: Yêu cầu không thể được xử lý. | manifests/b64e1691-5624-438d-a8f1-94f31051a260: Y … [rút gọn, độ dài gốc 69646 ký tự, 619 mục]"
+              ]
+            },
+            {
+              "id": "WEB-RBAC-manager",
+              "title": "Vai trò manager: menu theo quyền",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 676,
+                "byKind": {
+                  "http-429": 676
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": null
+            },
+            {
+              "id": "WEB-RBAC-operator",
+              "title": "Vai trò operator: menu theo quyền",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 1238,
+                "byKind": {
+                  "http-429": 1238
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": null
+            },
+            {
+              "id": "WEB-RBAC-gate",
+              "title": "Vai trò gate: menu theo quyền",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 440,
+                "byKind": {
+                  "http-429": 440
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": null
+            },
+            {
+              "id": "WEB-RBAC-yard",
+              "title": "Vai trò yard: menu theo quyền",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 820,
+                "byKind": {
+                  "http-429": 820
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": null
+            }
+          ],
+          "realtime": {
+            "WEB-RT-02": {
+              "latencyMs": 4649,
+              "reloads": 0,
+              "createStatus": 201,
+              "appeared": true,
+              "status": "PASS"
+            }
+          }
+        },
+        "mobile-ui": {
+          "exit": 0,
+          "duration_s": 436.5,
+          "total": 37,
+          "passed": 37,
+          "failed": 0,
+          "failed_cases": [],
+          "realtime": {
+            "MB-RT-01": {
+              "firstRefetchMs": 816,
+              "reloads": 0,
+              "callsInQuietWindow": 0,
+              "createStatus": 201,
+              "streamOpened": true,
+              "status": "PASS"
+            }
+          }
+        }
+      },
+      "duration_s": 1226.6
+    },
+    {
+      "round": 3,
+      "started_at": "2026-11-29T16:15:19+0700",
+      "steps": {
+        "api-unit": {
+          "exit": 0,
+          "duration_s": 29.5,
+          "suites": {
+            "passed": 59,
+            "total": 59
+          },
+          "tests": {
+            "passed": 342,
+            "total": 342
+          },
+          "failed_names": []
+        },
+        "web-unit": {
+          "exit": 0,
+          "duration_s": 2.7,
+          "tests": 125,
+          "suites": 0,
+          "pass": 125,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "failed_names": []
+        },
+        "mobile-unit": {
+          "exit": 0,
+          "duration_s": 3.2,
+          "tests": 193,
+          "suites": 0,
+          "pass": 193,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0,
+          "failed_names": []
+        },
+        "api-e2e": {
+          "exit": 0,
+          "duration_s": 91.8,
+          "suites": {
+            "skipped": 1,
+            "passed": 9,
+            "total": 10
+          },
+          "tests": {
+            "skipped": 1,
+            "passed": 48,
+            "total": 49
+          },
+          "failed_names": []
+        },
+        "api-start": {
+          "healthy": true,
+          "duration_s": 11.2
+        },
+        "web-ui": {
+          "exit": 0,
+          "duration_s": 584.8,
+          "total": 31,
+          "passed": 15,
+          "failed": 16,
+          "failed_cases": [
+            {
+              "id": "WEB-TAB-work-queue",
+              "title": "Mở phân hệ Danh sách công việc",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 342,
+                "byKind": {
+                  "http-429": 342
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/75d58a79-4f45-4294-9e34-7b6c1efeb3a8: Yêu cầu không thể được xử lý. | manifests/15f63209-ceab-47e8-9c8c-b9c0597adf00: Yêu cầu không thể được xử lý. | manifests/8c5b2cf8-f2be-4cf3-b84a-bd0521d222bc: Yêu cầu không thể được xử lý. | manifests/fd6170da-7da9-4825-b43d-3b5878ef158b: Yêu cầu không thể được xử lý. | manifests/b528b698-5c4d-4715-81dc-e3452bd82525: Y … [rút gọn, độ dài gốc 37980 ký tự, 342 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-manifests",
+              "title": "Mở phân hệ Manifest",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 714,
+                "byKind": {
+                  "http-429": 714
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/d5e747ec-6be3-449e-9e63-668eac229ec5: Yêu cầu không thể được xử lý. | manifests/df81f188-5172-4984-bb65-5ebb81f2cf30: Yêu cầu không thể được xử lý. | manifests/68fcbbc2-e37b-45d5-8f6c-3be428752605: Yêu cầu không thể được xử lý. | manifests/8981229e-bdad-4f8e-a041-16869599f379: Yêu cầu không thể được xử lý. | manifests/6e1cb004-ee6e-4f8e-a57c-e325e77a2a36: Y … [rút gọn, độ dài gốc 80284 ký tự, 714 mục]",
+                "Chi tiết chưa tải đầy đủ. Chưa xác nhận dữ liệu liên quan.\n\nTải lại chi tiết"
+              ]
+            },
+            {
+              "id": "WEB-TAB-containers",
+              "title": "Mở phân hệ Container",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 714,
+                "byKind": {
+                  "http-429": 714
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/d5e747ec-6be3-449e-9e63-668eac229ec5: Yêu cầu không thể được xử lý. | manifests/df81f188-5172-4984-bb65-5ebb81f2cf30: Yêu cầu không thể được xử lý. | manifests/68fcbbc2-e37b-45d5-8f6c-3be428752605: Yêu cầu không thể được xử lý. | manifests/8981229e-bdad-4f8e-a041-16869599f379: Yêu cầu không thể được xử lý. | manifests/6e1cb004-ee6e-4f8e-a57c-e325e77a2a36: Y … [rút gọn, độ dài gốc 80284 ký tự, 714 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-movement-orders",
+              "title": "Mở phân hệ Lệnh di chuyển",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 714,
+                "byKind": {
+                  "http-429": 714
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/d5e747ec-6be3-449e-9e63-668eac229ec5: Yêu cầu không thể được xử lý. | manifests/df81f188-5172-4984-bb65-5ebb81f2cf30: Yêu cầu không thể được xử lý. | manifests/68fcbbc2-e37b-45d5-8f6c-3be428752605: Yêu cầu không thể được xử lý. | manifests/8981229e-bdad-4f8e-a041-16869599f379: Yêu cầu không thể được xử lý. | manifests/6e1cb004-ee6e-4f8e-a57c-e325e77a2a36: Y … [rút gọn, độ dài gốc 80284 ký tự, 714 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-yard",
+              "title": "Mở phân hệ Bãi container",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 342,
+                "byKind": {
+                  "http-429": 342
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/75d58a79-4f45-4294-9e34-7b6c1efeb3a8: Yêu cầu không thể được xử lý. | manifests/15f63209-ceab-47e8-9c8c-b9c0597adf00: Yêu cầu không thể được xử lý. | manifests/8c5b2cf8-f2be-4cf3-b84a-bd0521d222bc: Yêu cầu không thể được xử lý. | manifests/fd6170da-7da9-4825-b43d-3b5878ef158b: Yêu cầu không thể được xử lý. | manifests/b528b698-5c4d-4715-81dc-e3452bd82525: Y … [rút gọn, độ dài gốc 37980 ký tự, 342 mục]",
+                "Chưa thể kiểm tra lệnh giữ (Holds). Dữ liệu đã tải trước chỉ để tham khảo, chưa xác nhận trạng thái hiện tại.\n\nTải lại dữ liệu kiểm tra"
+              ]
+            },
+            {
+              "id": "WEB-TAB-billing",
+              "title": "Mở phân hệ Dịch vụ & Thanh toán",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 714,
+                "byKind": {
+                  "http-429": 714
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/d5e747ec-6be3-449e-9e63-668eac229ec5: Yêu cầu không thể được xử lý. | manifests/df81f188-5172-4984-bb65-5ebb81f2cf30: Yêu cầu không thể được xử lý. | manifests/68fcbbc2-e37b-45d5-8f6c-3be428752605: Yêu cầu không thể được xử lý. | manifests/8981229e-bdad-4f8e-a041-16869599f379: Yêu cầu không thể được xử lý. | manifests/6e1cb004-ee6e-4f8e-a57c-e325e77a2a36: Y … [rút gọn, độ dài gốc 80284 ký tự, 714 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-gate-pass",
+              "title": "Mở phân hệ Xuất cổng",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 714,
+                "byKind": {
+                  "http-429": 714
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/d5e747ec-6be3-449e-9e63-668eac229ec5: Yêu cầu không thể được xử lý. | manifests/df81f188-5172-4984-bb65-5ebb81f2cf30: Yêu cầu không thể được xử lý. | manifests/68fcbbc2-e37b-45d5-8f6c-3be428752605: Yêu cầu không thể được xử lý. | manifests/8981229e-bdad-4f8e-a041-16869599f379: Yêu cầu không thể được xử lý. | manifests/6e1cb004-ee6e-4f8e-a57c-e325e77a2a36: Y … [rút gọn, độ dài gốc 80284 ký tự, 714 mục]",
+                "Chưa thể kiểm tra phiếu ra cổng (Gate Pass). Dữ liệu đã tải trước chỉ để tham khảo, chưa xác nhận trạng thái hiện tại.\n\nTải lại dữ liệu kiểm tra"
+              ]
+            },
+            {
+              "id": "WEB-TAB-edi",
+              "title": "Mở phân hệ EDI / CODECO",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 714,
+                "byKind": {
+                  "http-429": 714
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/d5e747ec-6be3-449e-9e63-668eac229ec5: Yêu cầu không thể được xử lý. | manifests/df81f188-5172-4984-bb65-5ebb81f2cf30: Yêu cầu không thể được xử lý. | manifests/68fcbbc2-e37b-45d5-8f6c-3be428752605: Yêu cầu không thể được xử lý. | manifests/8981229e-bdad-4f8e-a041-16869599f379: Yêu cầu không thể được xử lý. | manifests/6e1cb004-ee6e-4f8e-a57c-e325e77a2a36: Y … [rút gọn, độ dài gốc 80284 ký tự, 714 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-partner-api-logs",
+              "title": "Mở phân hệ Nhật ký API đối tác",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 342,
+                "byKind": {
+                  "http-429": 342
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/75d58a79-4f45-4294-9e34-7b6c1efeb3a8: Yêu cầu không thể được xử lý. | manifests/15f63209-ceab-47e8-9c8c-b9c0597adf00: Yêu cầu không thể được xử lý. | manifests/8c5b2cf8-f2be-4cf3-b84a-bd0521d222bc: Yêu cầu không thể được xử lý. | manifests/fd6170da-7da9-4825-b43d-3b5878ef158b: Yêu cầu không thể được xử lý. | manifests/b528b698-5c4d-4715-81dc-e3452bd82525: Y … [rút gọn, độ dài gốc 37980 ký tự, 342 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-master-data",
+              "title": "Mở phân hệ Danh mục dùng chung",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 714,
+                "byKind": {
+                  "http-429": 714
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/d5e747ec-6be3-449e-9e63-668eac229ec5: Yêu cầu không thể được xử lý. | manifests/df81f188-5172-4984-bb65-5ebb81f2cf30: Yêu cầu không thể được xử lý. | manifests/68fcbbc2-e37b-45d5-8f6c-3be428752605: Yêu cầu không thể được xử lý. | manifests/8981229e-bdad-4f8e-a041-16869599f379: Yêu cầu không thể được xử lý. | manifests/6e1cb004-ee6e-4f8e-a57c-e325e77a2a36: Y … [rút gọn, độ dài gốc 80284 ký tự, 714 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-users-roles",
+              "title": "Mở phân hệ Người dùng & Phân quyền",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 714,
+                "byKind": {
+                  "http-429": 714
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/d5e747ec-6be3-449e-9e63-668eac229ec5: Yêu cầu không thể được xử lý. | manifests/df81f188-5172-4984-bb65-5ebb81f2cf30: Yêu cầu không thể được xử lý. | manifests/68fcbbc2-e37b-45d5-8f6c-3be428752605: Yêu cầu không thể được xử lý. | manifests/8981229e-bdad-4f8e-a041-16869599f379: Yêu cầu không thể được xử lý. | manifests/6e1cb004-ee6e-4f8e-a57c-e325e77a2a36: Y … [rút gọn, độ dài gốc 80284 ký tự, 714 mục]"
+              ]
+            },
+            {
+              "id": "WEB-TAB-admin",
+              "title": "Mở phân hệ Báo cáo",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 714,
+                "byKind": {
+                  "http-429": 714
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": [
+                "Không tải được một số dữ liệu: manifests/d5e747ec-6be3-449e-9e63-668eac229ec5: Yêu cầu không thể được xử lý. | manifests/df81f188-5172-4984-bb65-5ebb81f2cf30: Yêu cầu không thể được xử lý. | manifests/68fcbbc2-e37b-45d5-8f6c-3be428752605: Yêu cầu không thể được xử lý. | manifests/8981229e-bdad-4f8e-a041-16869599f379: Yêu cầu không thể được xử lý. | manifests/6e1cb004-ee6e-4f8e-a57c-e325e77a2a36: Y … [rút gọn, độ dài gốc 80284 ký tự, 714 mục]"
+              ]
+            },
+            {
+              "id": "WEB-RBAC-manager",
+              "title": "Vai trò manager: menu theo quyền",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 1056,
+                "byKind": {
+                  "http-429": 1056
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": null
+            },
+            {
+              "id": "WEB-RBAC-operator",
+              "title": "Vai trò operator: menu theo quyền",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 1428,
+                "byKind": {
+                  "http-429": 1428
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": null
+            },
+            {
+              "id": "WEB-RBAC-gate",
+              "title": "Vai trò gate: menu theo quyền",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 688,
+                "byKind": {
+                  "http-429": 688
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": null
+            },
+            {
+              "id": "WEB-RBAC-yard",
+              "title": "Vai trò yard: menu theo quyền",
+              "detail": null,
+              "error": null,
+              "problems": {
+                "count": 944,
+                "byKind": {
+                  "http-429": 944
+                },
+                "firstOfEachKind": [
+                  "console: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+                ],
+                "note": "Rút gọn khi đóng gói bằng chứng; bản đầy đủ có cùng nội dung lặp lại."
+              },
+              "alerts": null
+            }
+          ],
+          "realtime": {
+            "WEB-RT-02": {
+              "latencyMs": 3734,
+              "reloads": 0,
+              "createStatus": 201,
+              "appeared": true,
+              "status": "PASS"
+            }
+          }
+        },
+        "mobile-ui": {
+          "exit": 0,
+          "duration_s": 436.4,
+          "total": 37,
+          "passed": 37,
+          "failed": 0,
+          "failed_cases": [],
+          "realtime": {
+            "MB-RT-01": {
+              "firstRefetchMs": 815,
+              "reloads": 0,
+              "callsInQuietWindow": 0,
+              "createStatus": 201,
+              "streamOpened": true,
+              "status": "PASS"
+            }
+          }
+        }
+      },
+      "duration_s": 1225.5
+    }
+  ],
+  "api_port": "3300",
+  "warmup": {
+    "expo_bundle_bytes": 7309044,
+    "expo_points_to_3300": true,
+    "expo_points_to_3000": false,
+    "expo_warmup_s": 17.1,
+    "web_points_to_3300": true
+  },
+  "finished_at": "2026-11-29T16:35:44+0700"
+}

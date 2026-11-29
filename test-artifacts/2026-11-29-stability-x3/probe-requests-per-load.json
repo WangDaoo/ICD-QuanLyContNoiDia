@@ -1,0 +1,621 @@
+{
+ "note": "Đo sau vòng 3 (29/11/2026 16:38). 'login' = đăng nhập quản trị viên rồi chờ ổn định; 'goto-manifests' = page.goto /app/manifests (tải lại SPA) rồi chờ ổn định.",
+ "byPhase": {
+  "login": {
+   "n": 1105,
+   "s429": 0,
+   "firstT": 910,
+   "lastT": 10649
+  },
+  "goto-manifests": {
+   "n": 1106,
+   "s429": 0,
+   "firstT": 32979,
+   "lastT": 42653
+  }
+ },
+ "byEndpointPattern": [
+  {
+   "pattern": "login GET /api/manifests/:id/master-bls",
+   "count": 244,
+   "statuses": {
+    "200": 244
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/manifests/:id/master-bls",
+   "count": 244,
+   "statuses": {
+    "200": 244
+   }
+  },
+  {
+   "pattern": "login GET /api/manifests/:id/master-bls/:id/house-bls",
+   "count": 236,
+   "statuses": {
+    "200": 236
+   }
+  },
+  {
+   "pattern": "login GET /api/containers/:id/gate-passes",
+   "count": 236,
+   "statuses": {
+    "200": 236
+   }
+  },
+  {
+   "pattern": "login GET /api/containers/:id/holds",
+   "count": 236,
+   "statuses": {
+    "200": 236
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/manifests/:id/master-bls/:id/house-bls",
+   "count": 236,
+   "statuses": {
+    "200": 236
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/containers/:id/holds",
+   "count": 236,
+   "statuses": {
+    "200": 236
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/containers/:id/gate-passes",
+   "count": 236,
+   "statuses": {
+    "200": 236
+   }
+  },
+  {
+   "pattern": "login GET /api/handovers/:id",
+   "count": 64,
+   "statuses": {
+    "200": 64
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/handovers/:id",
+   "count": 64,
+   "statuses": {
+    "200": 64
+   }
+  },
+  {
+   "pattern": "login GET /api/admin/roles/:id",
+   "count": 14,
+   "statuses": {
+    "200": 14
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/admin/roles/:id",
+   "count": 14,
+   "statuses": {
+    "200": 14
+   }
+  },
+  {
+   "pattern": "login GET /api/gate-passes/:id/qr",
+   "count": 12,
+   "statuses": {
+    "200": 12
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/gate-passes/:id/qr",
+   "count": 12,
+   "statuses": {
+    "200": 12
+   }
+  },
+  {
+   "pattern": "login GET /api/integrations/edi/outbox",
+   "count": 4,
+   "statuses": {
+    "200": 4
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/integrations/edi/outbox",
+   "count": 4,
+   "statuses": {
+    "200": 4
+   }
+  },
+  {
+   "pattern": "login GET /api/containers",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "login GET /api/manifests",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "login GET /api/gate/truck-visits",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "login GET /api/movement-orders",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "login GET /api/yard/slots",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "login GET /api/admin/master-data/shipping-lines",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "login GET /api/admin/master-data/consignees",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "login GET /api/admin/master-data/clearing-agents",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "login GET /api/admin/master-data/transporters",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "login GET /api/audit-logs",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/manifests",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/containers",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/gate/truck-visits",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/movement-orders",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/yard/slots",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/admin/master-data/shipping-lines",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/admin/master-data/consignees",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/admin/master-data/clearing-agents",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/admin/master-data/transporters",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/audit-logs",
+   "count": 3,
+   "statuses": {
+    "200": 3
+   }
+  },
+  {
+   "pattern": "login GET /api/service-orders",
+   "count": 2,
+   "statuses": {
+    "200": 2
+   }
+  },
+  {
+   "pattern": "login GET /api/invoices",
+   "count": 2,
+   "statuses": {
+    "200": 2
+   }
+  },
+  {
+   "pattern": "login GET /api/payments",
+   "count": 2,
+   "statuses": {
+    "200": 2
+   }
+  },
+  {
+   "pattern": "login GET /api/admin/partner-api-logs",
+   "count": 2,
+   "statuses": {
+    "200": 2
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/auth/me",
+   "count": 2,
+   "statuses": {
+    "200": 2
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/service-orders",
+   "count": 2,
+   "statuses": {
+    "200": 2
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/invoices",
+   "count": 2,
+   "statuses": {
+    "200": 2
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/payments",
+   "count": 2,
+   "statuses": {
+    "200": 2
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/admin/partner-api-logs",
+   "count": 2,
+   "statuses": {
+    "200": 2
+   }
+  },
+  {
+   "pattern": "login POST /api/auth/login",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/health/ready",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/yard/blocks",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/yard/movements",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/admin/service-types",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/yard/inspections",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/yard/bookings",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/admin/tariffs",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/admin/partner-clients",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/customer-warehouses",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/handovers",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/admin/roles",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/admin/permissions",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/integrations/edi/routes",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/containers/work-queue",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/admin/users",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/integrations/edi/alerts",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/realtime/events",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/notifications/history",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/reports/summary",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "login GET /api/handovers/partner-clients",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/health/ready",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/yard/blocks",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/yard/movements",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/yard/inspections",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/yard/bookings",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/admin/service-types",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/admin/tariffs",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/admin/partner-clients",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/customer-warehouses",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/handovers",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/admin/roles",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/admin/permissions",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/integrations/edi/routes",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/admin/users",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/containers/work-queue",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/integrations/edi/alerts",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/realtime/events",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/notifications/history",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/reports/summary",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  },
+  {
+   "pattern": "goto-manifests GET /api/handovers/partner-clients",
+   "count": 1,
+   "statuses": {
+    "200": 1
+   }
+  }
+ ]
+}
