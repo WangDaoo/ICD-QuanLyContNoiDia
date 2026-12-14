@@ -6,14 +6,16 @@ import {
   ShieldAlert,
   Radio,
 } from 'lucide-react';
-import { NavTabId } from './Sidebar';
+import type { NavTabId } from '../navigation-modules';
 import { CriticalDataNotice } from './CriticalDataNotice';
 import { areSafetyReadsReady } from '../services/visit-safety-data';
 import { ResourceContent as DashboardResource } from './CollectionState';
 import { canAccessWebTab } from '../services/permissions';
+import type { NavigationContext } from '../navigation';
+import { WorkflowStageTiles } from './WorkflowStageTiles';
 
 interface DashboardViewProps {
-  onNavigate: (tab: NavTabId) => void;
+  onNavigate: (tab: NavTabId, contextId?: string, context?: NavigationContext) => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
@@ -32,7 +34,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   } = useApp();
 
   // Metrics
-  const inYardContainers = containerVisits.filter((c) => c.state === 'IN_YARD' || c.state === 'UNDER_INSPECTION' || c.state === 'IN_STRIPPING');
+  const inYardContainers = containerVisits.filter((c) => c.state === 'IN_YARD' || c.state === 'UNDER_INSPECTION' || c.state === 'IN_STRIPPING' || c.state === 'STRIPPED' || c.state === 'GATE_PASS_ISSUED');
   const holdsIncomplete = (resourceStatus.containerVisits && resourceStatus.containerVisits !== 'ready') ||
     (isLoading && !containerVisits.length) || !areSafetyReadsReady(containerVisits.map(v => v.id), visitSafetyStatus, 'holds');
 
@@ -44,7 +46,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
   const highTasks = workQueue.filter((t) => t.urgency === 'HIGH');
 
   // Free days warning: containers in yard with remaining free days <= 2
-  const nearFreeDaysEnd = containerVisits.filter((c) => {
+  const nearFreeDaysEnd = inYardContainers.filter((c) => {
     if (!c.gateInAt || c.state === 'EXITED' || c.freeDays === undefined) return false;
     const daysSince = Math.floor((Date.now() - new Date(c.gateInAt).getTime()) / (24 * 3600 * 1000));
     return c.freeDays - daysSince <= 2;
@@ -100,6 +102,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         </div>)}
       </div>
 
+      {canAccessWebTab(currentUser, 'containers') ? (
+        <WorkflowStageTiles
+          onOpenStage={(stage) => onNavigate('containers', undefined, { stage })}
+          onOpenTroubleGate={canAccessWebTab(currentUser, 'trouble-gate') ? () => onNavigate('trouble-gate') : undefined}
+        />
+      ) : null}
       {/* Main Operations Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left 2 Cols: Gate & Yard Activity + Free Days Alert */}

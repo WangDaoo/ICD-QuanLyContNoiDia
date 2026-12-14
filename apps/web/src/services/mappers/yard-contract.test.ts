@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mapYardSlotDto } from './icd-view.mapper';
+import { mapYardBlockDto, mapYardSlotDto } from './icd-view.mapper';
 import { mapLiveCollections } from './live-view.mapper';
 
 test('canonical MAINTENANCE prevents an otherwise operational slot from being offered', () => {
@@ -118,4 +118,72 @@ test('booking completion retains explicitly recorded zero measured weight', () =
 
     assert.equal(collections.bookings[0].actualWeightKg, 0);
   }
+});
+
+test('mapYardBlockDto reads zoneId when present', () => {
+  const block = mapYardBlockDto({ id: 'b1', blockCode: 'A', zoneId: 'zone-1', operational: true });
+  assert.equal(block.zoneId, 'zone-1');
+  const noZone = mapYardBlockDto({ id: 'b2', blockCode: 'B' });
+  assert.equal(noZone.zoneId, undefined);
+});
+
+test('mapYardSlotDto maps occupiedContainerSize from currentContainer.containerSize', () => {
+  const slot20 = mapYardSlotDto({
+    id: 's1',
+    operational: true,
+    yardBlock: { blockCode: 'A', operational: true },
+    currentContainer: { containerVisitId: 'v1', containerNumber: 'MSCU0000001', containerSize: 'SIZE_20' },
+  });
+  assert.equal(slot20.occupiedContainerSize, '20');
+  assert.equal(slot20.occupiedByContainerId, 'v1');
+
+  const slot40 = mapYardSlotDto({
+    id: 's2',
+    operational: true,
+    yardBlock: { blockCode: 'A', operational: true },
+    currentContainer: { containerVisitId: 'v2', containerNumber: 'MSCU0000002', containerSize: 'SIZE_40' },
+  });
+  assert.equal(slot40.occupiedContainerSize, '40');
+
+  const slot45 = mapYardSlotDto({
+    id: 's3',
+    operational: true,
+    yardBlock: { blockCode: 'A', operational: true },
+    currentContainer: { containerVisitId: 'v3', containerNumber: 'MSCU0000003', containerSize: 'SIZE_45' },
+  });
+  assert.equal(slot45.occupiedContainerSize, '45');
+});
+
+test('mapYardSlotDto maps coveredBy and uses it as occupiedBy fallback', () => {
+  const slot = mapYardSlotDto({
+    id: 'partner-slot',
+    operational: true,
+    yardBlock: { blockCode: 'A', operational: true },
+    coveredBy: {
+      containerVisitId: 'v-anchor',
+      containerNumber: 'MSCU4040404',
+      containerSize: 'SIZE_40',
+      anchorSlotId: 'anchor-id',
+      anchorSlotCode: 'A-01-01-1',
+    },
+  });
+  assert.equal(slot.occupiedByContainerId, 'v-anchor');
+  assert.equal(slot.occupiedByContainerNumber, 'MSCU4040404');
+  assert.equal(slot.occupiedContainerSize, '40');
+  assert.deepEqual(slot.coveredBy, {
+    visitId: 'v-anchor',
+    containerNumber: 'MSCU4040404',
+    anchorSlotId: 'anchor-id',
+    anchorSlotCode: 'A-01-01-1',
+    size: '40',
+  });
+});
+
+test('mapYardSlotDto maps spanIssue', () => {
+  const overlap = mapYardSlotDto({ id: 'x', spanIssue: 'OVERLAP' });
+  assert.equal(overlap.spanIssue, 'OVERLAP');
+  const noBay = mapYardSlotDto({ id: 'y', spanIssue: 'NO_PARTNER_BAY' });
+  assert.equal(noBay.spanIssue, 'NO_PARTNER_BAY');
+  const clean = mapYardSlotDto({ id: 'z' });
+  assert.equal(clean.spanIssue, undefined);
 });

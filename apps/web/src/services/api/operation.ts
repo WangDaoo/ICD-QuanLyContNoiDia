@@ -6,11 +6,13 @@ export interface CommandResult<T = unknown> {
   data?: T;
   refreshStatus?: 'refreshed' | 'failed';
   outcome?: 'confirmed' | 'unknown';
+  rejectedBeforeCommit?: boolean;
   apiKey?: string;
   plainApiKey?: string;
   gatePass?: GatePass;
   handover?: TransportHandover;
   sent?: number;
+  error?: unknown;
 }
 
 export async function executeOperation<T>(
@@ -21,7 +23,11 @@ export async function executeOperation<T>(
   try {
     data = await write();
   } catch (error: unknown) {
-    if (error !== null && typeof error === 'object' && 'status' in error && error.status === 0) {
+    const status =
+      error !== null && typeof error === 'object' && 'status' in error
+        ? Number(error.status)
+        : undefined;
+    if (status === 0 || status === 408 || (status !== undefined && status >= 500)) {
       return {
         success: false,
         outcome: 'unknown',
@@ -41,7 +47,9 @@ export async function executeOperation<T>(
     return {
       success: false,
       outcome: 'confirmed',
+      rejectedBeforeCommit: status === 400 || status === 422,
       message: message || 'Không thể lưu thao tác. Kiểm tra kết nối backend.',
+      error,
     };
   }
   try {

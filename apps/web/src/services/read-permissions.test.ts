@@ -53,3 +53,9 @@ assert.equal(canReadRoute(agent, '/containers'), false);
 // A user with both AGENT and OPERATOR roles is NOT treated as external-only.
 const agentOperator = { permissionCodes: ['container.read'], roleCodes: ['AGENT', 'OPERATOR'] };
 assert.equal(canReadRoute(agentOperator, '/containers'), true);
+
+// GET /gate-passes (bảng Xuất cổng) cần container.read, giống các GET gate-pass khác.
+assert.deepEqual(requiredReadPermissions('/gate-passes?status=ACTIVE&page=1'), ['container.read']);
+assert.deepEqual(requiredReadPermissions('/gate-passes/p1/qr'), ['gate_pass.create']);
+assert.equal(canReadRoute({ permissionCodes: ['container.read', 'gate_pass.use'] }, '/gate-passes'), true);
+assert.equal(canReadRoute({ permissionCodes: ['gate_pass.use'] }, '/gate-passes'), false);

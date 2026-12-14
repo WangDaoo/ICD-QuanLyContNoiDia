@@ -1,379 +1,378 @@
-import { useViewQueryState } from '../context/useViewQueryState';
-import { ModalOverlay } from './ModalOverlay';
-import React, { useEffect, useRef, useState } from 'react';
+// apps/web/src/components/TruckVisitsView.tsx
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Download, Plus, Truck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import type { NavigationContext } from '../navigation';
+import type { NavTabId } from '../navigation-modules';
+import { gateInService } from '../services/api/gate-in.service';
+import { fetchTruckVisitPage } from '../services/api/truck-visits.service';
+import type { TruckVisitRow } from '../services/mappers/truck-visit-row.mapper';
+import { canAccessWebTab, hasWebPermission } from '../services/permissions';
+import { ConfirmDialog } from './data-table/ConfirmDialog';
+import {
+  CSV_TRUNCATED_NOTICE,
+  csvColumnsOf,
+  csvFileName,
+  downloadCsv,
+  exportAllPages,
+  toCsv,
+} from './data-table/csv';
+import { DenseTable, type RowActionItem } from './data-table/DenseTable';
+import { rowToneFor } from './data-table/row-tone';
+import { StatusTabs } from './data-table/StatusTabs';
+import { TableNotice, type TableNoticeProps } from './data-table/TableNotice';
+import { TablePager } from './data-table/TablePager';
+import { toApiParams, toTableError } from './data-table/table-query';
+import { useTableQuery } from './data-table/useTableQuery';
+import { GateInDrawer } from './truck-visits/GateInDrawer';
+import { GATE_IN_ALIAS_NOT_FOUND, gateInAliasTarget, type GateInAliasTarget } from './truck-visits/gate-in-alias';
+import {
+  TRUCK_VISIT_ACTION_LABELS,
+  truckVisitActions,
+  type TruckVisitActionKind,
+} from './truck-visits/truck-visit-actions';
+import { TruckVisitCreateForm } from './truck-visits/TruckVisitCreateForm';
+import { TruckVisitDetail } from './truck-visits/TruckVisitDetail';
+import {
+  GATE_IN_ALIAS_TABLE,
+  TRUCK_VISITS_TABLE,
+  TRUCK_VISIT_STATUS_OPTIONS,
+  normalizeTruckVisitFilter,
+  truckVisitColumns,
+} from './truck-visits/truck-visits-table';
 
-import { Truck, Plus, Search, LogIn, LogOut } from 'lucide-react';
-import { NavTabId } from './Sidebar';
+type Drawer =
+  | { kind: 'create'; containerNumber: string }
+  | { kind: 'detail'; row: TruckVisitRow }
+  | { kind: 'gate-in'; row: TruckVisitRow };
 
-import { useCommandAction, CommandNotice } from './useCommandAction';
-import { useFormValidation, FormErrors } from './useFormValidation';
-import { CollectionState, ConfirmedResourceValue } from './CollectionState';
-
-interface TruckVisitsViewProps {
-  targetVisitId?: string;
-  onNavigate: (tab: NavTabId, contextId?: string) => void;
+interface PendingConfirm {
+  kind: 'arrive' | 'cancel';
+  row: TruckVisitRow;
 }
 
-export const TruckVisitsView: React.FC<TruckVisitsViewProps> = ({ onNavigate, targetVisitId }) => {
-  const { currentUser, truckVisits, createTruckVisit, updateTruckVisitStatus, containerVisits } =
-    useApp();
+type Notice = Pick<TableNoticeProps, 'tone' | 'message' | 'action'>;
 
-  const can = (permission: string) =>
-    currentUser.permissionCodes?.some((code) => code === '*' || code === permission) ?? false;
-  const action = useCommandAction();
-  const validation = useFormValidation();
-  const [searchTerm, setSearchTerm] = useViewQueryState('truck-visits', 'search', '');
-  const [showCreateModal, setShowCreateModal] = useState(false);
+interface Destination {
+  tab: NavTabId;
+  contextId?: string;
+  context?: NavigationContext;
+}
 
-  // New Truck Visit form
-  const [plate, setPlate] = useState('');
-  const [driver, setDriver] = useState('');
-  const [phone, setPhone] = useState('');
-  const [transporter, setTransporter] = useState('');
-  const [type, setType] = useState<'GATE_IN' | 'GATE_OUT'>('GATE_IN');
-  const [selectedConts, setSelectedConts] = useState<string>('');
+export interface TruckVisitsViewProps {
+  /** `gate-in` is the hidden alias tab: `/app/gate-in?visitId=` (spec §2.2). */
+  view?: 'truck-visits' | 'gate-in';
+  onNavigate: (tab: NavTabId, contextId?: string, context?: NavigationContext) => void;
+  /** `/app/truck-visits?visitId=` — a container visit to prefill the create form with. */
+  targetVisitId?: string;
+  /** `/app/gate-in?visitId=` — a container visit whose truck opens in the gate-in drawer. */
+  gateInVisitId?: string;
+}
+
+export function TruckVisitsView({
+  view = 'truck-visits',
+  onNavigate,
+  targetVisitId,
+  gateInVisitId,
+}: TruckVisitsViewProps) {
+  const { currentUser, transporters, containerVisits, arriveTruckVisit, cancelTruckVisit } = useApp();
+  const config = view === 'gate-in' ? GATE_IN_ALIAS_TABLE : TRUCK_VISITS_TABLE;
+  const table = useTableQuery(config, fetchTruckVisitPage);
+  const { patchState, reload } = table;
+  const columns = useMemo(() => truckVisitColumns(transporters), [transporters]);
+  const canCreate = hasWebPermission(currentUser, 'truck_visit.create');
+  const canOpenYard = canAccessWebTab(currentUser, 'yard');
+  const canOpenEir = canAccessWebTab(currentUser, 'eir');
+
+  const [drawer, setDrawer] = useState<Drawer | null>(null);
+  const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
+  const [confirmPending, setConfirmPending] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [afterClose, setAfterClose] = useState<Destination | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [alias, setAlias] = useState<GateInAliasTarget | null>(null);
+  const openedAlias = useRef(new Set<string>());
   const consumedTarget = useRef<string | null>(null);
+  const closeNotice = useCallback(() => setNotice(null), []);
 
+  // Leave the page only once the drawer has unmounted (a dirty ModalOverlay would prompt).
   useEffect(() => {
-    if (!targetVisitId) {
+    if (drawer || !afterClose) return;
+    const next = afterClose;
+    setAfterClose(null);
+    onNavigate(next.tab, next.contextId, next.context);
+  }, [drawer, afterClose, onNavigate]);
+
+  const navigateAfterClose = (next: Destination) => {
+    setDrawer(null);
+    setAfterClose(next);
+  };
+
+  // `/app/truck-visits?visitId=<containerVisitId>` opens the create form prefilled (old behaviour).
+  useEffect(() => {
+    if (view === 'gate-in' || !targetVisitId) {
       consumedTarget.current = null;
       return;
     }
-    if (!can('truck_visit.create') || consumedTarget.current === targetVisitId) return;
-    const visit = containerVisits.find((v) => v.id === targetVisitId);
-    if (visit) {
-      consumedTarget.current = targetVisitId;
-      setSelectedConts(visit.containerNumber);
-      setType('GATE_IN');
-      setShowCreateModal(true);
-    }
-  }, [targetVisitId, containerVisits, currentUser.permissionCodes]);
+    if (!canCreate || consumedTarget.current === targetVisitId) return;
+    const visit = containerVisits.find((item) => item.id === targetVisitId);
+    if (!visit) return;
+    consumedTarget.current = targetVisitId;
+    setDrawer({ kind: 'create', containerNumber: visit.containerNumber });
+  }, [view, targetVisitId, containerVisits, canCreate]);
 
-  const filteredVisits = truckVisits.filter(
-    (tv) =>
-      tv.vehiclePlate.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      tv.driverName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      tv.visitCode.toLowerCase().includes(searchTerm.toLowerCase()),
-  );
+  // `/app/gate-in?visitId=<containerVisitId>`: filter by the container, then open its truck.
+  useEffect(() => {
+    if (view !== 'gate-in' || !gateInVisitId) return;
+    let cancelled = false;
+    gateInService
+      .getContext(gateInVisitId)
+      .then((context) => {
+        if (cancelled) return;
+        const target = gateInAliasTarget(gateInVisitId, context);
+        if (!target) {
+          setNotice({ tone: 'info', message: GATE_IN_ALIAS_NOT_FOUND });
+          return;
+        }
+        patchState({ status: target.status, filters: { containerNumber: target.containerNumber } });
+        if (!target.hasTruck) setNotice({ tone: 'info', message: GATE_IN_ALIAS_NOT_FOUND });
+        else if (!openedAlias.current.has(gateInVisitId)) setAlias(target);
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) setNotice({ tone: 'error', message: toTableError(reason).message });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [view, gateInVisitId, patchState]);
 
-  const handleCreate = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!can('truck_visit.create') || action.isPending() || !validation.validate(e.currentTarget))
+  const containerFilter = table.state.filters.containerNumber;
+  useEffect(() => {
+    if (!alias) return;
+    if (containerFilter !== alias.containerNumber) {
+      setAlias(null); // the user changed the filter before the truck showed up
       return;
-    const result = await action.run(() =>
-      createTruckVisit({
-        vehiclePlate: plate,
-        driverName: driver,
-        driverPhone: phone,
-        transporterName: transporter,
-        visitType: type,
-        containerNumbers: [selectedConts],
-        gateLane: undefined,
-      }),
+    }
+    if (drawer) return;
+    const row = table.rows.find(
+      (item) =>
+        item.containers.some((container) => container.containerVisitId === alias.visitId) &&
+        truckVisitActions(item, currentUser).includes('gate-in'),
     );
-    if (result?.success) setShowCreateModal(false);
+    if (!row) return;
+    openedAlias.current.add(alias.visitId);
+    setAlias(null);
+    setDrawer({ kind: 'gate-in', row });
+  }, [alias, containerFilter, table.rows, drawer, currentUser]);
+
+  const actionFor = (
+    kind: TruckVisitActionKind,
+    row: TruckVisitRow,
+  ): Pick<RowActionItem, 'onSelect' | 'tone'> => {
+    if (kind === 'arrive') return { onSelect: () => setConfirm({ kind: 'arrive', row }) };
+    if (kind === 'cancel') return { tone: 'danger', onSelect: () => setConfirm({ kind: 'cancel', row }) };
+    if (kind === 'gate-in') return { onSelect: () => setDrawer({ kind: 'gate-in', row }) };
+    if (kind === 'gate-out')
+      return {
+        onSelect: () =>
+          onNavigate('gate-pass', undefined, { containerNumber: row.containers[0]?.containerNumber ?? '' }),
+      };
+    return { onSelect: () => setDrawer({ kind: 'detail', row }) };
+  };
+
+  const rowActions = (row: TruckVisitRow): RowActionItem[] =>
+    truckVisitActions(row, currentUser).map((kind) => ({
+      key: kind,
+      label: TRUCK_VISIT_ACTION_LABELS[kind],
+      ...actionFor(kind, row),
+    }));
+
+  const runConfirm = async (value: string) => {
+    if (!confirm || confirmPending) return;
+    const { kind, row } = confirm;
+    setConfirmPending(true);
+    try {
+      const result =
+        kind === 'arrive'
+          ? await arriveTruckVisit(row.id, value || undefined)
+          : await cancelTruckVisit(row.id, value);
+      setNotice(
+        result.success
+          ? {
+              tone: 'success',
+              message:
+                kind === 'arrive' ? `Chuyến ${row.visitCode} đã đến cổng.` : `Đã huỷ chuyến ${row.visitCode}.`,
+            }
+          : { tone: 'error', message: result.message },
+      );
+    } catch (reason) {
+      setNotice({ tone: 'error', message: toTableError(reason).message });
+    } finally {
+      setConfirmPending(false);
+      setConfirm(null);
+      reload();
+    }
+  };
+
+  const exportCsv = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const { rows, truncated } = await exportAllPages(fetchTruckVisitPage, toApiParams(config, table.state));
+      downloadCsv(csvFileName(config.view), toCsv(csvColumnsOf(columns), rows));
+      if (truncated) setNotice({ tone: 'info', message: CSV_TRUNCATED_NOTICE });
+    } catch (reason) {
+      setNotice({ tone: 'error', message: toTableError(reason).message });
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
-    <div className="space-y-6">
-      <div className="page-heading flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900 flex items-center space-x-2">
-            <Truck className="w-5 h-5 text-blue-600" />
-            <span>Quản lý Chuyến xe ra/vào (Truck Visits)</span>
-          </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Đặt lịch hẹn trước tại cổng (Gate Appointment) nhằm rút ngắn thời gian xếp dỡ và tránh
-            ùn tắc luồng xe
-          </p>
-        </div>
-
-        {can('truck_visit.create') && (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-lg font-bold text-slate-800">
+          <Truck className="h-5 w-5 text-blue-600" aria-hidden="true" />
+          Chuyến xe ra/vào
+        </h2>
+        <div className="flex items-center gap-2">
           <button
-            onClick={() => {
-              action.clear();
-              setShowCreateModal(true);
-            }}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-lg transition shadow-xs flex items-center space-x-2"
+            type="button"
+            onClick={() => void exportCsv()}
+            disabled={exporting}
+            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
           >
-            <Plus className="w-4 h-4" />
-            <span>Tạo Chuyến xe mới</span>
+            <Download className="h-4 w-4" aria-hidden="true" />
+            {exporting ? 'Đang xuất…' : 'Xuất CSV'}
           </button>
-        )}
-      </div>
-
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between gap-4 text-xs">
-        <div className="relative w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            placeholder="Tìm biển số xe, tên tài xế, mã chuyến..."
-            aria-label="Tìm chuyến xe"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg bg-slate-50 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
-        </div>
-        <span className="text-slate-400"><ConfirmedResourceValue resource="truckVisits">Hiển thị {filteredVisits.length} chuyến xe</ConfirmedResourceValue></span>
-      </div>
-
-      {!showCreateModal && <CommandNotice notice={action.notice} />}
-      <CollectionState
-        resource="truckVisits"
-        count={filteredVisits.length}
-        total={truckVisits.length}
-        filtered={!!searchTerm}
-        onClear={() => setSearchTerm('')}
-      />
-      {/* Visits List */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {filteredVisits.map((tv) => (
-          <div
-            key={tv.id}
-            className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs hover:border-blue-300 transition space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <span
-                  className={`p-2 rounded-lg ${tv.visitType === 'GATE_IN' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'}`}
-                >
-                  {tv.visitType === 'GATE_IN' ? (
-                    <LogIn className="w-4 h-4" />
-                  ) : (
-                    <LogOut className="w-4 h-4" />
-                  )}
-                </span>
-                <span className="font-mono font-bold text-sm text-slate-900">{tv.visitCode}</span>
-              </div>
-              <span
-                className={`status-frame px-3 py-1 rounded-full text-xs font-bold ${
-                  tv.status === 'ARRIVED'
-                    ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                    : tv.status === 'COMPLETED'
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-slate-100 text-slate-700'
-                }`}
-              >
-                {tv.status}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-xs text-slate-600">
-              <div>
-                <span className="text-slate-400">Biển số xe:</span>{' '}
-                <strong className="text-slate-800 font-mono text-sm">{tv.vehiclePlate}</strong>
-              </div>
-              <div>
-                <span className="text-slate-400">Tài xế:</span>{' '}
-                <strong className="text-slate-800">{tv.driverName}</strong> ({tv.driverPhone})
-              </div>
-              <div>
-                <span className="text-slate-400">Đơn vị vận tải:</span>{' '}
-                <strong className="text-slate-700">{tv.transporterName}</strong>
-              </div>
-              <div>
-                <span className="text-slate-400">Làn cổng:</span>{' '}
-                <strong className="text-blue-700">{tv.gateLane || 'Chưa ghi nhận làn'}</strong>
-              </div>
-            </div>
-
-            <div className="p-3 bg-slate-50 rounded-lg border border-slate-100 flex items-center justify-between text-xs">
-              <div>
-                <span className="text-slate-500">Container mang theo:</span>{' '}
-                <span className="font-mono font-bold text-blue-700">
-                  {tv.containerNumbers.join(', ')}
-                </span>
-              </div>
-              {tv.status === 'SCHEDULED' && can('truck_visit.arrive') && (
-                <button
-                  disabled={action.pending}
-                  onClick={() => void action.run(() => updateTruckVisitStatus(tv.id, 'ARRIVED'))}
-                  className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded shadow-xs"
-                >
-                  Xác nhận xe đến cổng (ARRIVED)
-                </button>
-              )}
-              {tv.status === 'ARRIVED' && tv.visitType === 'GATE_IN' && (
-                <button
-                  onClick={() => {
-                    const linkedVisit = containerVisits.find((v) =>
-                      tv.containerNumbers.includes(v.containerNumber),
-                    );
-                    if (linkedVisit) onNavigate('gate-in', linkedVisit.id);
-                  }}
-                  className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded shadow-xs"
-                >
-                  Tiến hành Tiếp nhận (Gate-in) →
-                </button>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Create Modal */}
-      {showCreateModal && (
-        <ModalOverlay
-          aria-labelledby="truck-visits-dialog-1-title"
-          pending={action.pending}
-          onClose={() => {
-            if (!action.isPending()) setShowCreateModal(false);
-          }}
-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center z-50 p-4"
-        >
-          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-xl border border-slate-200 text-xs">
-            <h3
-              id="truck-visits-dialog-1-title"
-              className="text-base font-bold text-slate-900 mb-4"
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => setDrawer({ kind: 'create', containerNumber: '' })}
+              className="inline-flex items-center gap-1 rounded bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700"
             >
-              Tạo Lịch hẹn Chuyến xe (Truck Visit)
-            </h3>
-            <form noValidate onSubmit={handleCreate} className="space-y-3">
-              <FormErrors errors={validation.errors} />
-              <CommandNotice notice={action.notice} />
-              <fieldset disabled={action.pending} className="space-y-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Loại chuyến xe</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      aria-pressed={type === 'GATE_IN'}
-                      onClick={() => setType('GATE_IN')}
-                      className={`py-2 rounded-lg font-bold border transition ${
-                        type === 'GATE_IN'
-                          ? 'bg-emerald-50 border-emerald-600 text-emerald-800'
-                          : 'border-slate-200 text-slate-600'
-                      }`}
-                    >
-                      Vào cổng (Gate-in)
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={type === 'GATE_OUT'}
-                      onClick={() => setType('GATE_OUT')}
-                      className={`py-2 rounded-lg font-bold border transition ${
-                        type === 'GATE_OUT'
-                          ? 'bg-blue-50 border-blue-600 text-blue-800'
-                          : 'border-slate-200 text-slate-600'
-                      }`}
-                    >
-                      Ra cổng (Gate-out)
-                    </button>
-                  </div>
-                </div>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Tạo chuyến xe
+            </button>
+          )}
+        </div>
+      </div>
 
-                <div>
-                  <label
-                    htmlFor="truck-visits-plate"
-                    className="block font-semibold text-slate-700 mb-1"
-                  >
-                    Biển số đầu kéo*
-                  </label>
-                  <input
-                    {...validation.props('truck-visits-plate')}
-                    id="truck-visits-plate"
-                    type="text"
-                    required
-                    value={plate}
-                    onChange={(e) => setPlate(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg uppercase"
-                  />
-                </div>
+      {notice && (
+        <TableNotice tone={notice.tone} message={notice.message} action={notice.action} onClose={closeNotice} />
+      )}
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label
-                      htmlFor="truck-visits-driver"
-                      className="block font-semibold text-slate-700 mb-1"
-                    >
-                      Tên tài xế*
-                    </label>
-                    <input
-                      {...validation.props('truck-visits-driver')}
-                      id="truck-visits-driver"
-                      type="text"
-                      required
-                      value={driver}
-                      onChange={(e) => setDriver(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="truck-visits-phone"
-                      className="block font-semibold text-slate-700 mb-1"
-                    >
-                      Số điện thoại*
-                    </label>
-                    <input
-                      {...validation.props('truck-visits-phone')}
-                      id="truck-visits-phone"
-                      type="text"
-                      required
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                    />
-                  </div>
-                </div>
+      <StatusTabs
+        label="Trạng thái chuyến xe"
+        options={TRUCK_VISIT_STATUS_OPTIONS}
+        value={table.state.status}
+        counts={table.meta?.statusCounts}
+        onChange={table.setStatus}
+      />
 
-                <div>
-                  <label
-                    htmlFor="truck-visits-transporter"
-                    className="block font-semibold text-slate-700 mb-1"
-                  >
-                    Hãng vận tải (Transporter)
-                  </label>
-                  <input
-                    {...validation.props('truck-visits-transporter')}
-                    id="truck-visits-transporter"
-                    type="text"
-                    value={transporter}
-                    onChange={(e) => setTransporter(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                  />
-                </div>
+      <DenseTable
+        caption="Danh sách chuyến xe"
+        columns={columns}
+        rows={table.rows}
+        rowKey={(row) => row.id}
+        rowTone={(row) => rowToneFor(row.status)}
+        rowActions={rowActions}
+        sortBy={table.state.sortBy}
+        sortOrder={table.state.sortOrder}
+        onSort={table.setSort}
+        filters={table.state.filters}
+        onFilterChange={(key, value) => table.setFilter(key, normalizeTruckVisitFilter(key, value))}
+        onClearFilters={() => patchState({ filters: {} })}
+        loading={table.loading}
+        error={table.error}
+        onRetry={reload}
+        emptyText="Không có chuyến xe nào khớp bộ lọc."
+      />
 
-                <div>
-                  <label
-                    htmlFor="truck-visits-selected-conts"
-                    className="block font-semibold text-slate-700 mb-1"
-                  >
-                    Số Container gắn chuyến*
-                  </label>
-                  <input
-                    {...validation.props('truck-visits-selected-conts')}
-                    id="truck-visits-selected-conts"
-                    type="text"
-                    required
-                    value={selectedConts}
-                    onChange={(e) => setSelectedConts(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono uppercase"
-                  />
-                </div>
-              </fieldset>
-              <div className="flex justify-end space-x-2 pt-3 border-t border-slate-200">
-                <button
-                  type="button"
-                  disabled={action.pending}
-                  onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 border border-slate-300 rounded-lg text-slate-600"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={action.pending}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700"
-                >
-                  {action.pending ? 'Đang lưu…' : 'Lưu Chuyến Xe'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </ModalOverlay>
+      {table.meta && (
+        <TablePager
+          page={table.state.page}
+          pageSize={table.state.pageSize}
+          total={table.meta.total}
+          onPageChange={table.setPage}
+          onPageSizeChange={table.setPageSize}
+        />
+      )}
+
+      {drawer?.kind === 'create' && (
+        <TruckVisitCreateForm
+          key={drawer.containerNumber}
+          initialContainerNumber={drawer.containerNumber}
+          onClose={() => setDrawer(null)}
+          onCreated={(message) => {
+            setDrawer(null);
+            setNotice({ tone: 'success', message });
+            reload();
+          }}
+        />
+      )}
+
+      {drawer?.kind === 'detail' && (
+        <TruckVisitDetail
+          row={drawer.row}
+          onClose={() => setDrawer(null)}
+          onOpenEir={
+            canOpenEir
+              ? (containerNumber) => navigateAfterClose({ tab: 'eir', contextId: containerNumber })
+              : undefined
+          }
+        />
+      )}
+
+      {drawer?.kind === 'gate-in' && (
+        <GateInDrawer
+          truckVisit={drawer.row}
+          onClose={() => setDrawer(null)}
+          onReceived={(containerNumber, containerVisitId) => {
+            setNotice({
+              tone: 'success',
+              message: `Đã gate-in ${containerNumber}.`,
+              action: canOpenYard
+                ? {
+                    label: 'Xếp vị trí bãi',
+                    onClick: () => navigateAfterClose({ tab: 'yard', contextId: containerVisitId }),
+                  }
+                : undefined,
+            });
+            reload();
+          }}
+          onOpenYard={
+            canOpenYard
+              ? (containerVisitId) => navigateAfterClose({ tab: 'yard', contextId: containerVisitId })
+              : undefined
+          }
+        />
+      )}
+
+      {confirm?.kind === 'arrive' && (
+        <ConfirmDialog
+          title={`Xác nhận xe ${confirm.row.visitCode} đã đến?`}
+          message={`Biển số ${confirm.row.vehiclePlate}. Ghi làn cổng nếu đã biết.`}
+          confirmLabel="Đã đến"
+          input={{ label: 'Làn cổng', maxLength: 50, initialValue: confirm.row.gateLane }}
+          pending={confirmPending}
+          onConfirm={(value) => void runConfirm(value)}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
+
+      {confirm?.kind === 'cancel' && (
+        <ConfirmDialog
+          title={`Huỷ chuyến ${confirm.row.visitCode}?`}
+          message="Chuyến đã huỷ không thể khôi phục."
+          confirmLabel="Huỷ chuyến"
+          tone="danger"
+          input={{ label: 'Lý do huỷ', required: true, multiline: true, maxLength: 500 }}
+          pending={confirmPending}
+          onConfirm={(value) => void runConfirm(value)}
+          onCancel={() => setConfirm(null)}
+        />
       )}
     </div>
   );
-};
+}

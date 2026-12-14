@@ -16,7 +16,7 @@ import {
   Plus,
   ChevronRight,
 } from 'lucide-react';
-import { NavTabId } from './Sidebar';
+import type { NavTabId } from '../navigation-modules';
 import { useBackendReadiness } from './useBackendReadiness';
 import { CriticalDataNotice } from './CriticalDataNotice';
 
@@ -30,6 +30,12 @@ import { ReadinessNotice } from './ReadinessNotice';
 import { useGatePassExpiry } from './useGatePassExpiry';
 import { hasWebPermission } from '../services/permissions';
 import { ReadOnlyNotice } from './ReadOnlyNotice';
+import { ContainerInspector } from './ContainerInspector';
+import { WorkflowStageChip } from './WorkflowStageChip';
+import { WORKFLOW_STAGES, WORKFLOW_STAGE_LABELS, isWorkflowStage } from '../services/workflow';
+import { SavedFilterBar } from './SavedFilterBar';
+import { ExportButton } from './ExportButton';
+import type { UserSavedFilter } from '../services/api/saved-filters.service';
 
 interface ContainersViewProps {
   onNavigate: (tab: NavTabId, contextId?: string) => void;
@@ -98,9 +104,37 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
   const formManifest = manifests.find((m) => m.manifestNo === cvForm.manifestNo);
   const formMaster = formManifest?.masterBills.find((m) => m.mblNumber === cvForm.mblNumber);
   const [stateFilter, setStateFilter] = useViewQueryState('containers', 'state', 'ALL');
+  const [stageFilter, setStageFilter] = useViewQueryState('containers', 'stage', 'ALL');
+  const activeStage = isWorkflowStage(stageFilter) ? stageFilter : 'ALL';
   const [hasBlockerOnly, setHasBlockerOnly] = useState(false);
 
-  // Selected container modal
+  // Current filter snapshot for SavedFilterBar
+  const currentFilter: Record<string, unknown> = {
+    search: searchTerm,
+    state: stateFilter,
+    stage: stageFilter,
+    hasBlockerOnly,
+  };
+
+  const applyFilter = (f: UserSavedFilter) => {
+    const j = f.filterJson as Record<string, unknown>;
+    if (typeof j['search'] === 'string') setSearchTerm(j['search']);
+    if (typeof j['state'] === 'string') setStateFilter(j['state']);
+    setStageFilter(typeof j['stage'] === 'string' ? j['stage'] : 'ALL');
+    if (typeof j['hasBlockerOnly'] === 'boolean') setHasBlockerOnly(j['hasBlockerOnly']);
+    setActiveFilterId(f.id);
+  };
+
+  const clearSavedFilter = () => setActiveFilterId(null);
+
+  // Inspector (slide-in) state — single-click row
+  const [inspectorVisitId, setInspectorVisitId] = useState<string | null>(null);
+  const inspectorVisit = containerVisits.find((v) => v.id === inspectorVisitId) ?? null;
+
+  // Active saved filter chip
+  const [activeFilterId, setActiveFilterId] = useState<string | null>(null);
+
+  // Selected container modal — full-page detail (double-click / "Mở chi tiết")
   const [activeModalVisitId, setActiveModalVisitId] = useState<string | null>(
     selectedVisitId || null,
   );
@@ -138,6 +172,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
     }
 
     if (stateFilter !== 'ALL' && v.state !== stateFilter) return false;
+    if (activeStage !== 'ALL' && v.workflowStage !== activeStage) return false;
 
     if (hasBlockerOnly) {
       const activeHolds = holds.filter((h) => h.containerVisitId === v.id && h.status === 'ACTIVE');
@@ -274,7 +309,19 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
   };
 
   return (
-    <div className="space-y-5">
+    <div className={`space-y-5 transition-all ${inspectorVisit ? 'md:mr-96' : ''}`}>
+      {/* Right slide-in inspector */}
+      {inspectorVisit && (
+        <ContainerInspector
+          visit={inspectorVisit}
+          onClose={() => setInspectorVisitId(null)}
+          onViewEir={(containerNumber) => {
+            setInspectorVisitId(null);
+            onNavigate('eir', containerNumber);
+          }}
+        />
+      )}
+
       {/* Header */}
       <div className="page-heading flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
@@ -293,6 +340,16 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
               Tổng cộng: {containerVisits.length} containers
             </ConfirmedResourceValue>
           </span>
+          <ExportButton
+            label="Xuất CSV"
+            path="/containers/export"
+            params={{
+              search: searchTerm || undefined,
+              state: stateFilter !== 'ALL' ? stateFilter : undefined,
+              hasBlockerOnly: hasBlockerOnly || undefined,
+            }}
+            filename={`containers-${new Date().toISOString().slice(0, 10)}.csv`}
+          />
           <button
             hidden={!can('container.create')}
             onClick={() => setShowCreateVisit(true)}
@@ -349,6 +406,20 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
             <option value="EXITED">Exited (Đã ra cổng)</option>
           </select>
 
+          <select
+            aria-label="Lọc giai đoạn luồng"
+            value={activeStage}
+            onChange={(e) => setStageFilter(e.target.value)}
+            className="border border-slate-200 rounded-lg px-3 py-2 bg-slate-50 text-slate-700 font-medium"
+          >
+            <option value="ALL">Tất cả giai đoạn</option>
+            {WORKFLOW_STAGES.map((stage) => (
+              <option key={stage} value={stage}>
+                {WORKFLOW_STAGE_LABELS[stage]}
+              </option>
+            ))}
+          </select>
+
           <label className="flex items-center space-x-2 cursor-pointer ml-2 text-slate-700 select-none">
             <input
               type="checkbox"
@@ -363,14 +434,26 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
         <span className="text-slate-400"><ConfirmedResourceValue resource="containerVisits">Hiển thị {filteredVisits.length} containers</ConfirmedResourceValue></span>
       </div>
 
+      {/* Saved Filter Bar */}
+      <div className="bg-white px-4 py-2 rounded-xl border border-slate-200 shadow-xs">
+        <SavedFilterBar
+          view="containers"
+          currentFilter={currentFilter}
+          activeFilterId={activeFilterId}
+          onApply={applyFilter}
+          onClear={clearSavedFilter}
+        />
+      </div>
+
       <CollectionState
         resource="containerVisits"
         count={filteredVisits.length}
         total={containerVisits.length}
-        filtered={!!searchTerm || stateFilter !== 'ALL' || hasBlockerOnly}
+        filtered={!!searchTerm || stateFilter !== 'ALL' || activeStage !== 'ALL' || hasBlockerOnly}
         onClear={() => {
           setSearchTerm('');
           setStateFilter('ALL');
+          setStageFilter('ALL');
           setHasBlockerOnly(false);
         }}
       />
@@ -405,7 +488,11 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                 const isOverFree = v.freeDays !== undefined && dwellDays > v.freeDays;
 
                 return (
-                  <tr key={v.id} className="hover:bg-slate-50/80 transition">
+                  <tr
+                    key={v.id}
+                    className={`hover:bg-slate-50/80 transition cursor-pointer ${inspectorVisitId === v.id ? 'bg-blue-50 ring-1 ring-inset ring-blue-200' : ''}`}
+                    onClick={() => setInspectorVisitId(inspectorVisitId === v.id ? null : v.id)}
+                  >
                     <td className="py-3 px-4 font-mono font-bold text-blue-700">
                       {v.containerNumber}
                     </td>
@@ -422,7 +509,12 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                         <span className="container-location-frame text-slate-500 border border-transparent">{yardLocationLabel(v)}</span>
                       )}
                     </td>
-                    <td className="py-3 px-4">{getStateBadge(v.state)}</td>
+                    <td className="py-3 px-4">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {getStateBadge(v.state)}
+                        <WorkflowStageChip stage={v.workflowStage} hasOpenTroubleCase={v.hasOpenTroubleCase} />
+                      </div>
+                    </td>
                     <td className="py-3 px-4 text-slate-500">
                       {v.gateInAt ? new Date(v.gateInAt).toLocaleDateString('vi-VN') : '—'}
                     </td>
@@ -483,15 +575,16 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                           )}
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-right">
+                    <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                       <button
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setActiveModalVisitId(v.id);
                           setActiveDetailTab('OVERVIEW');
                         }}
                         className="px-3 py-1 text-xs font-bold text-blue-600 hover:bg-blue-50 rounded transition"
                       >
-                        Chi tiết →
+                        Mở chi tiết →
                       </button>
                     </td>
                   </tr>

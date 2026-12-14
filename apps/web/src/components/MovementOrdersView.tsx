@@ -1,214 +1,274 @@
-import { useViewQueryState } from '../context/useViewQueryState';
-import React, { useState } from 'react';
+// apps/web/src/components/MovementOrdersView.tsx
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Download, Plus, Route } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { ReadOnlyNotice } from './ReadOnlyNotice';
-import { Route, CheckCircle2, XCircle, Clock, Search } from 'lucide-react';
-import { NavTabId } from './Sidebar';
-
-import { vietnamDateTimeInput, vietnamDateTimeToIso } from '../lib/time';
-import { useCommandAction, CommandNotice } from './useCommandAction';
+import type { NavTabId } from '../navigation-modules';
+import { fetchMovementOrderPage } from '../services/api/movement-orders.service';
+import type { MovementOrderRow } from '../services/mappers/movement-order-row.mapper';
 import { hasWebPermission } from '../services/permissions';
-import { CollectionState } from './CollectionState';
+import { ConfirmDialog } from './data-table/ConfirmDialog';
+import {
+  CSV_TRUNCATED_NOTICE,
+  csvColumnsOf,
+  csvFileName,
+  downloadCsv,
+  exportAllPages,
+  toCsv,
+} from './data-table/csv';
+import { DenseTable, type RowActionItem } from './data-table/DenseTable';
+import { RowDrawer } from './data-table/RowDrawer';
+import { StatusTabs } from './data-table/StatusTabs';
+import { TableNotice, type TableNoticeProps } from './data-table/TableNotice';
+import { TablePager } from './data-table/TablePager';
+import { toApiParams, toTableError } from './data-table/table-query';
+import { useTableQuery } from './data-table/useTableQuery';
+import { futureDateTimeError } from '../lib/order-deadline';
+import { vietnamDateTimeInput, vietnamDateTimeToIso } from '../lib/time';
+import {
+  MOVEMENT_ORDER_ACTION_LABELS,
+  movementOrderActions,
+  type MovementOrderActionKind,
+} from './movement-orders/movement-order-actions';
+import { MovementOrderCreateForm } from './movement-orders/MovementOrderCreateForm';
+import { MovementOrderDetail } from './movement-orders/MovementOrderDetail';
+import {
+  MOVEMENT_ORDERS_TABLE,
+  MOVEMENT_ORDER_STATUS_OPTIONS,
+  movementOrderColumns,
+  movementOrderRowTone,
+  normalizeMovementOrderFilter,
+} from './movement-orders/movement-orders-table';
 
-interface MovementOrdersViewProps {
+type Drawer = { kind: 'create' } | { kind: 'view'; row: MovementOrderRow };
+
+interface PendingConfirm {
+  kind: 'authorize' | 'cancel';
+  row: MovementOrderRow;
+}
+
+type Notice = Pick<TableNoticeProps, 'tone' | 'message' | 'action'>;
+
+export interface MovementOrdersViewProps {
   onNavigate?: (tab: NavTabId, contextId?: string) => void;
   targetVisitId?: string;
 }
 
-export const MovementOrdersView: React.FC<MovementOrdersViewProps> = ({
-  onNavigate,
-  targetVisitId,
-}) => {
-  const {
-    currentUser,
-    movementOrders,
-    containerVisits,
-    createMovementOrder,
-    authorizeMovementOrder,
-    cancelMovementOrder,
-  } = useApp();
-  const can = (permission: string) => hasWebPermission(currentUser, permission);
-  const action = useCommandAction();
-  const [searchTerm, setSearchTerm] = useViewQueryState('movement-orders', 'search', '');
-  const [expiresAt, setExpiresAt] = useState(vietnamDateTimeInput(Date.now() + 86400000));
+export function MovementOrdersView({ onNavigate, targetVisitId }: MovementOrdersViewProps) {
+  const { currentUser, containerVisits, authorizeMovementOrder, cancelMovementOrder } = useApp();
+  const table = useTableQuery(MOVEMENT_ORDERS_TABLE, fetchMovementOrderPage);
+  const { patchState, reload } = table;
+  const columns = useMemo(() => movementOrderColumns(), []);
+  const canCreate = hasWebPermission(currentUser, 'movement_order.create');
 
-  const statusBadge = (status: string) => {
-    const map: Record<string, string> = {
-      DRAFT: 'bg-amber-100 text-amber-800',
-      AUTHORIZED: 'bg-emerald-100 text-emerald-800',
-      EXPIRED: 'bg-slate-200 text-slate-600',
-      CANCELLED: 'bg-rose-100 text-rose-800',
-    };
-    return (
-      <span
-        className={`status-frame px-2 py-1 rounded-full text-caption font-bold ${map[status] || 'bg-slate-100 text-slate-600'}`}
-      >
-        {status}
-      </span>
-    );
+  const [drawer, setDrawer] = useState<Drawer | null>(null);
+  const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
+  const [confirmPending, setConfirmPending] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const consumedTarget = useRef<string | undefined>(undefined);
+  const closeNotice = useCallback(() => setNotice(null), []);
+
+  // spec §2.2: targetVisitId → tìm containerNumber trong AppContext → patchState một lần
+  useEffect(() => {
+    if (!targetVisitId || consumedTarget.current === targetVisitId) return;
+    const visit = containerVisits.find((v) => v.id === targetVisitId);
+    if (!visit) return; // AppContext chưa tải xong, chưa đánh dấu để thử lại
+    consumedTarget.current = targetVisitId;
+    patchState({ status: '', filters: { containerNumber: visit.containerNumber } });
+  }, [targetVisitId, containerVisits, patchState]);
+
+  const actionFor = (
+    kind: MovementOrderActionKind,
+    row: MovementOrderRow,
+  ): Pick<RowActionItem, 'onSelect' | 'tone'> => {
+    if (kind === 'authorize') return { onSelect: () => setConfirm({ kind: 'authorize', row }) };
+    if (kind === 'cancel') return { tone: 'danger', onSelect: () => setConfirm({ kind: 'cancel', row }) };
+    if (kind === 'truck-visit')
+      return { onSelect: () => onNavigate?.('truck-visits', row.containerVisitId) };
+    return { onSelect: () => setDrawer({ kind: 'view', row }) };
   };
 
-  const eligibleVisits = containerVisits.filter(
-    (v) =>
-      v.state === 'PENDING' &&
-      !movementOrders.some((o) => o.containerVisitId === v.id && o.status !== 'CANCELLED'),
-  );
+  const rowActions = (row: MovementOrderRow): RowActionItem[] =>
+    movementOrderActions(row, currentUser).map((kind) => ({
+      key: kind,
+      label: MOVEMENT_ORDER_ACTION_LABELS[kind],
+      ...actionFor(kind, row),
+    }));
 
-  const filtered = movementOrders.filter(
-    (o) =>
-      (!targetVisitId || o.containerVisitId === targetVisitId) &&
-      (o.orderCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        o.containerNumber.toLowerCase().includes(searchTerm.toLowerCase())),
-  );
+  const runConfirm = async (value: string) => {
+    if (!confirm || confirmPending) return;
+    const { kind, row } = confirm;
+    setConfirmPending(true);
+    try {
+      const result =
+        kind === 'authorize'
+          ? await authorizeMovementOrder(row.id, vietnamDateTimeToIso(value) ?? undefined)
+          : await cancelMovementOrder(row.id, value);
+      setNotice(
+        result.success
+          ? {
+              tone: 'success',
+              message:
+                kind === 'authorize'
+                  ? `Đã duyệt lệnh ${row.code}.`
+                  : `Đã huỷ lệnh ${row.code}.`,
+            }
+          : { tone: 'error', message: result.message },
+      );
+    } catch (reason) {
+      setNotice({ tone: 'error', message: toTableError(reason).message });
+    } finally {
+      setConfirmPending(false);
+      setConfirm(null);
+      reload();
+    }
+  };
+
+  const exportCsv = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const { rows, truncated } = await exportAllPages(
+        fetchMovementOrderPage,
+        toApiParams(MOVEMENT_ORDERS_TABLE, table.state),
+      );
+      downloadCsv(csvFileName('movement-orders'), toCsv(csvColumnsOf(columns), rows));
+      if (truncated) setNotice({ tone: 'info', message: CSV_TRUNCATED_NOTICE });
+    } catch (reason) {
+      setNotice({ tone: 'error', message: toTableError(reason).message });
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
-    <div className="space-y-5">
-      <div className="page-heading flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900 flex items-center space-x-2">
-            <Route className="w-5 h-5 text-blue-600" />
-            <span>Movement Order — Lệnh cho phép container di chuyển về ICD</span>
-          </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Mắt xích bắt buộc giữa Container Visit (PENDING) và Truck Visit/Gate-in. Chỉ khi
-            Authorize thành công, container mới đủ điều kiện vào cổng.
-          </p>
-        </div>
-        <div className="relative w-64">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            placeholder="Tìm mã lệnh, số container..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-lg font-bold text-slate-800">
+          <Route className="h-5 w-5 text-blue-600" aria-hidden="true" />
+          Lệnh di chuyển
+        </h2>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void exportCsv()}
+            disabled={exporting}
+            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            {exporting ? 'Đang xuất…' : 'Xuất CSV'}
+          </button>
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => setDrawer({ kind: 'create' })}
+              className="inline-flex items-center gap-1 rounded bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Tạo lệnh
+            </button>
+          )}
         </div>
       </div>
 
-      <CommandNotice notice={action.notice} />
-      <ReadOnlyNotice writePermissions={['movement_order.create', 'movement_order.authorize', 'movement_order.cancel']} />
-      <label hidden={!can('movement_order.authorize')} className="block text-sm text-slate-700">
-        Thời hạn khi duyệt lệnh (giờ Việt Nam UTC+7)
-        <input
-          aria-label="Thời hạn khi duyệt lệnh (giờ Việt Nam UTC+7)"
-          type="datetime-local"
-          value={expiresAt}
-          onChange={(e) => setExpiresAt(e.target.value)}
-          className="ml-3 rounded-lg border border-slate-300 px-3 py-2"
+      {notice && (
+        <TableNotice
+          tone={notice.tone}
+          message={notice.message}
+          action={notice.action}
+          onClose={closeNotice}
         />
-      </label>
-      {eligibleVisits.length > 0 && can('movement_order.create') && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-          <h4 className="text-xs font-bold text-amber-900 mb-2">
-            {eligibleVisits.length} Container Visit đang PENDING chưa có Movement Order:
-          </h4>
-          <div className="flex flex-wrap gap-2">
-            {eligibleVisits.map((v) => (
-              <button
-                key={v.id}
-                disabled={action.pending}
-                onClick={async () => {
-                  await action.run(() => createMovementOrder(v.id));
-                }}
-                className="px-3 py-2 bg-white hover:bg-amber-100 border border-amber-300 rounded-lg text-xs font-bold text-amber-900"
-              >
-                + Tạo lệnh cho {v.containerNumber}
-              </button>
-            ))}
-          </div>
-        </div>
       )}
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        <table className="w-full text-xs">
-          <thead className="bg-slate-50 text-slate-500 uppercase text-caption">
-            <tr>
-              <th className="text-left px-4 py-3">Mã lệnh</th>
-              <th className="text-left px-4 py-3">Container</th>
-              <th className="text-left px-4 py-3">Trạng thái</th>
-              <th className="text-left px-4 py-3">Tạo lúc</th>
-              <th className="text-left px-4 py-3">Hết hạn</th>
-              <th className="text-left px-4 py-3">Duyệt bởi</th>
-              <th className="text-right px-4 py-3">Hành động</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {filtered.map((o) => (
-              <tr key={o.id} className="hover:bg-slate-50">
-                <td className="px-4 py-3 font-mono font-bold text-slate-800">{o.orderCode}</td>
-                <td className="px-4 py-3 font-mono">{o.containerNumber}</td>
-                <td className="px-4 py-3">{statusBadge(o.status)}</td>
-                <td className="px-4 py-3 text-slate-500">
-                  {new Date(o.createdAt).toLocaleString('vi-VN')}
-                </td>
-                <td className="px-4 py-3 text-slate-500">
-                  {o.expiresAt ? new Date(o.expiresAt).toLocaleString('vi-VN') : '—'}
-                </td>
-                <td className="px-4 py-3 text-slate-500">{o.authorizedBy || '—'}</td>
-                <td className="px-4 py-3 text-right space-x-2">
-                  {o.status === 'DRAFT' && (
-                    <>
-                      <button
-                        hidden={!can('movement_order.authorize')}
-                        disabled={action.pending}
-                        onClick={async () => {
-                          if (!can('movement_order.authorize')) return;
-                          const instant = vietnamDateTimeToIso(expiresAt);
-                          if (!instant || new Date(instant).getTime() <= Date.now()) {
-                            alert('Chọn thời hạn trong tương lai.');
-                            return;
-                          }
-                          await action.run(() => authorizeMovementOrder(o.id, instant));
-                        }}
-                        className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md font-bold inline-flex items-center gap-1"
-                      >
-                        <CheckCircle2 className="w-3 h-3" /> Authorize
-                      </button>
-                      <button
-                        hidden={!can('movement_order.cancel')}
-                        onClick={async () => {
-                          if (!can('movement_order.cancel')) return;
-                          const reason = window.prompt('Lý do hủy:');
-                          if (reason && window.confirm(`Hủy lệnh ${o.orderCode}?`))
-                            await action.run(() => cancelMovementOrder(o.id, reason));
-                        }}
-                        className="px-3 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-md font-bold border border-rose-200 inline-flex items-center gap-1"
-                      >
-                        <XCircle className="w-3 h-3" /> Hủy
-                      </button>
-                    </>
-                  )}
-                  {o.status === 'AUTHORIZED' && can('truck_visit.create') && onNavigate && (
-                    <button
-                      onClick={() => onNavigate('truck-visits', o.containerVisitId)}
-                      className="px-3 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-md font-bold border border-blue-200 inline-flex items-center gap-1"
-                    >
-                      <Clock className="w-3 h-3" /> Tạo Truck Visit
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-            {filtered.length === 0 && (
-              <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
-                  <CollectionState
-                    resource="movementOrders"
-                    count={filtered.length}
-                    total={movementOrders.length}
-                    filtered={Boolean(searchTerm || targetVisitId)}
-                    onClear={() => {
-                      setSearchTerm('');
-                      if (targetVisitId) onNavigate?.('movement-orders');
-                    }}
-                  />
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <StatusTabs
+        label="Trạng thái lệnh di chuyển"
+        options={MOVEMENT_ORDER_STATUS_OPTIONS}
+        value={table.state.status}
+        counts={table.meta?.statusCounts}
+        onChange={table.setStatus}
+      />
+
+      <DenseTable
+        caption="Danh sách lệnh di chuyển"
+        columns={columns}
+        rows={table.rows}
+        rowKey={(row) => row.id}
+        rowTone={(row) => movementOrderRowTone(row)}
+        rowActions={rowActions}
+        sortBy={table.state.sortBy}
+        sortOrder={table.state.sortOrder}
+        onSort={table.setSort}
+        filters={table.state.filters}
+        onFilterChange={(k, v) => table.setFilter(k, normalizeMovementOrderFilter(k, v))}
+        onClearFilters={() => patchState({ filters: {} })}
+        loading={table.loading}
+        error={table.error}
+        onRetry={reload}
+        emptyText="Không có lệnh di chuyển nào khớp bộ lọc."
+      />
+
+      {table.meta && (
+        <TablePager
+          page={table.state.page}
+          pageSize={table.state.pageSize}
+          total={table.meta.total}
+          onPageChange={table.setPage}
+          onPageSizeChange={table.setPageSize}
+        />
+      )}
+
+      {drawer?.kind === 'create' && (
+        <RowDrawer title="Tạo lệnh di chuyển" onClose={() => setDrawer(null)}>
+          <MovementOrderCreateForm
+            onCreated={(containerNumber) => {
+              setDrawer(null);
+              setNotice({
+                tone: 'success',
+                message: `Đã tạo lệnh cho container ${containerNumber}.`,
+              });
+              table.reload();
+            }}
+            onCancel={() => setDrawer(null)}
+          />
+        </RowDrawer>
+      )}
+
+      {drawer?.kind === 'view' && (
+        <RowDrawer title={`Lệnh ${drawer.row.code}`} onClose={() => setDrawer(null)}>
+          <MovementOrderDetail row={drawer.row} />
+        </RowDrawer>
+      )}
+
+      {confirm?.kind === 'authorize' && (
+        <ConfirmDialog
+          title={`Duyệt lệnh ${confirm.row.code}?`}
+          message={`Container ${confirm.row.containerNumber}. Sau khi duyệt có thể tạo chuyến xe.`}
+          confirmLabel="Duyệt"
+          input={{
+            label: 'Hạn lệnh',
+            type: 'datetime-local',
+            required: true,
+            initialValue: vietnamDateTimeInput(Date.now() + 24 * 60 * 60 * 1000),
+            validate: (v) => futureDateTimeError(v),
+          }}
+          pending={confirmPending}
+          onConfirm={(value) => void runConfirm(value)}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
+
+      {confirm?.kind === 'cancel' && (
+        <ConfirmDialog
+          title={`Huỷ lệnh ${confirm.row.code}?`}
+          message="Lệnh đã huỷ không thể khôi phục."
+          confirmLabel="Huỷ lệnh"
+          tone="danger"
+          input={{ label: 'Lý do huỷ', required: true, multiline: true, maxLength: 255 }}
+          pending={confirmPending}
+          onConfirm={(value) => void runConfirm(value)}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
     </div>
   );
-};
+}

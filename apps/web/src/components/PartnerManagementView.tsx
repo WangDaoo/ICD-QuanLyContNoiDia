@@ -15,7 +15,8 @@ interface PartnerManagementViewProps {
 }
 
 export const PartnerManagementView: React.FC<PartnerManagementViewProps> = ({ mode }) => {
-  const { partnerClients, partnerApiLogs, rotatePartnerApiKey, createPartnerClient } = useApp();
+  const { partnerClients, partnerApiLogs, rotatePartnerApiKey, revokePartnerClient, createPartnerClient, currentUser } = useApp();
+  const canManage = currentUser.permissionCodes?.some(code => code === '*' || code === 'partner_client.manage');
   const action = useCommandAction();
   const validation = useFormValidation();
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -59,8 +60,11 @@ export const PartnerManagementView: React.FC<PartnerManagementViewProps> = ({ mo
     if (action.isPending() || !validation.validate(e.currentTarget)) return;
     const res = await action.run(() =>
       createPartnerClient(newCode.trim().toUpperCase(), newName.trim(), [
-        'read:handovers',
-        'write:confirmations',
+        'handover.read',
+        'handover.accept',
+        'handover.transit',
+        'handover.confirm_warehouse',
+        'handover.failure',
       ]),
     );
     if (res?.success && res.plainApiKey) setNewApiKeyResult(res.plainApiKey);
@@ -163,7 +167,15 @@ export const PartnerManagementView: React.FC<PartnerManagementViewProps> = ({ mo
                 </div>
               </div>
 
-              <div className="flex justify-end pt-1">
+              {canManage && client.status === 'ACTIVE' && <div className="flex flex-wrap justify-end gap-2 pt-1">
+                <button disabled={action.pending} className="px-4 py-2 border rounded-lg text-rose-700 font-bold"
+                  onClick={() => {
+                    if (window.confirm(`Thu hồi quyền API của ${client.partnerName} (${client.partnerCode})? Khóa hiện tại sẽ ngừng hoạt động.`)) {
+                      void action.run(() => revokePartnerClient(client.id));
+                    }
+                  }}>
+                  Thu hồi quyền API
+                </button>
                 <button
                   disabled={action.pending}
                   onClick={() => handleRotateKey(client)}
@@ -172,7 +184,7 @@ export const PartnerManagementView: React.FC<PartnerManagementViewProps> = ({ mo
                   <RotateCw className="w-3.5 h-3.5 text-blue-600" />
                   <span>Xoay vòng Khóa (Rotate Key)</span>
                 </button>
-              </div>
+              </div>}
             </div>
           ))}
         </div>

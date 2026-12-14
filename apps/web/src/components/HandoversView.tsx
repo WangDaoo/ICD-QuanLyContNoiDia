@@ -14,7 +14,7 @@ import {
   FileCheck,
   ExternalLink,
 } from 'lucide-react';
-import { NavTabId } from './Sidebar';
+import type { NavTabId } from '../navigation-modules';
 
 import { useCommandAction, CommandNotice } from './useCommandAction';
 import { useFormValidation, FormErrors } from './useFormValidation';
@@ -24,6 +24,58 @@ import { API_BASE_URL } from '../services/api/client';
 interface HandoversViewProps {
   onNavigate: (tab: NavTabId, contextId?: string) => void;
   targetHandoverId?: string;
+}
+
+function HandoverExceptionForm({ handover }: { handover: TransportHandover }) {
+  const { disputeHandover, recoverHandover } = useApp();
+  const command = useCommandAction();
+  const [choice, setChoice] = useState('');
+  const [reasonCode, setReasonCode] = useState('');
+  const [note, setNote] = useState('');
+  const mayDispute = ['IN_TRANSIT', 'PARTNER_CONFIRMED', 'DELIVERY_FAILED', 'ICD_CONFIRMED'].includes(handover.status);
+  const mayCancel = ['DELIVERY_FAILED', 'PARTNER_REJECTED', 'DISPUTED'].includes(handover.status);
+  if (!mayDispute && !mayCancel) return null;
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (command.isPending() || note.trim().length < 3) return;
+    if (choice === 'CANCEL' && !window.confirm(`Hủy bàn giao ${handover.transportCode}? Bạn có thể lập lệnh thay thế sau khi hủy.`)) return;
+    if (choice === 'DISPUTE' && mayDispute && reasonCode.trim().length >= 2) {
+      await command.run(() => disputeHandover(handover.id, reasonCode.trim(), note.trim()));
+    } else if ((choice === 'RETRY' && handover.status === 'DELIVERY_FAILED') || (choice === 'CANCEL' && mayCancel)) {
+      await command.run(() => recoverHandover(handover.id, choice, note.trim()));
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-2 rounded-lg border border-slate-200 p-3">
+      <label className="block font-semibold">
+        Xử lý bàn giao
+        <select className="block w-full rounded border p-2" value={choice}
+          disabled={command.pending} onChange={event => setChoice(event.target.value)}>
+          <option value="">Chọn thao tác</option>
+          {mayDispute && <option value="DISPUTE">Ghi nhận tranh chấp</option>}
+          {handover.status === 'DELIVERY_FAILED' && <option value="RETRY">Cho phép giao lại</option>}
+          {mayCancel && <option value="CANCEL">Hủy bàn giao</option>}
+        </select>
+      </label>
+      {choice === 'DISPUTE' && <label className="block">Mã lý do tranh chấp
+        <input required minLength={2} maxLength={120} className="block w-full rounded border p-2"
+          value={reasonCode} onChange={event => setReasonCode(event.target.value)} />
+      </label>}
+      {choice && <>
+        <label className="block">Giải thích lý do
+          <textarea required minLength={3} maxLength={choice === 'DISPUTE' ? 2000 : 500}
+            className="block w-full rounded border p-2" value={note} onChange={event => setNote(event.target.value)} />
+        </label>
+        <button type="submit" className="rounded border px-4 py-2 font-semibold"
+          disabled={command.pending || note.trim().length < 3 || (choice === 'DISPUTE' && reasonCode.trim().length < 2)}>
+          Xác nhận xử lý
+        </button>
+      </>}
+      <CommandNotice notice={command.notice} />
+    </form>
+  );
 }
 
 // Partners a new handover may use: the dedicated endpoint (readable with handover.create)
@@ -91,9 +143,11 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
     );
   }, [handovers, targetHandoverId]);
   const detailReady =
-    selectedHandover &&
-    (!detailStatus?.handovers?.[selectedHandover.id] ||
-      detailStatus.handovers[selectedHandover.id] === 'ready');
+    !isLoading && selectedHandover &&
+    detailStatus?.handovers?.[selectedHandover.id] === 'ready';
+  const receiptReady = detailReady && selectedHandover.confirmations.some(
+    (confirmation) => confirmation.confirmationType === 'WAREHOUSE_RECEIVED',
+  );
 
   const [showCreateModal, setShowCreateModal] = useState(false);
 
@@ -179,7 +233,8 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
   };
 
   const handleIcdConfirm = async () => {
-    if (!can('handover.confirm') || !selectedHandover) return;
+    if (!can('handover.confirm') || !selectedHandover || !receiptReady || action.isPending() || !['PARTNER_CONFIRMED', 'DISPUTED'].includes(selectedHandover.status)) return;
+    if (!window.confirm(`Duyệt nghiệm thu POD ${selectedHandover.transportCode} (${selectedHandover.containerNumber})? Xác nhận đã đối chiếu người nhận, tình trạng hàng và chứng cứ giao nhận.`)) return;
     await action.run(() =>
       icdConfirmHandover(selectedHandover.id, 'ICD xác nhận hoàn tất bàn giao.'),
     );
@@ -294,7 +349,7 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
       </div>
 
       {/* Filter Bar */}
-      <ReadOnlyNotice writePermissions={['handover.create', 'handover.publish', 'handover.icd_confirm', 'handover.complete', 'handover.dispute']} />
+      <ReadOnlyNotice writePermissions={['handover.create', 'handover.confirm', 'handover.dispute']} />
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative w-64">
@@ -323,6 +378,10 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
             <option value="PARTNER_CONFIRMED">PARTNER_CONFIRMED (Chờ duyệt POD)</option>
             <option value="ICD_CONFIRMED">ICD_CONFIRMED (Đã nghiệm thu)</option>
             <option value="COMPLETED">COMPLETED (Đã hoàn tất)</option>
+            <option value="PARTNER_REJECTED">Đối tác đã từ chối</option>
+            <option value="DELIVERY_FAILED">Giao thất bại</option>
+            <option value="DISPUTED">Đang tranh chấp</option>
+            <option value="CANCELLED">Đã hủy</option>
           </select>
         </div>
 
@@ -521,7 +580,7 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
                 </div>
 
                 <div className="flex items-center space-x-2 shrink-0">
-                  {selectedHandover.status === 'DRAFT' && (
+                  {['DRAFT', 'PARTNER_REJECTED'].includes(selectedHandover.status) && (
                     <button
                       hidden={!can('handover.create')}
                       disabled={action.pending}
@@ -541,10 +600,11 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
                     </p>
                   )}
 
-                  {selectedHandover.status === 'PARTNER_CONFIRMED' && (
+                  {['PARTNER_CONFIRMED', 'DISPUTED'].includes(selectedHandover.status) && (
                     <button
                       hidden={!can('handover.confirm')}
-                      disabled={action.pending}
+                      disabled={action.pending || !receiptReady}
+                      title={detailReady && !receiptReady ? 'Chưa có biên nhận giao hàng tại kho để đối chiếu.' : undefined}
                       onClick={handleIcdConfirm}
                       className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg shadow-xs flex items-center space-x-2"
                     >
@@ -564,6 +624,8 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
               </div>
 
               {/* Confirmations & Milestones History */}
+              {detailReady && can('handover.dispute') && <HandoverExceptionForm
+                key={selectedHandover.id + selectedHandover.status} handover={selectedHandover} />}
               <div className="space-y-3">
                 <div className="font-bold text-slate-800 flex items-center space-x-2 border-b border-slate-200 pb-1">
                   <FileCheck className="w-4 h-4 text-blue-600" />
@@ -597,9 +659,21 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
 
                         <div className="text-slate-700">{conf.note || 'Xác nhận hợp lệ'}</div>
 
-                        {conf.proofImageUrl && (
-                          <div className="text-blue-600 font-semibold flex items-center pt-1 text-caption">
-                            ✓ Đã đính kèm ảnh POD & Chữ ký giao nhận
+                        {conf.confirmationType === 'WAREHOUSE_RECEIVED' && (
+                          <div className="space-y-2 text-slate-700">
+                            <p>Người nhận: <strong>{conf.receiverName || 'Chưa cung cấp'}</strong>{conf.receiverPhone ? ` · ${conf.receiverPhone}` : ''}</p>
+                            <p>Tình trạng hàng: <strong>{conf.condition || 'Chưa cung cấp'}</strong></p>
+                            <p>GPS: {conf.latitude != null && conf.longitude != null
+                              ? `${conf.latitude}, ${conf.longitude}${conf.accuracyM != null ? ` (độ chính xác ${conf.accuracyM} m)` : ''}`
+                              : 'Chưa cung cấp'}</p>
+                            <div className="flex flex-wrap gap-3">
+                              {conf.proofImageUrl && /^https?:\/\//i.test(conf.proofImageUrl)
+                                ? <a href={conf.proofImageUrl} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline font-semibold">Mở ảnh POD</a>
+                                : <span>Ảnh POD: chưa có liên kết hợp lệ</span>}
+                              {conf.signatureUrl && /^https?:\/\//i.test(conf.signatureUrl)
+                                ? <a href={conf.signatureUrl} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline font-semibold">Mở chữ ký giao nhận</a>
+                                : <span>Chữ ký: chưa có liên kết hợp lệ</span>}
+                            </div>
                           </div>
                         )}
                       </div>

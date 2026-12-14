@@ -64,3 +64,16 @@ test('a server rejection preserves its message and has a confirmed outcome', asy
     assert.equal(result.message, 'Rejected by server');
   }
 });
+
+const blockedError = new ApiError('Bị chặn tại chốt GATE_IN', 409, {
+  error: { code: 'CHECKPOINT_FAILED', details: { stage: 'GATE_IN', failures: [] } },
+});
+const blocked = await executeOperation(
+  async () => {
+    throw blockedError;
+  },
+  async () => undefined,
+);
+assert.equal(blocked.success, false);
+assert.equal(blocked.error, blockedError);
+assert.equal(blocked.message, 'Bị chặn tại chốt GATE_IN');

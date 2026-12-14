@@ -11,7 +11,12 @@ import { clearViewState, ViewQueryContext } from './context/useViewQueryState';
 import { canAccessWebTab } from './services/permissions';
 import { AppProvider, useApp } from './context/AppContext';
 import { Header } from './components/Header';
-import { Sidebar, NavTabId } from './components/Sidebar';
+import { ModuleBar } from './components/ModuleBar';
+import { ModuleTabs } from './components/ModuleTabs';
+import { ModuleDrawer } from './components/ModuleDrawer';
+import { useNavBadges } from './hooks/useNavBadges';
+import type { NavTabId } from './navigation-modules';
+import { moduleOf } from './navigation-modules';
 import { WebLoginView } from './components/WebLoginView';
 const DashboardView = lazy(() =>
   import('./components/DashboardView').then((module) => ({ default: module.DashboardView })),
@@ -27,9 +32,6 @@ const ContainersView = lazy(() =>
 );
 const TruckVisitsView = lazy(() =>
   import('./components/TruckVisitsView').then((module) => ({ default: module.TruckVisitsView })),
-);
-const GateInView = lazy(() =>
-  import('./components/GateInView').then((module) => ({ default: module.GateInView })),
 );
 const YardView = lazy(() =>
   import('./components/YardView').then((module) => ({ default: module.YardView })),
@@ -54,6 +56,7 @@ const EDIView = lazy(() =>
 const AuditsView = lazy(() =>
   import('./components/AuditsView').then((module) => ({ default: module.AuditsView })),
 );
+const SettingsView = lazy(() => import('./components/SettingsView').then(module => ({default: module.SettingsView})));
 const ReportsView = lazy(() =>
   import('./components/ReportsView').then((module) => ({ default: module.ReportsView })),
 );
@@ -67,6 +70,27 @@ const MasterDataView = lazy(() =>
 );
 const UsersRolesView = lazy(() =>
   import('./components/UsersRolesView').then((module) => ({ default: module.UsersRolesView })),
+);
+const EirView = lazy(() =>
+  import('./components/EirView').then((module) => ({ default: module.EirView })),
+);
+const TroubleGateView = lazy(() =>
+  import('./components/TroubleGateView').then((module) => ({ default: module.TroubleGateView })),
+);
+const GateSchedulingView = lazy(() =>
+  import('./components/GateSchedulingView').then((module) => ({ default: module.GateSchedulingView })),
+);
+const RepairView = lazy(() =>
+  import('./components/RepairView').then((module) => ({ default: module.RepairView })),
+);
+const ReleaseOrdersView = lazy(() =>
+  import('./components/ReleaseOrdersView').then((module) => ({ default: module.ReleaseOrdersView })),
+);
+const DepotOrdersView = lazy(() =>
+  import('./components/DepotOrdersView').then((module) => ({ default: module.DepotOrdersView })),
+);
+const CustomerPortalView = lazy(() =>
+  import('./components/CustomerPortalView').then((module) => ({ default: module.CustomerPortalView })),
 );
 import { ViewErrorBoundary } from './components/ViewErrorBoundary';
 import { AlertCircle, RefreshCw } from 'lucide-react';
@@ -83,7 +107,9 @@ const MainLayout: React.FC = () => {
   const scrolls = useRef(new Map<string, number>());
   const content = useRef<HTMLElement>(null);
   const previousUser = useRef<string | undefined>(undefined);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const badges = useNavBadges();
+  const activeModule = moduleOf(activeTab);
   const [isEndingSession, setIsEndingSession] = useState(false);
   const [endSessionError, setEndSessionError] = useState('');
   const endingSession = useRef(false);
@@ -161,7 +187,7 @@ const MainLayout: React.FC = () => {
     const target = { ...explicit };
     if (tab === 'gate-pass' && contextId && !target.gatePassId) target.action = 'create';
     navigate(makeDestination(tab, contextId, target));
-    setIsSidebarOpen(false);
+    setIsMenuOpen(false);
   };
 
   if (!isAuthenticated && (sessionRestoreError || isLoading))
@@ -209,9 +235,10 @@ const MainLayout: React.FC = () => {
       case 'truck-visits':
         return <TruckVisitsView onNavigate={handleNavigate} targetVisitId={target.visitId} />;
       case 'gate-in':
-        return <GateInView onNavigate={handleNavigate} defaultVisitId={activeContextId} />;
+        return <TruckVisitsView view="gate-in" onNavigate={handleNavigate} gateInVisitId={activeContextId} />;
       case 'yard':
-        return <YardView onNavigate={handleNavigate} targetAssignVisitId={activeContextId} />;
+        return <YardView key={JSON.stringify(target)} onNavigate={handleNavigate} targetAssignVisitId={target.operationId ? undefined : activeContextId}
+          targetOperation={target.operationType && target.operationId ? { type: target.operationType, id: target.operationId, visitId: activeContextId } : undefined} />;
       case 'billing':
         return <BillingView onNavigate={handleNavigate} targetVisitId={activeContextId} />;
       case 'gate-pass':
@@ -235,10 +262,27 @@ const MainLayout: React.FC = () => {
         return <MasterDataView />;
       case 'users-roles':
         return <UsersRolesView />;
+      case 'reports':
       case 'admin':
-        return <ReportsView />;
+        return <ReportsView active={activeTab === tab} onNavigate={handleNavigate} />;
+      case 'settings':
+        return <SettingsView />;
       case 'activity':
         return <AuditsView />;
+      case 'eir':
+        return <EirView />;
+      case 'trouble-gate':
+        return <TroubleGateView targetVisitId={activeContextId} />;
+      case 'gate-scheduling':
+        return <GateSchedulingView onNavigate={handleNavigate} />;
+      case 'repair':
+        return <RepairView targetEstimateId={target.estimateId} targetWorkOrderId={target.workOrderId} targetVisitId={target.visitId} />;
+      case 'release-orders':
+        return <ReleaseOrdersView targetReleaseOrderId={target.releaseOrderId} />;
+      case 'depot-orders':
+        return <DepotOrdersView />;
+      case 'customer-portal':
+        return <CustomerPortalView />;
     }
   };
 
@@ -252,25 +296,39 @@ const MainLayout: React.FC = () => {
       </a>
       <Header
         currentTab={`${activeTab}:${location.search}`}
-        onMenuClick={() => setIsSidebarOpen((open) => !open)}
+        onMenuClick={() => setIsMenuOpen((open) => !open)}
+        isMenuOpen={isMenuOpen}
       />
-      <div className="flex min-h-0 flex-1">
-        {isSidebarOpen && (
-          <button
-            type="button"
-            aria-label="Đóng menu điều hướng"
-            className="fixed inset-0 top-16 z-30 bg-slate-950/50 md:hidden"
-            onClick={() => setIsSidebarOpen(false)}
-          />
-        )}
-        <Sidebar activeTab={activeTab} setActiveTab={handleNavigate} isOpen={isSidebarOpen} />
-        <main
-          ref={content}
-          id="main-content"
-          tabIndex={-1}
-          className="app-content min-w-0 flex-1 overflow-y-auto p-4 md:p-6 lg:p-8"
-          aria-busy={isLoading}
-        >
+      <ModuleBar
+        activeTab={activeTab}
+        setActiveTab={handleNavigate}
+        badges={badges}
+        user={currentUser}
+        isMenuOpen={isMenuOpen}
+        onMenuToggle={() => setIsMenuOpen((open) => !open)}
+      />
+      <ModuleTabs
+        activeModule={activeModule}
+        activeTab={activeTab}
+        setActiveTab={handleNavigate}
+        badges={badges}
+        user={currentUser}
+      />
+      <ModuleDrawer
+        activeTab={activeTab}
+        setActiveTab={handleNavigate}
+        badges={badges}
+        user={currentUser}
+        isOpen={isMenuOpen}
+        onClose={() => setIsMenuOpen(false)}
+      />
+      <main
+        ref={content}
+        id="main-content"
+        tabIndex={-1}
+        className="app-content min-w-0 flex-1 overflow-y-auto p-4 md:p-6 lg:p-8"
+        aria-busy={isLoading}
+      >
           <div className="mx-auto max-w-[1440px] space-y-5">
             {apiError && (
               <div
@@ -337,7 +395,6 @@ const MainLayout: React.FC = () => {
             </ViewQueryContext.Provider>
           </div>
         </main>
-      </div>
     </div>
   );
 };

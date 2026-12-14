@@ -65,12 +65,12 @@ export function findMovementDestinations(
   visit?: ContainerVisit,
 ): YardSlot[] {
   return slots.filter((slot) => {
-    if (
-      !slot.operational ||
-      slot.occupiedByContainerId ||
-      !blocks.some((block) => block.blockCode === slot.blockCode && block.operational)
-    )
+    if (!slot.operational || !blocks.some((block) => block.blockCode === slot.blockCode && block.operational))
       return false;
+    // Allow bay phụ của chính container đang di chuyển (self-cover), loại bay phụ của container khác.
+    const isOccupiedByOther =
+      slot.occupiedByContainerId && slot.occupiedByContainerId !== visit?.id;
+    if (isOccupiedByOther) return false;
     // Display ISO types and manifest weight cannot replace the backend's canonical
     // type and effective reception weight when validating a destination.
     return !visit || slot.slotCode !== visit.currentLocation;

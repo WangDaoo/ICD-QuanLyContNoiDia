@@ -1,8 +1,17 @@
 import { apiClient } from './client';
-import type { YardMovement, ContainerInspection, InYardBooking, ContainerType } from '../../types';
+import type {
+  YardMovement,
+  ContainerInspection,
+  InYardBooking,
+  ContainerType,
+  YardInventoryResponse,
+  YardInventoryRowStatus,
+  YardInventorySortField,
+} from '../../types';
 import { mapYardRecommendationDto, mapYardSlotDto } from '../mappers/icd-view.mapper';
 import { asRecords, asString, asOptionalString, unwrapList } from '../mappers/api-response.mapper';
 import { responseRecord, viewList, type PaginationParams } from './dto';
+import { mapYardInventoryResponse } from '../mappers/yard-inventory.mapper';
 export type { YardBlock, YardSlot } from '../../types';
 export interface AssignSlotPayload {
   yardSlotId: string;
@@ -29,6 +38,17 @@ export interface YardBookingQuery extends PaginationParams {
   containerVisitId?: string;
   status?: InYardBooking['status'];
   bookingType?: InYardBooking['bookingType'];
+}
+export interface YardInventoryQuery {
+  page?: number;
+  pageSize?: number;
+  sortBy?: YardInventorySortField;
+  sortOrder?: 'asc' | 'desc';
+  search?: string;
+  blockCode?: string;
+  zoneId?: string;
+  status?: YardInventoryRowStatus;
+  overstay?: boolean;
 }
 export interface RequestMovementPayload {
   toSlotId: string;
@@ -102,5 +122,10 @@ export const yardService = {
   },
   async getBookings(params?: YardBookingQuery) {
     return viewList('bookings', await apiClient.get<unknown>('/yard/bookings', { params }));
+  },
+  async getInventory(query: YardInventoryQuery = {}): Promise<YardInventoryResponse> {
+    return mapYardInventoryResponse(
+      responseRecord(await apiClient.get<unknown>('/yard/inventory', { params: query })),
+    );
   },
 };

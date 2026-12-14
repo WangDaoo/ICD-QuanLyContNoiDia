@@ -1,6 +1,7 @@
 /**
  * ICD Management System v1.7 — Types & Interfaces
  */
+import type { WorkflowStage } from './services/workflow';
 
 // Role codes are configurable in the backend catalog.
 export type UserRole = string;
@@ -80,6 +81,8 @@ export interface ContainerVisit {
   gateOutAt?: string;
   freeDays?: number;
   notes?: string;
+  workflowStage?: WorkflowStage | null;
+  hasOpenTroubleCase?: boolean;
 }
 
 export interface ContainerReception {
@@ -123,6 +126,7 @@ export interface YardBlock {
   totalSlots: number;
   occupiedSlots: number;
   operational: boolean;
+  zoneId?: string;
 }
 
 export interface YardSlot {
@@ -139,6 +143,18 @@ export interface YardSlot {
   occupiedByContainerId?: string;
   occupiedByContainerNumber?: string;
   occupiedContainerType?: ContainerType;
+  /** Cỡ container đang chiếm (anchor hoặc bay phụ). '20' | '40' | '45' */
+  occupiedContainerSize?: '20' | '40' | '45';
+  /** Bay phụ: thông tin container anchor đang chiếm slot này. */
+  coveredBy?: {
+    visitId: string;
+    containerNumber: string;
+    anchorSlotId: string;
+    anchorSlotCode: string;
+    size: '20' | '40' | '45';
+  };
+  /** Lỗi dấu chân: 'OVERLAP' hoặc 'NO_PARTNER_BAY'. */
+  spanIssue?: 'OVERLAP' | 'NO_PARTNER_BAY';
 }
 
 export interface YardRecommendation {
@@ -172,6 +188,7 @@ export interface ContainerInspection {
   inspectorName?: string;
   inspectedAt?: string;
   documentUrl?: string;
+  holdResolution?: { resolvedAt: string; resolvedById: string; reason: string } | null;
 }
 
 export interface InYardBooking {
@@ -279,7 +296,15 @@ export interface GatePass {
 // Module 10: Smart Work Queue
 export type TaskUrgency = 'OVERDUE' | 'HIGH' | 'MEDIUM' | 'NORMAL';
 export type TaskType =
-  'GATE_IN' | 'YARD_ASSIGN' | 'YARD_OPERATIONS' | 'BILLING' | 'GATE_OUT' | 'HANDOVER_REVIEW';
+  | 'GATE_IN'
+  | 'YARD_ASSIGN'
+  | 'YARD_OPERATIONS'
+  | 'BILLING'
+  | 'GATE_OUT'
+  | 'HANDOVER_REVIEW'
+  | 'REPAIR'
+  | 'RELEASE_ORDER'
+  | 'TROUBLE_CASE';
 
 export interface WorkQueueTask {
   id: string;
@@ -511,6 +536,7 @@ export interface Consignee extends MasterDataEntity {
 
 export interface ClearingAgent extends MasterDataEntity {
   licenseNo?: string;
+  email?: string;
   taxCode?: string;
   phone?: string;
   address?: string;
@@ -579,6 +605,7 @@ export interface EdiRoute {
   shippingLineId: string;
   shippingLineName: string;
   enabled: boolean;
+  sandboxEnabled?: boolean;
   transport: 'MOCK' | 'HTTPS' | 'SFTP';
   outboundFormat: string;
   partnerTarget?: string;
@@ -608,4 +635,172 @@ export interface AppNotification {
   category: TaskType | 'SYSTEM';
   read: boolean;
   createdAt: string;
+}
+
+// ---- ContPark Alignment — view-layer types ────────────────────────────────
+
+export type ContainerConditionCode =
+  | 'SOUND'
+  | 'MINOR_DAMAGE'
+  | 'MAJOR_DAMAGE'
+  | 'NOT_SUITABLE_FOR_USE';
+
+/** Prisma SealStatus — per spec §4.1 */
+export type SealStatus = 'INTACT' | 'BROKEN' | 'MISSING' | 'NOT_APPLICABLE';
+
+/** Prisma DamageFace — per spec §4.1 */
+export type DamageFace = 'ROOF' | 'FLOOR' | 'LEFT_SIDE' | 'RIGHT_SIDE' | 'FRONT_DOOR' | 'REAR';
+
+/** Prisma EirType — per spec §4.1 */
+export type EirType = 'GATE_IN' | 'GATE_OUT' | 'SURVEY';
+
+/** Prisma AppointmentStatus — per spec §4.1 */
+export type AppointmentStatus = 'BOOKED' | 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'CANCELLED';
+
+/** Prisma RepairEstimateStatus — per spec §4.1 */
+export type RepairEstimateStatus =
+  | 'DRAFT'
+  | 'SUBMITTED'
+  | 'APPROVED'
+  | 'REJECTED';
+
+/** Prisma ContainerRepairStatus — per spec §4.1 */
+export type ContainerRepairStatus =
+  | 'PENDING'
+  | 'IN_PROGRESS'
+  | 'COMPLETED'
+  | 'CANCELLED';
+
+/** Prisma ReleaseOrderStatus — per spec §4.1 */
+export type ReleaseOrderStatus =
+  | 'PENDING'
+  | 'AUTHORIZED'
+  | 'FULFILLED'
+  | 'CANCELLED';
+
+export type DepotOrderStatus = 'DRAFT' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+
+export interface EirSummary {
+  id: string;
+  eirType: EirType;
+  containerNumber: string;
+  containerVisitId: string;
+  conditionCode: ContainerConditionCode;
+  issuedAt: string;
+}
+
+export interface TruckAppointmentSummary {
+  id: string;
+  appointmentNumber: string;
+  status: AppointmentStatus;
+  scheduledAt: string;
+  plateNumber: string;
+  containerNumbers: string[];
+}
+
+export interface RepairEstimateSummary {
+  id: string;
+  estimateNumber: string;
+  status: RepairEstimateStatus;
+  containerVisitId: string;
+  containerNumber: string;
+  totalCost: number;
+  currency: string;
+  submittedAt: string | null;
+}
+
+export interface ReleaseOrderSummary {
+  id: string;
+  releaseNumber: string;
+  status: ReleaseOrderStatus;
+  consigneeId: string;
+  consigneeName: string;
+  itemCount: number;
+  createdAt: string;
+  authorizedAt: string | null;
+}
+
+export interface DepotOrderSummary {
+  id: string;
+  orderNumber: string;
+  status: DepotOrderStatus;
+  shippingLineName: string;
+  targetCount: number;
+  releasedCount: number;
+  validFrom: string;
+  validUntil: string | null;
+}
+
+// ---- Tồn bãi (GET /yard/inventory) ----
+export type YardInventoryRowStatus = 'HOLD' | 'ATTENTION' | 'READY' | 'AWAITING_SLOT';
+export type YardInventorySortField = 'dwellDays' | 'location' | 'containerNumber';
+export type YardInventoryWorkStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+export type YardInventoryHoldType = HoldType | 'INSPECTION';
+
+export interface YardInventoryLocation {
+  slotId: string;
+  blockCode: string;
+  zoneId: string | null;
+  bayNo: string;
+  rowNo: string;
+  tierNo: string;
+  slotCode: string | null;
+  since: string;
+}
+
+export interface YardInventoryHold {
+  id: string;
+  source: 'OPERATIONAL' | 'INSPECTION';
+  holdType: YardInventoryHoldType;
+  reason: string | null;
+}
+
+export interface YardInventoryRow {
+  visitId: string;
+  containerNumber: string;
+  isoCode: string;
+  size: 'SIZE_20' | 'SIZE_40' | 'SIZE_45';
+  type: 'DRY' | 'REEFER' | 'FLATRACK' | 'OPENTOP' | 'TANK';
+  fullEmptyStatus: 'FULL' | 'EMPTY' | 'UNKNOWN' | 'BOTH';
+  category: 'IMPORT' | 'EXPORT' | 'STORAGE';
+  shippingLine: { id: string; scacCode: string; name: string } | null;
+  consignee: { id: string; name: string } | null;
+  location: YardInventoryLocation | null;
+  gateInAt: string | null;
+  dwellDays: number;
+  freeDaysLimit: number;
+  isOverstay: boolean;
+  holds: YardInventoryHold[];
+  openInspection: { id: string; status: YardInventoryWorkStatus } | null;
+  repairStatus: YardInventoryWorkStatus | null;
+  pendingMovement: { id: string; status: YardInventoryWorkStatus; toSlotCode: string | null } | null;
+  pendingWorkCount: number;
+  hasOpenTroubleCase: boolean;
+  workflowStage: WorkflowStage | null;
+  priorityFlag: boolean;
+  rowStatus: YardInventoryRowStatus;
+}
+
+export interface YardInventorySummary {
+  inYard: number;
+  capacity: number;
+  occupied: number;
+  utilizationPct: number;
+  onHold: number;
+  overstay: number;
+  awaitingSlot: number;
+  pendingTasks: number;
+}
+
+export interface YardInventoryMeta {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface YardInventoryResponse {
+  items: YardInventoryRow[];
+  meta: YardInventoryMeta;
+  summary: YardInventorySummary;
 }

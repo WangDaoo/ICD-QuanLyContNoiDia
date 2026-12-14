@@ -261,6 +261,12 @@ const READ_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = [
     ]
   ],
   [
+    "/gate-passes",
+    [
+      "container.read"
+    ]
+  ],
+  [
     "/gate-passes/:gatePassId/qr",
     [
       "gate_pass.create"
@@ -427,6 +433,12 @@ const READ_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = [
     ]
   ],
   [
+    "/reports/handovers",
+    [
+      "reports.read"
+    ]
+  ],
+  [
     "/reports/outstanding-debt",
     [
       "reports.read"
@@ -515,7 +527,33 @@ const READ_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = [
     [
       "yard.read"
     ]
-  ]
+  ],
+  // ContPark alignment — new GET endpoints
+  ["/admin/master-data/cedex-codes", ["master_data.read"]],
+  ["/eir", ["eir.read"]],
+  ["/eir/:id", ["eir.read"]],
+  ["/eir/:id/damages", ["eir.read"]],
+  ["/containers/:visitId/eir", ["eir.read"]],
+  ["/repair-estimates", ["repair.read"]],
+  ["/repair-estimates/:id", ["repair.read"]],
+  ["/repair-work-orders", ["repair.read"]],
+  ["/repair-work-orders/:id", ["repair.read"]],
+  ["/release-orders", ["release_order.read"]],
+  ["/release-orders/:id", ["release_order.read"]],
+  ["/depot-orders", ["depot_order.read"]],
+  ["/depot-orders/:id", ["depot_order.read"]],
+  ["/portal/containers", ["portal.read"]],
+  ["/portal/containers/:visitId", ["portal.read"]],
+  ["/portal/invoices", ["portal.read"]],
+  ["/portal/release-orders", ["portal.read"]],
+  ["/truck-appointments", ["truck_appointment.manage"]],
+  ["/truck-appointments/:id", ["truck_appointment.manage"]],
+  ["/edi-templates", ["edi_template.manage"]],
+  ["/edi-templates/:id", ["edi_template.manage"]],
+  ["/yard-zones", ["yard.configure"]],
+  ["/yard-zones/:id", ["yard.configure"]],
+  ["/work-instructions", ["work_instruction.execute"]],
+  ["/work-instructions/:id", ["work_instruction.execute"]]
 ];
 
 // Login-only routes that the service still refuses to external-only accounts.

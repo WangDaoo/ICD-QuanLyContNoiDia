@@ -358,6 +358,11 @@ const WRITE_ROUTES: ReadonlyArray<readonly [string, string, string | null]> = [
   ],
   [
     "POST",
+    "/handovers/:id/recover",
+    "handover.dispute"
+  ],
+  [
+    "POST",
     "/admin/roles",
     "roles.manage"
   ],
@@ -488,6 +493,11 @@ const WRITE_ROUTES: ReadonlyArray<readonly [string, string, string | null]> = [
   ],
   [
     "POST",
+    "/inspections/:id/resolve-hold",
+    "yard.inspect"
+  ],
+  [
+    "POST",
     "/inspections/:id/cancel",
     "yard.inspect"
   ],
@@ -520,7 +530,39 @@ const WRITE_ROUTES: ReadonlyArray<readonly [string, string, string | null]> = [
     "POST",
     "/notifications/read-all",
     null
-  ]
+  ],
+  // ContPark alignment — new write endpoints
+  ["POST", "/eir", "eir.create"],
+  ["PATCH", "/eir/:id", "eir.create"],
+  ["POST", "/eir/:id/damages", "eir.create"],
+  ["POST", "/repair-estimates", "repair.create"],
+  ["PATCH", "/repair-estimates/:id", "repair.create"],
+  ["PUT", "/repair-estimates/:id/submit", "repair.create"],
+  ["PUT", "/repair-estimates/:id/approve", "repair.approve"],
+  ["PUT", "/repair-estimates/:id/reject", "repair.approve"],
+  ["PUT", "/repair-estimates/:id/revise", "repair.create"],
+  ["PUT", "/repair-work-orders/:id/start", "repair.execute"],
+  ["PUT", "/repair-work-orders/:id/complete", "repair.execute"],
+  ["POST", "/release-orders", "release_order.create"],
+  ["PATCH", "/release-orders/:id", "release_order.create"],
+  ["POST", "/release-orders/:id/authorize", "release_order.authorize"],
+  ["POST", "/release-orders/:id/cancel", "release_order.create"],
+  ["POST", "/depot-orders", "depot_order.manage"],
+  ["PATCH", "/depot-orders/:id", "depot_order.manage"],
+  ["POST", "/depot-orders/:id/activate", "depot_order.manage"],
+  ["POST", "/truck-appointments", "truck_appointment.manage"],
+  ["PATCH", "/truck-appointments/:id", "truck_appointment.manage"],
+  ["POST", "/truck-appointments/:id/confirm", "truck_appointment.manage"],
+  ["POST", "/truck-appointments/:id/cancel", "truck_appointment.manage"],
+  ["POST", "/trouble-cases/:id/override", "trouble_gate.override"],
+  ["POST", "/trouble-cases/:id/recheck", "container.update"],
+  ["POST", "/edi-templates", "edi_template.manage"],
+  ["PATCH", "/edi-templates/:id", "edi_template.manage"],
+  ["POST", "/edi-templates/:id/versions", "edi_template.manage"],
+  ["POST", "/work-instructions", "work_instruction.execute"],
+  ["PATCH", "/work-instructions/:id", "work_instruction.execute"],
+  ["POST", "/work-instructions/:id/start", "work_instruction.execute"],
+  ["POST", "/work-instructions/:id/complete", "work_instruction.execute"]
 ];
 const rules = WRITE_ROUTES.map(([method, route, permission]) => ({ method, permission,
   pattern: new RegExp('^' + route.replace(/:[^/]+/g, '[^/]+') + '$') }));

@@ -14,6 +14,7 @@ import {
 } from './yard-operation-form';
 
 export interface YardOperationsProps {
+  targetOperation?: { type: import('../../navigation').OperationType; id: string };
   initialVisitId?: string;
   initialAction?: YardOperationAction;
 }
@@ -22,7 +23,7 @@ type OperationDialogState =
   | { kind: 'CREATE'; action: YardOperationAction }
   | { kind: 'COMPLETE_MOVE' | 'CANCEL_MOVE'; record: YardMovement }
   | { kind: 'COMPLETE_BOOKING' | 'CANCEL_BOOKING'; record: InYardBooking }
-  | { kind: 'COMPLETE_INSPECTION'; record: ContainerInspection };
+  | { kind: 'COMPLETE_INSPECTION' | 'RESOLVE_HOLD'; record: ContainerInspection };
 
 type Feedback = { kind: 'error' | 'success'; message: string } | null;
 const INPUT_CLASS =
@@ -134,6 +135,7 @@ function OperationDialog({
 export const YardOperations: React.FC<YardOperationsProps> = ({
   initialVisitId,
   initialAction,
+  targetOperation,
 }) => {
   const app = useApp();
   const {
@@ -175,6 +177,9 @@ export const YardOperations: React.FC<YardOperationsProps> = ({
     result: 'PASS' as 'PASS' | 'FAIL' | 'HOLD',
   });
   const isWriteDisabled = pending || app.isLoading || !app.apiReady;
+  const inspectionsReady = app.resourceStatus?.inspections === 'ready';
+  const resolvingInspection = dialog?.kind === 'RESOLVE_HOLD' ? inspections.find(item => item.id === dialog.record.id && item.containerVisitId === dialog.record.containerVisitId) : undefined;
+  const canResolveSelected = canInspect && inspectionsReady && resolvingInspection?.status === 'COMPLETED' && resolvingInspection.result === 'HOLD' && !resolvingInspection.holdResolution;
   const inYardVisits = containerVisits.filter((visit) => visit.state === 'IN_YARD');
   const moveVisits = inYardVisits.filter((visit) => !!visit.currentLocation);
   const selectedVisit = containerVisits.find((visit) => visit.id === form.visitId);
@@ -191,9 +196,11 @@ export const YardOperations: React.FC<YardOperationsProps> = ({
       (statusFilter === 'ACTIVE'
         ? ['PENDING', 'IN_PROGRESS'].includes(record.status)
         : record.status === statusFilter));
-  const movementsToShow = yardMovements.filter(matchesFilters);
-  const bookingsToShow = bookings.filter(matchesFilters);
-  const inspectionsToShow = inspections.filter(matchesFilters);
+  const [target, setTarget] = useState(targetOperation);
+  const isTarget = (id: string, type: string) => !target || (target.id === id && target.type === type);
+  const movementsToShow = yardMovements.filter(row => matchesFilters(row) && isTarget(row.id, 'YARD_MOVEMENT'));
+  const bookingsToShow = bookings.filter(row => matchesFilters(row) && isTarget(row.id, 'IN_YARD_BOOKING'));
+  const inspectionsToShow = inspections.filter(row => matchesFilters(row) && isTarget(row.id, 'CONTAINER_INSPECTION'));
   const failValidation = (message: string) => setFeedback({ kind: 'error', message });
   const openCreate = (action: YardOperationAction) => {
     if (!canWriteYardOperation(currentUser.permissionCodes, action) || isWriteDisabled) return;
@@ -313,6 +320,16 @@ export const YardOperations: React.FC<YardOperationsProps> = ({
           true,
         );
       }
+    } else if (dialog.kind === 'RESOLVE_HOLD') {
+      if (!canResolveSelected) {
+        failValidation('Biên bản không còn HOLD chưa giải tỏa hoặc dữ liệu chưa được xác nhận. Tải lại để kiểm tra.');
+        return;
+      }
+      if (!form.reason.trim() || form.reason.trim().length > 2000) {
+        failValidation('Nhập lý do giải tỏa HOLD, tối đa 2000 ký tự.');
+        return;
+      }
+      await runCommand('INSPECTION', () => app.resolveInspectionHold(dialog.record.id, form.reason.trim()), 'Đã giải tỏa HOLD; lịch sử kiểm định được giữ nguyên.', true);
     } else if (dialog.kind === 'CANCEL_MOVE' || dialog.kind === 'CANCEL_BOOKING') {
       if (!form.reason.trim()) {
         failValidation('Vui lòng nhập lý do hủy tác nghiệp.');
@@ -396,6 +413,7 @@ export const YardOperations: React.FC<YardOperationsProps> = ({
           COMPLETE_BOOKING: 'Ghi nhận kết quả tác nghiệp',
           CANCEL_BOOKING: 'Hủy lịch tác nghiệp',
           COMPLETE_INSPECTION: 'Ghi nhận kết quả kiểm định',
+          RESOLVE_HOLD: 'Xác nhận giải tỏa HOLD kiểm định',
         }[dialog.kind];
   const activeCount = [...yardMovements, ...bookings, ...inspections].filter((record) =>
     ['PENDING', 'IN_PROGRESS'].includes(record.status),
@@ -447,6 +465,7 @@ export const YardOperations: React.FC<YardOperationsProps> = ({
           )}
         </div>
       </div>
+      {target && <p className="text-sm">Tác vụ đã chọn: {target.id} · <button className="underline" onClick={() => {setTarget(undefined); setVisitFilter('');}}>Xem tất cả tác vụ</button></p>}
       {!dialog && <FeedbackMessage feedback={feedback} />}
       <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-3">
         <FormField label="Tìm container">
@@ -742,6 +761,14 @@ export const YardOperations: React.FC<YardOperationsProps> = ({
                       {record.result ?? 'Chưa có kết quả'}
                     </div>
                     <div className="mt-1 break-words text-slate-500">{record.notes || '—'}</div>
+                    {record.holdResolution && (
+                      <div className="mt-2 space-y-1 break-words text-slate-700">
+                        <p className="font-semibold">Đã giải tỏa HOLD</p>
+                        <p>Lý do: {record.holdResolution.reason}</p>
+                        <p>Người xử lý: {record.holdResolution.resolvedById}</p>
+                        <p>Thời gian: {formatOperationTime(record.holdResolution.resolvedAt)}</p>
+                      </div>
+                    )}
                     {record.documentUrl && (
                       <a
                         href={record.documentUrl}
@@ -790,6 +817,11 @@ export const YardOperations: React.FC<YardOperationsProps> = ({
                             className={ACTION_CLASS}
                           >
                             Ghi nhận kết quả
+                          </button>
+                        )}
+                        {record.status === 'COMPLETED' && record.result === 'HOLD' && !record.holdResolution && (
+                          <button type="button" aria-label={`Giải tỏa HOLD ${record.containerNumber}`} disabled={isWriteDisabled || !inspectionsReady} onClick={() => openRecordDialog({ kind: 'RESOLVE_HOLD', record })} className={ACTION_CLASS}>
+                            Giải tỏa HOLD
                           </button>
                         )}
                       </div>
@@ -978,6 +1010,15 @@ export const YardOperations: React.FC<YardOperationsProps> = ({
                   />
                 </FormField>
               )}
+              {dialog.kind === 'RESOLVE_HOLD' && (
+                <>
+                  <p className="text-sm text-slate-600">Xác nhận đã xử lý nguyên nhân giữ container. Kết quả HOLD và ghi chú ban đầu được giữ trong lịch sử; các điều kiện ra cổng khác vẫn được backend kiểm tra.</p>
+                  {!canResolveSelected && <p role="alert" className="text-sm text-red-700">Biên bản đã thay đổi hoặc chưa tải đủ dữ liệu. Tải lại để kiểm tra trước khi thao tác.</p>}
+                  <FormField label="Lý do giải tỏa HOLD *">
+                    <textarea aria-label="Lý do giải tỏa HOLD" aria-required="true" maxLength={2000} rows={3} value={form.reason} onChange={event => setForm({ ...form, reason: event.target.value })} className={INPUT_CLASS} />
+                  </FormField>
+                </>
+              )}
               {dialog.kind === 'COMPLETE_MOVE' && (
                 <p className="text-sm text-slate-600">
                   Xác nhận container đã được di chuyển từ <strong>{dialog.record.fromSlot}</strong>{' '}
@@ -1085,11 +1126,13 @@ export const YardOperations: React.FC<YardOperationsProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={isWriteDisabled}
+                disabled={isWriteDisabled || (dialog.kind === 'RESOLVE_HOLD' && !canResolveSelected)}
                 className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
               >
                 {pending
                   ? 'Đang lưu...'
+                  : dialog.kind === 'RESOLVE_HOLD'
+                    ? 'Xác nhận giải tỏa'
                   : dialog.kind === 'CREATE'
                     ? 'Tạo tác nghiệp'
                     : dialog.kind.startsWith('CANCEL')

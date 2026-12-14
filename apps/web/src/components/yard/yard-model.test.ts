@@ -22,6 +22,13 @@ const inspection: ContainerInspection = {
   inspectionType: 'Hải quan', status: 'COMPLETED', result: 'HOLD',
 };
 
+test('resolved HOLD remains history but no longer colors the yard slot as blocked', () => {
+  const resolved = { ...inspection, holdResolution: { resolvedAt: '2026-12-03T03:00:00Z', resolvedById: 'operator', reason: 'Checked' } };
+  const appearance = getSlotAppearance(occupied, [visit], [], [resolved], 'STATE');
+  assert.equal(appearance.hold, false);
+  assert.equal(resolved.result, 'HOLD');
+});
+
 test('geometry naturally sorts real coordinate labels without replacing zero padding or alphanumeric names', () => {
   const slots = [
     { ...slot, id: 'a', rowNo: 'R10', bayNo: 'B10', tierNo: 'T10' },
@@ -53,24 +60,30 @@ test('coordinate lookup normalizes numeric inputs but preserves distinct string 
   assert.deepEqual(getSlotsAt([padded, numeric], '02', '03', '01'), [padded]);
 });
 
-test('empty and empty reefer slots use the slot palette in both color modes', () => {
+test('empty slots use the same green background in both color modes', () => {
   for (const mode of ['SLOT', 'STATE'] as const) {
     const empty = getSlotAppearance(slot, [visit], [hold], [inspection], mode);
     assert.equal(empty.key, 'empty');
-    assert.equal(empty.background, '#F8FAFC');
+    assert.equal(empty.background, '#86EFAC');
     assert.equal(empty.hold, false);
     assert.equal(empty.container, undefined);
-    const reefer = getSlotAppearance({ ...slot, reeferPower: true }, [], [], [], mode);
-    assert.equal(reefer.key, 'reefer');
-    assert.equal(reefer.background, '#06B6D4');
   }
+});
+
+test('reefer slot colors differ by mode: teal in SLOT, same green as empty in STATE', () => {
+  const reeferSlot = getSlotAppearance({ ...slot, reeferPower: true }, [], [], [], 'SLOT');
+  assert.equal(reeferSlot.key, 'reefer');
+  assert.equal(reeferSlot.background, '#5EEAD4');
+  const reeferState = getSlotAppearance({ ...slot, reeferPower: true }, [], [], [], 'STATE');
+  assert.equal(reeferState.key, 'reefer');
+  assert.equal(reeferState.background, '#86EFAC');
 });
 
 test('maintenance color has priority even for an occupied reefer with a hold', () => {
   for (const mode of ['SLOT', 'STATE'] as const) {
     const result = getSlotAppearance({ ...occupied, operational: false, reeferPower: true }, [visit], [hold], [], mode);
     assert.equal(result.key, 'maintenance');
-    assert.equal(result.background, '#64748B');
+    assert.equal(result.background, '#94A3B8');
     assert.equal(result.hold, true);
     assert.equal(result.container, visit);
   }
@@ -79,7 +92,7 @@ test('maintenance color has priority even for an occupied reefer with a hold', (
 test('slot mode keeps every occupied slot blue while exposing holds as a separate flag', () => {
   const result = getSlotAppearance({ ...occupied, reeferPower: true }, [visit], [hold], [], 'SLOT');
   assert.equal(result.key, 'occupied');
-  assert.equal(result.background, '#2563EB');
+  assert.equal(result.background, '#3B82F6');
   assert.equal(result.hold, true);
 });
 
@@ -88,11 +101,11 @@ test('occupiedByContainerId resolves the container visit ID instead of the physi
   const result = getSlotAppearance(occupied, [wrongVisit, visit], [], [], 'STATE');
   assert.equal(result.container, visit);
   assert.equal(result.key, 'in-yard');
-  assert.equal(result.background, '#16A34A');
+  assert.equal(result.background, '#3B82F6');
   const missing = getSlotAppearance({ ...occupied, occupiedByContainerId: visit.containerId }, [visit], [], [], 'STATE');
   assert.equal(missing.container, undefined);
   assert.equal(missing.key, 'occupied');
-  assert.equal(missing.background, '#2563EB');
+  assert.equal(missing.background, '#93C5FD');
 });
 
 test('active operational holds and completed HOLD inspections override lifecycle colors', () => {
@@ -100,7 +113,7 @@ test('active operational holds and completed HOLD inspections override lifecycle
   for (const [holds, inspections] of [[[hold], []], [[], [inspection]]] as const) {
     const result = getSlotAppearance(occupied, [gatePass], [...holds], [...inspections], 'STATE');
     assert.equal(result.key, 'hold');
-    assert.equal(result.background, '#DC2626');
+    assert.equal(result.background, '#EF4444');
     assert.equal(result.hold, true);
   }
 });
@@ -119,16 +132,16 @@ test('released, unrelated or unfinished holds do not create a hold appearance', 
 test('inspection, issued gate pass and completed stripping keep distinct honest labels and colors', () => {
   const inspecting = getSlotAppearance(occupied, [{ ...visit, state: 'UNDER_INSPECTION' }], [], [], 'STATE');
   assert.equal(inspecting.key, 'inspection');
-  assert.equal(inspecting.background, '#EAB308');
+  assert.equal(inspecting.background, '#FACC15');
   assert.equal(inspecting.hold, false);
   const issued = getSlotAppearance(occupied, [{ ...visit, state: 'GATE_PASS_ISSUED' }], [], [], 'STATE');
   assert.equal(issued.key, 'gate-pass');
-  assert.equal(issued.background, '#7C3AED');
+  assert.equal(issued.background, '#8B5CF6');
   assert.doesNotMatch(issued.label, /ready|sẵn sàng/i);
   const stripped = getSlotAppearance(occupied, [{ ...visit, state: 'STRIPPED' }], [], [], 'STATE');
   assert.equal(stripped.key, 'stripped');
   assert.equal(stripped.label, 'Rút hàng xong');
-  assert.equal(stripped.background, '#2563EB');
+  assert.equal(stripped.background, '#F97316');
 });
 
 test('an in-progress inspection colors its IN_YARD visit yellow only in state mode', () => {
@@ -136,11 +149,11 @@ test('an in-progress inspection colors its IN_YARD visit yellow only in state mo
   const state = getSlotAppearance(occupied, [visit], [], [activeInspection], 'STATE');
   assert.equal(state.container?.state, 'IN_YARD');
   assert.equal(state.key, 'inspection');
-  assert.equal(state.background, '#EAB308');
+  assert.equal(state.background, '#FACC15');
   assert.equal(state.hold, false);
   const slotMode = getSlotAppearance(occupied, [visit], [], [activeInspection], 'SLOT');
   assert.equal(slotMode.key, 'occupied');
-  assert.equal(slotMode.background, '#2563EB');
+  assert.equal(slotMode.background, '#3B82F6');
 });
 
 test('pending, completed and unrelated inspections do not claim an IN_YARD visit is being inspected', () => {
@@ -161,7 +174,7 @@ test('hold has priority over an in-progress inspection on the same visit', () =>
   ] as const) {
     const appearance = getSlotAppearance(occupied, [visit], holds, inspections, 'STATE');
     assert.equal(appearance.key, 'hold');
-    assert.equal(appearance.background, '#DC2626');
+    assert.equal(appearance.background, '#EF4444');
   }
 });
 

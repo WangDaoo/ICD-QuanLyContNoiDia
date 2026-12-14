@@ -98,9 +98,15 @@ export function isJsonValue(value: unknown): value is View.JsonValue {
   return value !== null && typeof value === 'object' && Object.values(value).every(isJsonValue);
 }
 
+const taskRoles: Record<string, string[]> = {
+  GATE_IN: ['OPERATOR', 'GATE_STAFF'], GATE_OUT: ['GATE_STAFF'],
+  YARD_ASSIGN: ['OPERATOR', 'YARD_STAFF'], YARD_OPERATIONS: ['OPERATOR', 'YARD_STAFF'],
+  BILLING: ['OPERATOR'], HANDOVER_REVIEW: ['OPERATOR', 'MANAGER'], TROUBLE_CASE: ['MANAGER', 'ADMIN'],
+};
+
 export function mapLiveCollections(
   raw: Record<string, unknown[]>,
-  actorRole: string,
+  _actorRole: string,
 ): LiveCollections {
   const rows = (key: string) => asRecords(raw[key]);
   const visitById = new Map(rows('containerVisits').map((v) => [asString(v.id), v]));
@@ -221,6 +227,9 @@ export function mapLiveCollections(
       inspectorName: asOptionalString(asRecord(d.completedByUser).name),
       inspectedAt: asOptionalString(d.completedAt),
       documentUrl: asOptionalString(d.documentUrl),
+      holdResolution: asOptionalString(asRecord(d.holdResolution).resolvedAt) && asOptionalString(asRecord(d.holdResolution).resolvedById) && asOptionalString(asRecord(d.holdResolution).reason)
+        ? { resolvedAt: asString(asRecord(d.holdResolution).resolvedAt), resolvedById: asString(asRecord(d.holdResolution).resolvedById), reason: asString(asRecord(d.holdResolution).reason) }
+        : null,
     })),
     bookings: rows('bookings').map((d) => ({
       id: asString(d.id),
@@ -339,7 +348,7 @@ export function mapLiveCollections(
         id: asString(d.id),
         taskType: asEnum(
           d.type ?? d.taskType,
-          ['GATE_IN', 'YARD_ASSIGN', 'YARD_OPERATIONS', 'BILLING', 'GATE_OUT', 'HANDOVER_REVIEW'],
+          ['GATE_IN', 'YARD_ASSIGN', 'YARD_OPERATIONS', 'BILLING', 'GATE_OUT', 'HANDOVER_REVIEW', 'TROUBLE_CASE'],
           'YARD_OPERATIONS',
         ),
         title: asString(d.title),
@@ -348,17 +357,11 @@ export function mapLiveCollections(
         containerVisitId: asString(visitId),
         entityType,
         entityId,
-        assignedRoles: actorRole
-          ? [
-              asEnum(
-                actorRole,
-                ['ADMIN', 'MANAGER', 'OPERATOR', 'GATE_STAFF', 'YARD_STAFF', 'AGENT', 'CONSIGNEE'],
-                'OPERATOR',
-              ),
-            ]
-          : [],
+        assignedRoles: Array.isArray(d.assignedRoles) && d.assignedRoles.every((role): role is string => typeof role === 'string')
+          ? d.assignedRoles : taskRoles[asString(d.type ?? d.taskType)] ?? [],
         urgency: asEnum(
-          d.urgency === 'CRITICAL' ? 'HIGH' : d.urgency,
+          // The Web spec names the two pre-deadline bands HIGH and MEDIUM.
+          d.urgency === 'CRITICAL' ? 'HIGH' : d.urgency === 'HIGH' ? 'MEDIUM' : d.urgency,
           ['OVERDUE', 'HIGH', 'MEDIUM', 'NORMAL'],
           'NORMAL',
         ),

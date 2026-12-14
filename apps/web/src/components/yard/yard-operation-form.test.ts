@@ -138,3 +138,42 @@ test('FAIL and HOLD inspection outcomes need a nonblank note', () => {
   assert.equal(validateInspectionResult('PASS', ''), undefined);
   assert.equal(validateInspectionResult('HOLD', 'Chờ giải tỏa hải quan'), undefined);
 });
+
+test('partner bay of the same container is a valid move destination; partner of another container is not', () => {
+  const visit = {
+    id: 'visit-40',
+    currentLocation: 'A-01-01-1',
+    containerType: '40GP',
+    grossWeightKg: 20000,
+  } as ContainerVisit;
+  const blocks = [{ blockCode: 'A', operational: true }] as YardBlock[];
+  const base = { blockCode: 'A', operational: true, reeferPower: false, maxWeightKg: 30000 };
+  const slots = [
+    // empty slot: valid
+    { ...base, id: 'empty', slotCode: 'A-01-03-1' },
+    // partner bay of SAME container: should be allowed (self-cover)
+    {
+      ...base,
+      id: 'self-partner',
+      slotCode: 'A-01-02-1',
+      occupiedByContainerId: 'visit-40',
+      coveredBy: { visitId: 'visit-40', containerNumber: 'MSCU4000000', anchorSlotId: 'anchor-id', anchorSlotCode: 'A-01-01-1', size: '40' as const },
+    },
+    // partner bay of DIFFERENT container: excluded
+    {
+      ...base,
+      id: 'other-partner',
+      slotCode: 'A-01-04-1',
+      occupiedByContainerId: 'visit-other',
+      coveredBy: { visitId: 'visit-other', containerNumber: 'OOLU9999999', anchorSlotId: 'other-anchor', anchorSlotCode: 'A-01-04-1', size: '40' as const },
+    },
+    // anchor of same container (currentLocation): excluded
+    { ...base, id: 'self-anchor', slotCode: 'A-01-01-1', occupiedByContainerId: 'visit-40' },
+  ] as YardSlot[];
+
+  const destinations = findMovementDestinations(slots, blocks, visit).map((s) => s.id);
+  assert.ok(destinations.includes('empty'), 'empty slot should be valid');
+  assert.ok(destinations.includes('self-partner'), 'partner bay of same container should be valid');
+  assert.ok(!destinations.includes('other-partner'), 'partner bay of other container should be excluded');
+  assert.ok(!destinations.includes('self-anchor'), 'anchor slot (currentLocation) should be excluded');
+});

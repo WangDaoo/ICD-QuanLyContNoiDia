@@ -1,579 +1,521 @@
-import { useViewQueryState } from '../context/useViewQueryState';
-import { ModalOverlay } from './ModalOverlay';
-import React, { useEffect, useState } from 'react';
-import QRCode from 'react-qr-code';
+// apps/web/src/components/GatePassView.tsx
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Download, Plus, QrCode, RefreshCw, Scan } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import type { NavigationContext } from '../navigation';
+import type { NavTabId } from '../navigation-modules';
+import { fetchGatePassPage } from '../services/api/gate-pass-list.service';
+import { gatePassRowFromPass, isPastExpiry, type GatePassRow } from '../services/mappers/gate-pass-row.mapper';
+import { canAccessWebTab, hasWebPermission } from '../services/permissions';
+import type { CheckpointFailure } from '../services/workflow';
+import { CheckpointFailureBanner } from './CheckpointFailureBanner';
+import { ConfirmDialog } from './data-table/ConfirmDialog';
+import {
+  CSV_TRUNCATED_NOTICE,
+  csvColumnsOf,
+  csvFileName,
+  downloadCsv,
+  exportAllPages,
+  toCsv,
+} from './data-table/csv';
+import { DenseTable, type RowActionItem } from './data-table/DenseTable';
+import { rowToneFor } from './data-table/row-tone';
+import { StatusTabs } from './data-table/StatusTabs';
+import { TableNotice, type TableNoticeProps } from './data-table/TableNotice';
+import { TablePager } from './data-table/TablePager';
+import { toApiParams, toTableError } from './data-table/table-query';
+import { useTableQuery } from './data-table/useTableQuery';
+import { GatePassDetail } from './gate-pass/GatePassDetail';
+import { GatePassIssueDrawer } from './gate-pass/GatePassIssueDrawer';
+import {
+  CANCEL_REASON_MAX_LENGTH,
+  GATE_PASS_ACTION_LABELS,
+  canViewGatePassQr,
+  cancelReasonError,
+  gatePassActions,
+  type GatePassActionKind,
+} from './gate-pass/gate-pass-actions';
+import {
+  exitOutcome,
+  writeNotice,
+} from './gate-pass/gate-pass-write-outcome';
+import {
+  GATE_PASSES_TABLE,
+  GATE_PASS_STATUS_OPTIONS,
+  gatePassColumns,
+  normalizeGatePassFilter,
+} from './gate-pass/gate-passes-table';
 
-import { GatePass } from '../types';
-import { QrCode, LogOut, CheckCircle2, AlertCircle, Send, Plus, Search, Scan } from 'lucide-react';
-import { NavTabId } from './Sidebar';
-import { useBackendReadiness } from './useBackendReadiness';
-import { CriticalDataNotice } from './CriticalDataNotice';
+type Notice = Pick<TableNoticeProps, 'tone' | 'message' | 'action'>;
 
-import { useCommandAction, CommandNotice } from './useCommandAction';
-import { useFormValidation, FormErrors } from './useFormValidation';
-import { CollectionState } from './CollectionState';
-import { effectiveGatePassStatus, gatePassStatusMessage } from '../lib/gate-pass';
-import { ReadinessNotice } from './ReadinessNotice';
-import { useGatePassExpiry } from './useGatePassExpiry';
-
-interface GatePassViewProps {
-  targetGatePassId?: string;
-  targetAction?: 'create';
-  onNavigate: (tab: NavTabId, contextId?: string) => void;
-  targetVisitId?: string;
+/** A scan the server accepted in this session; gate-out is offered for `passId` only. */
+interface VerifiedScan {
+  token: string;
+  visitId: string;
+  passId: string;
+  canGateOut: boolean;
 }
 
-export const GatePassView: React.FC<GatePassViewProps> = ({
-  onNavigate,
-  targetVisitId,
-  targetGatePassId,
-  targetAction,
-}) => {
-  const {
-    currentUser,
-    gatePasses,
-    containerVisits,
-    scanAndGateOut,
-    createGatePass,
-    cancelGatePass,
-  } = useApp();
+interface ExitRequest {
+  token: string;
+  visitId: string;
+  containerNumber: string;
+  vehiclePlate: string;
+}
 
-  const can = (permission: string) =>
-    currentUser.permissionCodes?.some((code) => code === '*' || code === permission) ?? false;
-  const action = useCommandAction();
-  const now = useGatePassExpiry(gatePasses);
-  const validation = useFormValidation();
-  const [searchTerm, setSearchTerm] = useViewQueryState('gate-pass', 'search', '');
-  const [selectedGatePassId, setSelectedGatePassId] = useViewQueryState(
-    'gate-pass',
-    'selection',
-    targetGatePassId || gatePasses[0]?.id || '',
-  );
-  const selectedGatePass = gatePasses.find((g) => g.id === selectedGatePassId) || null;
-  const selectedStatus = selectedGatePass ? effectiveGatePassStatus(selectedGatePass, now) : null;
-  const [showIssueModal, setShowIssueModal] = useState(false);
+interface BlockedExit extends ExitRequest {
+  failure: CheckpointFailure;
+}
 
-  // Tra cứu phiếu từ dữ liệu backend; xác nhận Gate-out là command riêng.
-  const [scannerInput, setScannerInput] = useState('');
-  const [scanResult, setScanResult] = useState<{ success: boolean; message: string } | null>(null);
+export interface GatePassViewProps {
+  onNavigate: (tab: NavTabId, contextId?: string, context?: NavigationContext) => void;
+  targetVisitId?: string;
+  targetGatePassId?: string;
+  targetAction?: 'create';
+}
 
-  // Issue Form state
-  const eligibleContainers = containerVisits.filter((c) =>
-    ['IN_YARD', 'STRIPPED', 'UNDER_INSPECTION', 'IN_STRIPPING'].includes(c.state),
-  );
-  const [issueVisitId, setIssueVisitId] = useState(targetVisitId || '');
-  const [vehiclePlate, setVehiclePlate] = useState('');
-  const [receiverName, setReceiverName] = useState('');
-  const [receiverCccd, setReceiverCccd] = useState('');
-  const evaluation = useBackendReadiness(showIssueModal ? issueVisitId : null);
+/** Re-evaluates "Quá hạn" and the gate-out button while the page stays open. */
+const NOW_TICK_MS = 30_000;
 
-  useEffect(() => {
-    if (
-      !targetGatePassId &&
-      targetAction === 'create' &&
-      targetVisitId &&
-      can('gate_pass.create')
-    ) {
-      setIssueVisitId(targetVisitId);
-      setShowIssueModal(true);
-    }
-  }, [targetVisitId, targetGatePassId, targetAction]);
-  useEffect(() => {
-    if (!selectedGatePassId && gatePasses.length) setSelectedGatePassId(gatePasses[0].id);
-  }, [gatePasses, selectedGatePassId]);
+/** id for the scan hint paragraph; accessible name comes from the visible `<label>`. */
+const SCAN_HINT_ID = 'gate-pass-scan-hint';
 
-  useEffect(() => {
-    if (targetGatePassId) setSelectedGatePassId(targetGatePassId);
-  }, [targetGatePassId]);
+const BUTTON =
+  'inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60';
+const PRIMARY =
+  'inline-flex items-center gap-1 rounded bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60';
 
-  const filteredPasses = gatePasses.filter(
-    (gp) =>
-      gp.code.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      gp.containerNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      gp.vehiclePlate.toLowerCase().includes(searchTerm.toLowerCase()),
-  );
+/** Safety-net message for unexpected throws (command() should not throw). */
+function unknownOutcome(error: unknown): string {
+  return `${error instanceof Error ? error.message : 'Mất kết nối.'} Chưa xác định kết quả lưu. Kiểm tra dữ liệu trước khi gửi lại.`;
+}
 
-  const handleIssueGatePass = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (
-      !can('gate_pass.create') ||
-      action.isPending() ||
-      !validation.validate(e.currentTarget) ||
-      evaluation.status !== 'ready'
-    )
-      return;
-
-    const res = await action.run(() =>
-      createGatePass({
-        visitId: issueVisitId,
-        vehiclePlate,
-        receiverName,
-        receiverIdNumber: receiverCccd,
-      }),
+export function GatePassView(props: GatePassViewProps) {
+  const { currentUser } = useApp();
+  if (!canAccessWebTab(currentUser, 'gate-pass')) {
+    return (
+      <div className="flex items-center justify-center h-32 text-slate-500 text-sm">
+        Không có quyền truy cập.
+      </div>
     );
+  }
+  return <GatePassTable {...props} />;
+}
 
-    if (res?.success && res.gatePass) {
-      setSelectedGatePassId(res.gatePass.id);
-      setShowIssueModal(false);
+function GatePassTable({ onNavigate, targetVisitId, targetGatePassId, targetAction }: GatePassViewProps) {
+  const { currentUser, scanGatePass, scanAndGateOut, cancelGatePass } = useApp();
+  const table = useTableQuery(GATE_PASSES_TABLE, fetchGatePassPage);
+  const { patchState, reload } = table;
+
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), NOW_TICK_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+  const columns = useMemo(() => gatePassColumns(now), [now]);
+
+  const canCreate = hasWebPermission(currentUser, 'gate_pass.create');
+  const canUse = hasWebPermission(currentUser, 'gate_pass.use');
+  const canOpenTroubleGate = canAccessWebTab(currentUser, 'trouble-gate');
+
+  const [scanInput, setScanInput] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const scanVersion = useRef(0);
+  const [verifiedScan, setVerifiedScan] = useState<VerifiedScan | null>(null);
+  const [blocked, setBlocked] = useState<BlockedExit | null>(null);
+
+  const [detail, setDetail] = useState<GatePassRow | null>(null);
+  const [issuing, setIssuing] = useState(false);
+  /** Set only when the drawer is opened by the deep link (create action, or a visit with no pass). */
+  const [issuingVisitId, setIssuingVisitId] = useState<string | undefined>(undefined);
+  const [gateOutRow, setGateOutRow] = useState<GatePassRow | null>(null);
+  const [retryOpen, setRetryOpen] = useState(false);
+  const [cancelRow, setCancelRow] = useState<GatePassRow | null>(null);
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const closeNotice = useCallback(() => setNotice(null), []);
+
+  const scannedPassId = verifiedScan?.canGateOut ? verifiedScan.passId : null;
+
+  // Deep-link: open the detail drawer for a specific pass.
+  const handledPassTarget = useRef<string | null>(null);
+  useEffect(() => {
+    if (!targetGatePassId) { handledPassTarget.current = null; return; }
+    if (handledPassTarget.current === targetGatePassId) return;
+    const row = table.rows.find((item) => item.id === targetGatePassId);
+    if (row) {
+      handledPassTarget.current = targetGatePassId;
+      setDetail(row);
+      return;
+    }
+    if (!table.loading && !table.error) {
+      handledPassTarget.current = targetGatePassId;
+      setNotice({
+        tone: 'info',
+        message: 'Không thấy phiếu cần mở trong bảng hiện tại; hãy xoá bộ lọc hoặc tìm theo mã phiếu.',
+      });
+    }
+  }, [targetGatePassId, table.rows, table.loading, table.error]);
+
+  // Deep-link: open the issue drawer when navigated from another tab.
+  // A visit without a pass (e.g. a work-queue GATE_OUT task) also means "issue one",
+  // the same rule `App.handleNavigate` applies when it sets `action=create`.
+  const handledCreateTarget = useRef<string | null>(null);
+  useEffect(() => {
+    const wantsCreate = targetAction === 'create' || (Boolean(targetVisitId) && !targetGatePassId);
+    const key = wantsCreate ? `create:${targetVisitId ?? ''}` : null;
+    if (!key) { handledCreateTarget.current = null; return; }
+    if (!canCreate || handledCreateTarget.current === key) return;
+    handledCreateTarget.current = key;
+    setIssuingVisitId(targetVisitId);
+    setIssuing(true);
+  }, [targetAction, targetVisitId, targetGatePassId, canCreate]);
+
+  const scan = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const token = scanInput.trim();
+    if (!token || !canUse || scanning || inFlight.current) return;
+    const version = ++scanVersion.current;
+    setScanning(true);
+    setVerifiedScan(null);
+    setBlocked(null);
+    try {
+      const result = await scanGatePass(token);
+      if (version !== scanVersion.current) return;
+      if (!result.success || !result.gatePass || !result.visitId) {
+        setNotice({ tone: 'error', message: result.message });
+        return;
+      }
+      const pass = result.gatePass;
+      setVerifiedScan({ token, visitId: result.visitId, passId: pass.id, canGateOut: result.canGateOut === true });
+      setNotice({ tone: result.canGateOut ? 'success' : 'info', message: result.message });
+      patchState({ status: pass.status === 'ACTIVE' ? 'ACTIVE' : '', filters: { code: pass.code } });
+      setDetail(gatePassRowFromPass(pass));
+    } catch (error) {
+      if (version === scanVersion.current) setNotice({ tone: 'error', message: toTableError(error).message });
+    } finally {
+      setScanning(false);
     }
   };
 
-  const handleFindPass = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!scannerInput.trim()) return;
-
-    const target = gatePasses.find(
-      (gp) =>
-        gp.qrToken.toLowerCase() === scannerInput.trim().toLowerCase() ||
-        gp.code.toLowerCase() === scannerInput.trim().toLowerCase(),
-    );
-
-    if (!target) {
-      setScanResult({
-        success: false,
-        message: 'Không tìm thấy Phiếu ra cổng nào khớp với mã quét!',
-      });
-      return;
+  const runExit = async (pendingKey: string, exit: ExitRequest) => {
+    if (!canUse || inFlight.current) return;
+    inFlight.current = true;
+    setPendingId(pendingKey);
+    try {
+      const result = await scanAndGateOut(exit.token, exit.visitId);
+      const outcome = exitOutcome(result);
+      setBlocked(outcome.blocked ? { ...exit, failure: outcome.blocked } : null);
+      if (outcome.clearScan) {
+        setScanInput('');
+        setDetail(null);
+      }
+      if (outcome.notice) setNotice(outcome.notice);
+    } catch (error) {
+      setNotice({ tone: 'error', message: unknownOutcome(error) });
+    } finally {
+      inFlight.current = false;
+      setPendingId(null);
+      setGateOutRow(null);
+      setRetryOpen(false);
+      // Fix I-2: clear verifiedScan after every gate-out attempt, success or not.
+      setVerifiedScan(null);
+      // Also after an error: the pass may have changed on another machine (spec §8).
+      reload();
     }
+  };
 
-    setSelectedGatePassId(target.id);
-    setScanResult({
-      success: true,
-      message: `Tìm thấy phiếu ${target.code} (${target.containerNumber}) · ${target.status}. Backend kiểm tra lại khi xác nhận ra cổng.`,
+  const gateOut = (row: GatePassRow) => {
+    const scanForRow = verifiedScan;
+    if (!scanForRow?.canGateOut || scanForRow.passId !== row.id) return;
+    void runExit(row.id, {
+      token: scanForRow.token,
+      visitId: scanForRow.visitId,
+      containerNumber: row.containerNumber,
+      vehiclePlate: row.vehiclePlate,
     });
   };
 
-  const handleConfirmExit = async (pass: GatePass) => {
-    if (!can('gate_pass.use') || effectiveGatePassStatus(pass) !== 'ACTIVE') return;
-    const res = await action.run(() => scanAndGateOut(pass.qrToken || pass.code));
-    if (res?.success) {
-      setSelectedGatePassId(pass.id);
+  const retryExit = () => {
+    if (!blocked) return;
+    void runExit(blocked.visitId, {
+      token: blocked.token,
+      visitId: blocked.visitId,
+      containerNumber: blocked.containerNumber,
+      vehiclePlate: blocked.vehiclePlate,
+    });
+  };
+
+  const cancelPass = async (row: GatePassRow, reason: string) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setPendingId(row.id);
+    try {
+      const result = await cancelGatePass(row.id, reason.trim());
+      const note = writeNotice(result, `Đã huỷ phiếu ${row.code}.`);
+      setNotice(note);
+      if (result.success) setDetail((current) => (current?.id === row.id ? null : current));
+    } catch (error) {
+      setNotice({ tone: 'error', message: unknownOutcome(error) });
+    } finally {
+      inFlight.current = false;
+      setPendingId(null);
+      setCancelRow(null);
+      reload();
     }
   };
 
+  const actionFor = (kind: GatePassActionKind, row: GatePassRow): Pick<RowActionItem, 'onSelect' | 'tone'> => {
+    switch (kind) {
+      case 'view-qr':
+      case 'view':
+        return { onSelect: () => setDetail(row) };
+      case 'gate-out':
+        return { onSelect: () => setGateOutRow(row) };
+      case 'cancel':
+        return {
+          tone: 'danger',
+          onSelect: () => setCancelRow(row),
+        };
+      case 'handover':
+        return { onSelect: () => onNavigate('handovers') };
+    }
+  };
+
+  const rowActions = (row: GatePassRow): RowActionItem[] =>
+    gatePassActions(row, currentUser, scannedPassId, now).map((kind) => ({
+      key: kind,
+      label: GATE_PASS_ACTION_LABELS[kind],
+      disabled: pendingId !== null || table.loading,
+      ...actionFor(kind, row),
+    }));
+
+  const exportCsv = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const { rows, truncated } = await exportAllPages(fetchGatePassPage, toApiParams(GATE_PASSES_TABLE, table.state));
+      downloadCsv(csvFileName(GATE_PASSES_TABLE.view), toCsv(csvColumnsOf(columns), rows));
+      if (truncated) setNotice({ tone: 'info', message: CSV_TRUNCATED_NOTICE });
+    } catch (reason) {
+      setNotice({ tone: 'error', message: toTableError(reason).message });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  // The loaded row is fresher than the copy taken when the drawer opened.
+  const detailRow = detail ? (table.rows.find((row) => row.id === detail.id) ?? detail) : null;
+
   return (
-    <div className="space-y-6">
-      <CriticalDataNotice kind="gatePasses" />
-      {/* Header */}
-      <div className="page-heading flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900 flex items-center space-x-2">
-            <QrCode className="w-5 h-5 text-blue-600" />
-            <span>Xuất cổng</span>
-          </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Cấp phiếu và kiểm tra điều kiện trước khi xác nhận xe ra cổng.
-          </p>
-        </div>
-
-        {can('gate_pass.create') && (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-lg font-bold text-slate-800">
+          <QrCode className="h-5 w-5 text-blue-600" aria-hidden="true" />
+          Xuất cổng
+        </h2>
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => {
-              action.clear();
-              setShowIssueModal(true);
-            }}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-lg transition shadow-xs flex items-center space-x-2"
+            type="button"
+            aria-label="Tải lại"
+            title="Tải lại"
+            onClick={reload}
+            disabled={table.loading}
+            className="inline-flex items-center justify-center rounded border border-slate-300 bg-white p-1.5 text-slate-500 hover:bg-slate-50 disabled:opacity-50"
           >
-            <Plus className="w-4 h-4" />
-            <span>Cấp Phiếu ra cổng mới</span>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
           </button>
-        )}
-      </div>
-
-      {/* Tra cứu mã phiếu */}
-      <div className="bg-slate-900 text-white p-4 rounded-xl shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
-        <div className="flex items-center space-x-3">
-          <div className="w-8 h-8 rounded-lg bg-blue-500 text-white flex items-center justify-center shrink-0">
-            <Scan className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="font-bold text-slate-100">Tra cứu phiếu ra cổng</div>
-            <div className="text-slate-400 text-caption">
-              Quét mã QR từ app tài xế hoặc nhập mã GP-XXXX để xác thực
-            </div>
-          </div>
-        </div>
-
-        <form onSubmit={handleFindPass} className="flex items-center space-x-2">
-          <input
-            type="text"
-            placeholder="Nhập mã QR Token hoặc GP Code..."
-            aria-label="Mã QR hoặc mã Gate Pass"
-            value={scannerInput}
-            onChange={(e) => setScannerInput(e.target.value)}
-            className="px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-white font-mono text-xs w-64 focus:outline-none focus:ring-1 focus:ring-blue-400"
-          />
-          <button
-            type="submit"
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg transition"
-          >
-            Quét mã
+          <button type="button" onClick={() => void exportCsv()} disabled={exporting} className={BUTTON}>
+            <Download className="h-4 w-4" aria-hidden="true" />
+            {exporting ? 'Đang xuất…' : 'Xuất CSV'}
           </button>
-        </form>
-      </div>
-
-      {scanResult && (
-        <div
-          role={scanResult.success ? 'status' : 'alert'}
-          className={`p-3 rounded-lg text-xs font-semibold flex items-center space-x-2 ${
-            scanResult.success
-              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border border-rose-200'
-          }`}
-        >
-          {scanResult.success ? (
-            <CheckCircle2 className="w-4 h-4" />
-          ) : (
-            <AlertCircle className="w-4 h-4" />
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => { setIssuingVisitId(undefined); setIssuing(true); }}
+              className={PRIMARY}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Cấp phiếu
+            </button>
           )}
-          <span>{scanResult.message}</span>
         </div>
+      </div>
+
+      <form
+        onSubmit={(event) => void scan(event)}
+        className="flex flex-wrap items-end gap-2 rounded border border-slate-200 bg-slate-50 p-3"
+      >
+        <div className="min-w-[16rem] flex-1">
+          <label htmlFor="gate-pass-scan-input" className="block text-sm font-semibold text-slate-700">
+            Tra cứu phiếu ra cổng
+          </label>
+          <p id={SCAN_HINT_ID} className="text-xs text-slate-500">
+            {canUse
+              ? 'Quét hoặc dán đầy đủ QR đã ký từ phiếu tài xế để xác thực.'
+              : 'Tài khoản chưa có quyền quét phiếu ra cổng.'}
+          </p>
+          <input
+            id="gate-pass-scan-input"
+            type="text"
+            value={scanInput}
+            disabled={!canUse}
+            autoComplete="off"
+            placeholder="Dán đầy đủ QR Token đã ký…"
+            aria-describedby={SCAN_HINT_ID}
+            onChange={(event) => {
+              setScanInput(event.target.value);
+              // A new token invalidates the previous scan and any answer still on its way.
+              scanVersion.current += 1;
+              setVerifiedScan(null);
+              setBlocked(null);
+            }}
+            className={`mt-1 w-full rounded border border-slate-300 bg-white px-3 py-1.5 font-mono text-sm${!canUse ? ' bg-slate-100' : ''}`}
+          />
+        </div>
+        <button type="submit" disabled={!canUse || !scanInput.trim() || scanning} className={PRIMARY}>
+          <Scan className="h-4 w-4" aria-hidden="true" />
+          {scanning ? 'Đang xác thực QR…' : 'Quét mã'}
+        </button>
+      </form>
+
+      {blocked && (
+        <CheckpointFailureBanner
+          failure={blocked.failure}
+          visitId={blocked.visitId}
+          showTroubleGateLink={canOpenTroubleGate}
+          onRetry={canUse ? () => setRetryOpen(true) : undefined}
+          retrying={pendingId !== null}
+        />
       )}
 
-      {!showIssueModal && <CommandNotice notice={action.notice} />}
-      {/* Main Grid: Gate Passes list & Pass QR Detail */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Passes List */}
-        <div className="space-y-3">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-            <input
-              type="text"
-              placeholder="Tìm mã GP, số cont, biển số xe..."
-              aria-label="Tìm Gate Pass"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500"
-            />
-          </div>
+      {notice && (
+        <TableNotice tone={notice.tone} message={notice.message} action={notice.action} onClose={closeNotice} />
+      )}
 
-          <div className="space-y-2">
-            <CollectionState
-              resource="gatePasses"
-              count={filteredPasses.length}
-              total={gatePasses.length}
-              filtered={!!searchTerm}
-              onClear={() => setSearchTerm('')}
-            />
-            {filteredPasses.map((gp) => {
-              const isSelected = selectedGatePass?.id === gp.id;
-              const effectiveStatus = effectiveGatePassStatus(gp, now);
-              return (
-                <button
-                  type="button"
-                  aria-pressed={isSelected}
-                  key={gp.id}
-                  onClick={() => setSelectedGatePassId(gp.id)}
-                  className={`block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 p-4 rounded-xl border cursor-pointer transition ${
-                    isSelected
-                      ? 'bg-blue-50/60 border-blue-500 shadow-xs'
-                      : 'bg-white border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  <span className="block flex items-center justify-between">
-                    <span className="text-xs font-mono font-bold text-blue-700">{gp.code}</span>
-                    <span
-                      className={`status-frame px-2 py-1 text-caption font-bold rounded-full ${
-                        effectiveStatus === 'ACTIVE'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : gp.status === 'USED'
-                            ? 'bg-slate-200 text-slate-700'
-                            : 'bg-rose-100 text-rose-800'
-                      }`}
-                    >
-                      {effectiveStatus}
-                    </span>
-                  </span>
-                  <span className="block font-mono font-bold text-slate-800 text-xs mt-1">
-                    {gp.containerNumber}
-                  </span>
-                  <span className="block text-caption text-slate-500 mt-1 flex justify-between">
-                    <span>Xe: {gp.vehiclePlate}</span>
-                    <span>Tài xế: {gp.receiverName}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      <StatusTabs
+        label="Trạng thái phiếu ra cổng"
+        options={GATE_PASS_STATUS_OPTIONS}
+        value={table.state.status}
+        counts={table.meta?.statusCounts}
+        onChange={table.setStatus}
+      />
 
-        {/* Right 2 Columns: Gate Pass Inspection & Gate-out Execution */}
-        <div className="lg:col-span-2">
-          {selectedGatePass ? (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-6 space-y-6 text-xs">
-              <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-                <div>
-                  <div className="flex items-center space-x-2">
-                    <h3 className="text-lg font-bold font-mono text-slate-900">
-                      {selectedGatePass.code}
-                    </h3>
-                    <span
-                      className={`status-frame px-3 py-1 rounded-full text-xs font-bold ${
-                        selectedStatus === 'ACTIVE'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : selectedGatePass.status === 'USED'
-                            ? 'bg-slate-200 text-slate-800'
-                            : 'bg-rose-100 text-rose-800'
-                      }`}
-                    >
-                      {selectedStatus}
-                    </span>
-                  </div>
-                  <p className="text-slate-500 mt-1">
-                    Phát hành lúc: {new Date(selectedGatePass.issuedAt).toLocaleString('vi-VN')}
-                  </p>
-                </div>
+      <DenseTable
+        caption="Danh sách phiếu ra cổng"
+        columns={columns}
+        rows={table.rows}
+        rowKey={(row) => row.id}
+        rowTone={(row) => (isPastExpiry(row, now) ? 'alert' : rowToneFor(row.status))}
+        rowActions={rowActions}
+        sortBy={table.state.sortBy}
+        sortOrder={table.state.sortOrder}
+        onSort={table.setSort}
+        filters={table.state.filters}
+        onFilterChange={(key, value) => table.setFilter(key, normalizeGatePassFilter(key, value))}
+        onClearFilters={() => patchState({ filters: {} })}
+        loading={table.loading}
+        error={table.error}
+        onRetry={reload}
+        emptyText="Không có phiếu ra cổng nào khớp bộ lọc."
+      />
 
-                <div className="text-right">
-                  <span className="text-slate-400">Hiệu lực đến:</span>
-                  <div className="font-bold text-slate-800">
-                    {new Date(selectedGatePass.expiresAt).toLocaleString('vi-VN')}
-                  </div>
-                </div>
-              </div>
+      {table.meta && (
+        <TablePager
+          page={table.state.page}
+          pageSize={table.state.pageSize}
+          total={table.meta.total}
+          onPageChange={table.setPage}
+          onPageSizeChange={table.setPageSize}
+        />
+      )}
 
-              {/* QR Code Presentation Box */}
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-6 text-center space-y-3">
-                <div className="bg-white p-4 rounded-xl border border-slate-200 inline-block shadow-xs">
-                  {selectedStatus === 'ACTIVE' && selectedGatePass.qrToken ? (
-                    <QRCode
-                      value={selectedGatePass.qrToken}
-                      size={160}
-                      data-testid="gate-pass-qr"
-                    />
-                  ) : (
-                    <p>QR chỉ hiển thị với phiếu còn hiệu lực và tài khoản có quyền phát hành.</p>
-                  )}
-                </div>
-                <div className="font-mono text-slate-500 font-semibold break-all text-caption max-w-full">
-                  {selectedStatus === 'ACTIVE' ? selectedGatePass.qrToken : ''}
-                </div>
-                <div className="text-slate-600 max-w-sm mx-auto">
-                  {selectedStatus && gatePassStatusMessage(selectedStatus)}
-                </div>
-              </div>
-
-              {/* Vehicle & Receiver verification */}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-                  <div className="font-bold text-slate-800">Thông tin Phương tiện</div>
-                  <div>
-                    Biển số đăng ký:{' '}
-                    <strong className="font-mono">{selectedGatePass.vehiclePlate}</strong>
-                  </div>
-                  <div>
-                    Người nhận hàng: <strong>{selectedGatePass.receiverName}</strong>
-                  </div>
-                  <div>
-                    Số CMND/CCCD:{' '}
-                    <strong className="font-mono">{selectedGatePass.receiverIdNumber}</strong>
-                  </div>
-                </div>
-
-                <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-                  <div className="font-bold text-slate-800">Hồ sơ Container</div>
-                  <div>
-                    Số container:{' '}
-                    <strong className="font-mono text-blue-700">
-                      {selectedGatePass.containerNumber}
-                    </strong>
-                  </div>
-                  <div>
-                    Mã chuyến tiếp nhận:{' '}
-                    <strong className="font-mono text-slate-600">
-                      {selectedGatePass.containerVisitId}
-                    </strong>
-                  </div>
-                  <div className="text-slate-500">
-                    Điều kiện được backend kiểm tra lại khi xác nhận ra cổng.
-                  </div>
-                </div>
-              </div>
-
-              {/* Gate-out Action */}
-              <div className="pt-4 border-t border-slate-200 flex items-center justify-between">
-                <div className="text-slate-500">
-                  {selectedStatus && gatePassStatusMessage(selectedStatus)}
-                </div>
-
-                {selectedStatus === 'ACTIVE' ? (
-                  <div className="flex items-center gap-2">
-                    {can('gate_pass.create') && (
-                      <button
-                        disabled={action.pending}
-                        onClick={async () => {
-                          const reason = window.prompt('Lý do hủy Gate Pass:');
-                          if (reason && window.confirm(`Hủy phiếu ${selectedGatePass.code}?`))
-                            await action.run(() => cancelGatePass(selectedGatePass.id, reason));
-                        }}
-                        className="px-4 py-3 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold rounded-lg border border-rose-200 transition"
-                      >
-                        Hủy Gate Pass
-                      </button>
-                    )}
-                    {can('gate_pass.use') && (
-                      <button
-                        disabled={action.pending}
-                        onClick={() => handleConfirmExit(selectedGatePass)}
-                        className="px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg shadow-sm flex items-center space-x-2 transition"
-                      >
-                        <LogOut className="w-4 h-4" />
-                        <span>Xác nhận xuất cổng</span>
-                      </button>
-                    )}
-                  </div>
-                ) : selectedStatus === 'USED' && can('handover.read') ? (
-                  <button
-                    onClick={() => onNavigate('handovers')}
-                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg flex items-center space-x-2"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Tiến hành bàn giao vận chuyển</span>
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          ) : (
-            <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-400 text-xs">
-              Chọn một Phiếu ra cổng bên trái để xem chi tiết mã QR
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Issue Modal */}
-      {showIssueModal && (
-        <ModalOverlay
-          aria-labelledby="gate-pass-dialog-1-title"
-          pending={action.pending}
-          onClose={() => {
-            if (!action.isPending()) setShowIssueModal(false);
+      {detailRow && (
+        <GatePassDetail
+          key={detailRow.id}
+          row={detailRow}
+          now={now}
+          canViewQr={canViewGatePassQr(detailRow, currentUser, now)}
+          onClose={() => setDetail(null)}
+          onGateOut={
+            gatePassActions(detailRow, currentUser, scannedPassId, now).includes('gate-out')
+              ? () => setGateOutRow(detailRow)
+              : undefined
+          }
+          onStale={() => {
+            const passId = detailRow.id;
+            setNotice({ tone: 'info', message: 'Phiếu đã thay đổi trên máy chủ, đã tải lại bảng.' });
+            setDetail(null);
+            setVerifiedScan((prev) => (prev?.passId === passId ? null : prev));
+            reload();
           }}
-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center z-50 p-4"
-        >
-          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-xl border border-slate-200 text-xs">
-            <h3 id="gate-pass-dialog-1-title" className="text-base font-bold text-slate-900 mb-2">
-              Phát hành Phiếu ra cổng (Gate Pass)
-            </h3>
-            <p className="text-slate-500 mb-4">
-              Chọn container để kiểm tra hồ sơ, thanh toán và lệnh giữ từ backend trước khi phát
-              hành.
-            </p>
+        />
+      )}
 
-            <form noValidate onSubmit={handleIssueGatePass} className="space-y-4">
-              <FormErrors errors={validation.errors} />
-              <CommandNotice notice={action.notice} />
-              <fieldset disabled={action.pending} className="space-y-4">
-                <div>
-                  <label
-                    htmlFor="gate-pass-issue-visit-id"
-                    className="block font-semibold text-slate-700 mb-1"
-                  >
-                    Chọn container trong bãi*
-                  </label>
-                  {eligibleContainers.length === 0 ? (
-                    <div className="p-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-lg">
-                      Chưa có container trong bãi để kiểm tra.
-                    </div>
-                  ) : (
-                    <select
-                      required
-                      {...validation.props('gate-pass-issue-visit-id')}
-                      id="gate-pass-issue-visit-id"
-                      value={issueVisitId}
-                      onChange={(e) => setIssueVisitId(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono font-bold bg-white"
-                    >
-                      <option value="">Chọn container…</option>
-                      {eligibleContainers.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.containerNumber} — {c.consigneeName} ({c.currentLocation})
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </div>
+      {issuing && (
+        <GatePassIssueDrawer
+          initialVisitId={issuingVisitId}
+          initialContainerNumber={table.state.filters.containerNumber ?? ''}
+          onClose={() => { setIssuing(false); setIssuingVisitId(undefined); reload(); }}
+          onIssued={(row, message) => {
+            setIssuing(false);
+            setIssuingVisitId(undefined);
+            setNotice({ tone: 'success', message });
+            // Open the new pass so its QR can be printed for the driver.
+            if (row) setDetail(row);
+            reload();
+          }}
+        />
+      )}
 
-                <ReadinessNotice evaluation={evaluation} />
+      {gateOutRow && (
+        <ConfirmDialog
+          title="Xác nhận xe ra cổng?"
+          message={`Xác nhận xuất cổng ${gateOutRow.containerNumber || '—'}, xe ${gateOutRow.vehiclePlate || '—'}, người nhận ${gateOutRow.receiverName || '—'} theo phiếu ${gateOutRow.code}?`}
+          confirmLabel="Xác nhận ra cổng"
+          pending={pendingId === gateOutRow.id}
+          onConfirm={() => gateOut(gateOutRow)}
+          onCancel={() => {
+            if (pendingId === null) setGateOutRow(null);
+          }}
+        />
+      )}
 
-                <div>
-                  <label
-                    htmlFor="gate-pass-receiver-vehicle-plate"
-                    className="block font-semibold text-slate-700 mb-1"
-                  >
-                    Biển số xe nhận hàng*
-                  </label>
-                  <input
-                    id="gate-pass-receiver-vehicle-plate"
-                    {...validation.props('gate-pass-receiver-vehicle-plate')}
-                    type="text"
-                    required
-                    value={vehiclePlate}
-                    aria-label="Biển số xe nhận hàng"
-                    onChange={(e) => setVehiclePlate(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg uppercase font-mono"
-                  />
-                </div>
+      {retryOpen && blocked && (
+        <ConfirmDialog
+          title="Gửi lại lệnh xuất cổng?"
+          message={`Gửi lại lệnh xuất cổng cho container ${blocked.containerNumber || '—'}, xe ${blocked.vehiclePlate || '—'}?`}
+          confirmLabel="Gửi lại"
+          pending={pendingId !== null}
+          onConfirm={retryExit}
+          onCancel={() => {
+            if (pendingId === null) setRetryOpen(false);
+          }}
+        />
+      )}
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label
-                      htmlFor="gate-pass-receiver-name"
-                      className="block font-semibold text-slate-700 mb-1"
-                    >
-                      Tên tài xế / Người nhận*
-                    </label>
-                    <input
-                      id="gate-pass-receiver-name"
-                      type="text"
-                      required
-                      value={receiverName}
-                      aria-label="Tên tài xế / Người nhận"
-                      onChange={(e) => setReceiverName(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="gate-pass-receiver-cccd"
-                      className="block font-semibold text-slate-700 mb-1"
-                    >
-                      Số CMND / CCCD*
-                    </label>
-                    <input
-                      id="gate-pass-receiver-cccd"
-                      type="text"
-                      required
-                      value={receiverCccd}
-                      aria-label="Số CMND / CCCD"
-                      onChange={(e) => setReceiverCccd(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                    />
-                  </div>
-                </div>
-              </fieldset>
-              <div className="flex justify-end space-x-2 pt-3 border-t border-slate-200">
-                <button
-                  type="button"
-                  disabled={action.pending}
-                  onClick={() => setShowIssueModal(false)}
-                  className="px-4 py-2 border border-slate-300 rounded-lg text-slate-700"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={action.pending || evaluation.status !== 'ready'}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700 disabled:opacity-50"
-                >
-                  Phát hành & Sinh mã QR
-                </button>
-              </div>
-            </form>
-          </div>
-        </ModalOverlay>
+      {cancelRow && (
+        <ConfirmDialog
+          title={`Huỷ phiếu ${cancelRow.code}?`}
+          message="Phiếu đã huỷ không dùng được để ra cổng."
+          confirmLabel="Huỷ phiếu"
+          tone="danger"
+          input={{
+            label: 'Lý do huỷ',
+            required: true,
+            multiline: true,
+            maxLength: CANCEL_REASON_MAX_LENGTH,
+            validate: cancelReasonError,
+          }}
+          pending={pendingId === cancelRow.id}
+          onConfirm={(reason) => void cancelPass(cancelRow, reason)}
+          onCancel={() => {
+            if (pendingId === null) setCancelRow(null);
+          }}
+        />
       )}
     </div>
   );
-};
+}

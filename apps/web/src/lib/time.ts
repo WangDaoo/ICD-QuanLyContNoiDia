@@ -23,3 +23,13 @@ export function vietnamBusinessDateToIso(value: string): string | null {
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
+
+/** `dd/MM/yyyy HH:mm` in Vietnam time; '—' for empty or unparsable values. */
+export function formatVietnamDateTime(value?: string | null): string {
+  if (!value) return '—';
+  const timestamp = Date.parse(value);
+  if (Number.isNaN(timestamp)) return '—';
+  const [date, time] = vietnamDateTimeInput(timestamp).split('T');
+  const [year, month, day] = date.split('-');
+  return `${day}/${month}/${year} ${time}`;
+}

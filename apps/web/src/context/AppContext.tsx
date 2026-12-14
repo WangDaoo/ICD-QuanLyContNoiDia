@@ -1,8 +1,10 @@
+import { retryableCommand } from '../services/api/retryable-command';
 /**
  * AppContext.tsx — Core Business Logic & State Provider for ICD v1.7
  */
 
 import React, { useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { resourcesForPoll, pollAllowed } from './operational-poll';
 import { AppContext } from './app-context.shared';
 import {
   User,
@@ -65,6 +67,14 @@ const DEFAULT_USER: User = {
 
 
 
+export interface GatePassScanResult {
+  success: boolean;
+  message: string;
+  gatePass?: GatePass;
+  visitId?: string;
+  canGateOut?: boolean;
+}
+
 export interface AppContextType {
   permissions: { id?: string; code: string; description: string }[];
   isLoading: boolean;
@@ -114,7 +124,7 @@ export interface AppContextType {
     driverPhone?: string;
     transporterName?: string;
     conditionNotes?: string;
-  }) => Promise<{ success: boolean; message: string }>;
+  }) => Promise<{ success: boolean; message: string; error?: unknown }>;
 
   assignYardSlot: (visitId: string, slotCode: string) => Promise<{ success: boolean; message: string }>;
   getSlotRecommendations: (visitId: string) => Promise<YardRecommendation[]>;
@@ -125,9 +135,10 @@ export interface AppContextType {
     vehiclePlate: string;
     receiverName: string;
     receiverIdNumber: string;
-  }) => Promise<{ success: boolean; message: string; gatePass?: GatePass }>;
+  }) => Promise<{ success: boolean; message: string; gatePass?: GatePass; error?: unknown }>;
 
-  scanAndGateOut: (passCodeOrQr: string) => Promise<{ success: boolean; message: string; containerNumber?: string }>;
+  scanGatePass: (qrToken: string) => Promise<GatePassScanResult>;
+  scanAndGateOut: (qrToken: string, expectedVisitId: string) => Promise<{ success: boolean; message: string; containerNumber?: string; error?: unknown }>;
 
   createOperationalHold: (visitId: string, holdType: OperationalHold['holdType'], reason: string) => Promise<CommandResult>;
   releaseOperationalHold: (holdId: string, releaseReason: string) => Promise<CommandResult>;
@@ -138,6 +149,7 @@ export interface AppContextType {
   createInspection: (visitId: string, inspectionType: 'Hải quan' | 'Nội bộ' | 'Kiểm dịch', notes?: string) => Promise<CommandResult>;
   startInspection: (inspectionId: string) => Promise<CommandResult>;
   completeInspection: (inspectionId: string, result: 'PASS' | 'FAIL' | 'HOLD', notes?: string) => Promise<CommandResult>;
+  resolveInspectionHold: (inspectionId: string, reason: string) => Promise<CommandResult>;
 
   createTruckVisit: (data: Partial<TruckVisit>) => Promise<CommandResult>;
   updateTruckVisitStatus: (id: string, status: TruckVisit['status']) => Promise<CommandResult>;
@@ -171,6 +183,7 @@ export interface AppContextType {
 
   icdConfirmHandover: (handoverId: string, note?: string) => Promise<{ success: boolean; message: string }>;
   disputeHandover: (handoverId: string, reasonCode: string, note: string) => Promise<{ success: boolean; message: string }>;
+  recoverHandover: (handoverId: string, action: 'RETRY' | 'CANCEL', note: string) => Promise<CommandResult>;
 
   createPartnerClient: (partnerCode: string, partnerName: string, scopes: string[]) => Promise<CommandResult>;
   rotatePartnerApiKey: (clientId: string) => Promise<CommandResult>;
@@ -196,6 +209,7 @@ export interface AppContextType {
   updateConsignee: (id: string, patch: Partial<Consignee>) => Promise<CommandResult>;
   toggleConsigneeStatus: (id: string) => Promise<CommandResult>;
   createClearingAgent: (data: Omit<ClearingAgent, 'id' | 'active' | 'createdAt'>) => Promise<CommandResult>;
+  updateClearingAgent: (id: string, data: { name: string; licenseNo: string; email: string | null }) => Promise<CommandResult>;
   toggleClearingAgentStatus: (id: string) => Promise<CommandResult>;
   createTransporter: (data: Omit<Transporter, 'id' | 'active' | 'createdAt'>) => Promise<CommandResult>;
   toggleTransporterStatus: (id: string) => Promise<CommandResult>;
@@ -305,6 +319,7 @@ import { isValidPaymentAmount, PAYMENT_AMOUNT_ERROR } from '../services/payment-
 import { loadAllPages } from '../services/api/load-list';
 import { asRecord, asRecords, asString, asStrings, asOptionalString, asNumber } from '../services/mappers/api-response.mapper';
 import { errorStatus, errorMessage, readFailureState, type ResourceStatus, type DetailStatus } from './resource-data';
+import { resolveContainerIds } from '../components/truck-visits/container-numbers';
 import { getSafetyReadStatus, mergeSafetyRecords, type VisitSafetyStatus } from '../services/visit-safety-data';
 import { canReadRoute } from '../services/read-permissions';
 
@@ -341,8 +356,8 @@ const DEPENDENT_FIELDS: Array<{
   { resource: 'workQueue', field: 'containerVisitId', sources: ['serviceOrders', 'gatePasses'], missing: '' },
 ];
 
-async function loadList(path: string): Promise<Record<string, unknown>[]> {
-  return asRecords(await loadAllPages(params => apiClient.get<unknown>(path, { params })));
+async function loadList(path: string, signal?: AbortSignal): Promise<Record<string, unknown>[]> {
+  return asRecords(await loadAllPages(params => apiClient.get<unknown>(path, { params, signal })));
 }
 
 const emptyData = () => ({ ...mapLiveCollections({}, ''), visitSafetyStatus: {} as VisitSafetyStatus, handoverPartnerOptions: [] as HandoverPartnerOption[] });
@@ -361,6 +376,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const currentData = useRef(data);
   currentData.current = data;
   const refreshFailed = useRef(false);
+  const lastLists = useRef(new Map<string, string>());
+  const refreshGeneration = useRef(0);
+  const activeCommands = useRef(0);
   const sessionVersion = useRef(0);
   const pendingRefresh = useRef<Promise<void> | null>(null);
   const latestActor = useRef<User>(DEFAULT_USER);
@@ -372,6 +390,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!tokenStorage.getAccessToken()) return;
     if (pendingRefresh.current) return pendingRefresh.current;
     const version = sessionVersion.current;
+    refreshGeneration.current++;
     const refresh = async () => {
       const activeSession = () => version === sessionVersion.current && Boolean(tokenStorage.getAccessToken());
       setIsLoading(true);
@@ -452,6 +471,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (!activeSession()) return;
           // Validate the complete paginated resource before publishing it, including financial fields.
           mapLiveCollections({ [key]: rows }, latestActor.current.role);
+          if (key !== 'notifications' && key !== 'workQueue') lastLists.current.set(key, JSON.stringify(rows));
           raw[key] = rows;
           statuses[key] = 'ready';
           if (key === 'manifests' || key === 'roles' || key === 'handovers')
@@ -553,6 +573,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       next.handovers = next.handovers.map(row => details.handovers[row.id] === 'stale' ? previous.handovers.find(old => old.id === row.id) ?? row : row);
       for (const key of new Set(DEPENDENT_FIELDS.map(rule => rule.resource)))
         Object.assign(next, { [key]: reconcileDependentFields(key, next, mapped) });
+      if (!activeSession()) return;
       setResourceStatus(statuses); setDetailStatus(details);
       refreshFailed.current = failures.length > 0 || !health;
       setData((previous: ReturnType<typeof emptyData>) => ({ ...next, visitSafetyStatus,
@@ -571,6 +592,69 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     pendingRefresh.current = pending;
     return pending;
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const version = sessionVersion.current;
+    const abort = new AbortController();
+    let lastFinancial = Date.now();
+    let running = false;
+    const ready = () => version === sessionVersion.current && !!tokenStorage.getAccessToken() &&
+      !abort.signal.aborted && pollAllowed(document.visibilityState === 'visible', navigator.onLine,
+        Boolean(Array.from(document.querySelectorAll('[role="dialog"]')).some(dialog => dialog.getClientRects().length > 0) || document.activeElement?.matches('input:focus,textarea:focus,select:focus,[contenteditable="true"]:focus')),
+        !!pendingRefresh.current || activeCommands.current > 0);
+    const poll = async () => {
+      if (running || !ready()) return;
+      running = true;
+      const generation = refreshGeneration.current;
+      const current = () => ready() && generation === refreshGeneration.current;
+      const tab = window.location.pathname.split('/')[2] || 'dashboard';
+      const financialDue = Date.now() - lastFinancial >= 300_000;
+      const actor = latestActor.current;
+      let reload = false;
+      try {
+        await Promise.all(resourcesForPoll(tab, financialDue).map(async key => {
+          const path = DATA_ROUTES[key];
+          if (!path || !canReadRoute(actor,path)) return;
+          try {
+            const rows = await loadList(path,abort.signal);
+            if (!current()) return;
+            if (key === 'notifications' || key === 'workQueue') {
+              const list = mapLiveCollections({[key]:rows},actor.role)[key];
+              setData(old => current() ? {...old,[key]:list} : old);
+              setResourceStatus(old => current() ? {...old,[key]:'ready'} : old);
+            } else if (lastLists.current.get(key) !== JSON.stringify(rows)) {
+              // The full reader also reconciles dependent safety records and permission changes.
+              reload = true;
+            } else {
+              setResourceStatus(old => current() && old[key] === 'stale' ? {...old,[key]:'ready'} : old);
+            }
+          } catch (error) {
+            if (!current()) return;
+            if (errorStatus(error) === 403) {
+              lastLists.current.delete(key);
+              reload = true;
+            } else {
+              setResourceStatus(old => current() ? {...old,[key]: old[key] === 'ready' || old[key] === 'stale' ? 'stale' : 'error'} : old);
+            }
+          }
+        }));
+        if (financialDue && tab === 'dashboard' && current()) lastFinancial = Date.now();
+        if (reload && current()) await refreshData();
+      } finally { running = false; }
+    };
+    const check = () => { void poll().catch(() => {}); };
+    const timer = window.setInterval(check,60_000);
+    document.addEventListener('visibilitychange',check);
+    window.addEventListener('online',check);
+    return () => {
+      abort.abort();
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange',check);
+      window.removeEventListener('online',check);
+      lastLists.current.clear();
+    };
+  }, [isAuthenticated, currentUser.id, refreshData]);
 
   const retrySessionRestore = useCallback((): Promise<void> => {
     if (!restoreMounted.current) return Promise.resolve();
@@ -645,31 +729,71 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
   };
-  const write = async (path: string, payload?: unknown, method: 'POST' | 'PATCH' | 'PUT' = 'POST') =>
-    asRecord(unwrapData<unknown>(await apiClient.request({ method, url: path, data: payload })));
+  const write = async (path: string, payload?: unknown, method: 'POST' | 'PATCH' | 'PUT' = 'POST', key?: string) =>
+    asRecord(unwrapData<unknown>(await apiClient.request({ method, url: path, data: payload, ...(key && { headers: { 'Idempotency-Key': key } }) })));
   const commandSession = sessionVersion.current;
-  const command = async (path: string, payload?: unknown, method: 'POST' | 'PATCH' | 'PUT' = 'POST'): Promise<CommandResult<Record<string, unknown>>> => {
-    if (!isAuthenticated || !tokenStorage.getAccessToken()) return { success: false, message: 'Vui lòng đăng nhập.' };
-    if (commandSession !== sessionVersion.current) return { success: false, message: 'Phiên đăng nhập đã thay đổi. Mở lại biểu mẫu để kiểm tra quyền và dữ liệu.' };
+  const commandAccessError = (path: string, method: 'POST' | 'PATCH' | 'PUT') => {
+    if (!isAuthenticated || !tokenStorage.getAccessToken()) return 'Vui lòng đăng nhập.';
+    if (commandSession !== sessionVersion.current) return 'Phiên đăng nhập đã thay đổi. Mở lại biểu mẫu để kiểm tra quyền và dữ liệu.';
     const permission = requiredWritePermission(path, method);
     if (permission === undefined || (permission !== null && !hasWebPermission(latestActor.current, permission)))
-      return { success: false, message: 'Tài khoản chưa có quyền thực hiện thao tác này. Kiểm tra quyền với quản trị viên.' };
-    const result = await executeOperation(() => write(path, payload, method), async () => { await refreshData(); if (refreshFailed.current) throw new Error('Refresh incomplete'); });
-    if (!result.success) setApiError(result.message);
-    return result;
+      return 'Tài khoản chưa có quyền thực hiện thao tác này. Kiểm tra quyền với quản trị viên.';
+  };
+  const command = async (path: string, payload?: unknown, method: 'POST' | 'PATCH' | 'PUT' = 'POST', key?: string): Promise<CommandResult<Record<string, unknown>>> => {
+    const denied = commandAccessError(path, method);
+    if (denied) return { success: false, message: denied };
+    activeCommands.current++;
+    try {
+      const result = await executeOperation(() => write(path, payload, method, key), async () => {
+        // A manual or background read that started before this write cannot confirm its result.
+        if (pendingRefresh.current) await pendingRefresh.current.catch(() => undefined);
+        if (commandSession !== sessionVersion.current) throw new Error('Session changed');
+        await refreshData();
+        if (refreshFailed.current) throw new Error('Refresh incomplete');
+      });
+      if (!result.success) setApiError(result.message);
+      return result;
+    } finally { activeCommands.current--; }
+  };
+  const recorded = async (path: string, fields: Record<string, unknown>, payment = false) => {
+    const denied = commandAccessError(path, 'POST');
+    if (denied) return { success: false, message: denied };
+    return retryableCommand(latestActor.current.id, path, fields, (body, key) => command(path, body, 'POST', key), payment);
   };
   const idFor = (list: Array<{ id: string; name?: string; active?: boolean }>, value?: string) => list.find(d => d.id === value || d.name === value)?.id;
   const slotId = (code: string) => data.yardSlots.find((s) => s.slotCode === code || s.id === code)?.id;
   const masterCommand = (type: string, payload: unknown, id?: string) => command('/admin/master-data/' + type + (id ? '/' + id : ''), payload, id ? 'PATCH' : 'POST');
   const toggleMaster = (type: string, list: Array<{ id: string; name?: string; active?: boolean }>, id: string) => command('/admin/master-data/' + type + '/' + id + (list.find(d => d.id === id)?.active ? '/deactivate' : '/activate'));
   const unsupportedPartner = async () => ({ success: false, message: 'Xác nhận đối tác phải được gửi qua API của đối tác. Web ICD chỉ tiếp nhận và xác nhận cuối.' });
+  const scanGatePass = async (rawToken: string): Promise<GatePassScanResult> => {
+    if (!hasWebPermission(latestActor.current, 'gate_pass.use') || commandSession !== sessionVersion.current)
+      return { success: false, message: 'Tài khoản chưa có quyền xác nhận ra cổng trong phiên hiện tại.' };
+    const qrToken = rawToken.trim();
+    if (!qrToken) return { success: false, message: 'Nhập hoặc quét QR Phiếu ra cổng.' };
+    try {
+      const scan = asRecord(unwrapData<unknown>(await apiClient.post('/gate-pass/scan', { qrToken })));
+      if (commandSession !== sessionVersion.current)
+        return { success: false, message: 'Phiên đăng nhập đã thay đổi. Vui lòng quét lại QR.' };
+      const scanPass = asRecord(scan.gatePass);
+      const visitId = asOptionalString(scan.visitId);
+      if (!visitId || scanPass.containerVisitId !== visitId || !asOptionalString(scanPass.id))
+        return { success: false, message: 'Không xác minh được container của QR. Vui lòng quét lại.' };
+      const gatePass = mapGatePassDto({ ...scanPass, containerNumber: asRecord(scan.container).containerNumber, qrToken });
+      const canGateOut = scan.canGateOut === true;
+      return { success: true, gatePass, visitId, canGateOut, message: canGateOut
+        ? `Đã xác thực phiếu ${gatePass.code} (${gatePass.containerNumber}). Đối chiếu xe và người nhận trước khi xuất cổng.`
+        : 'Chưa đủ điều kiện xuất cổng: ' + (asStrings(asRecord(scan.readiness).blockers).join(', ') || gatePass.status) };
+    } catch (error: unknown) { return { success: false, message: errorMessage(error) }; }
+  };
 
   const value: AppContextType = {
     ...data, currentUser, isAuthenticated, isLoading, apiReady, apiError, sessionRestoreError, retrySessionRestore, resourceStatus, detailStatus, refreshData, login, logout,
     gateInContainer: async p => {
+      // Server-side tables pass a truck visit that may not be in the shared data; the API validates it.
+      if (p.truckVisitId) return command('/containers/' + p.visitId + '/gate-in', { truckVisitId: p.truckVisitId, actualSeal: p.actualSeal, actualWeight: p.actualWeightKg, conditionNotes: p.conditionNotes });
       const visit = data.containerVisits.find((v) => v.id === p.visitId);
-      const truck = visit && data.truckVisits.find((t) => t.status === 'ARRIVED' && t.containerNumbers.includes(visit.containerNumber) && (p.truckVisitId ? t.id === p.truckVisitId : !p.vehiclePlate || t.vehiclePlate === p.vehiclePlate));
-      if (!truck) return { success: false, message: 'Cần chuyến xe đã đến cổng (ARRIVED) chứa container này. Kiểm tra biển số và chuyến xe.' };
+      const truck = visit && data.truckVisits.find((t) => ['ARRIVED', 'IN_PROGRESS'].includes(t.status) && t.containerNumbers.includes(visit.containerNumber) && (p.truckVisitId ? t.id === p.truckVisitId : !p.vehiclePlate || t.vehiclePlate === p.vehiclePlate));
+      if (!truck) return { success: false, message: 'Cần chuyến xe đã đến cổng hoặc đang tiếp nhận chứa container này. Kiểm tra biển số và chuyến xe.' };
       return command('/containers/' + p.visitId + '/gate-in', { truckVisitId: truck.id, actualSeal: p.actualSeal, actualWeight: p.actualWeightKg, conditionNotes: p.conditionNotes });
     },
     assignYardSlot: (id, code) => command('/containers/' + id + '/yard/assign', { yardSlotId: slotId(code), source: 'MANUAL' }),
@@ -679,19 +803,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const result = await command('/containers/' + p.visitId + '/gate-pass', { vehiclePlate: p.vehiclePlate, receiverName: p.receiverName, receiverIdNumber: p.receiverIdNumber });
       return { ...result, gatePass: result.success ? mapGatePassDto(result.data) : undefined };
     },
-    scanAndGateOut: async text => {
-      if (!hasWebPermission(latestActor.current, 'gate_pass.use') || commandSession !== sessionVersion.current)
-        return { success: false, message: 'Tài khoản chưa có quyền xác nhận ra cổng trong phiên hiện tại.' };
-      if (!text.trim()) return { success: false, message: 'Nhập hoặc quét QR Phiếu ra cổng.' };
-      try {
-        const knownPass = data.gatePasses.find((p) => p.code === text || p.qrToken === text);
-        const token = knownPass?.qrToken || text;
-        const scan = asRecord(unwrapData<unknown>(await apiClient.post('/gate-pass/scan', { qrToken: token })));
-        const readiness = asRecord(scan.readiness); const scanPass = asRecord(scan.gatePass); const scanContainer = asRecord(scan.container);
-        if (scan.canGateOut !== true) return { success: false, message: 'Chưa đủ điều kiện xuất cổng: ' + asStrings(readiness.blockers).join(', ') };
-        const result = await command('/gate-out', { visitId: scan.visitId ?? asOptionalString(scanPass.containerVisitId) ?? knownPass?.containerVisitId, qrToken: token });
-        return { ...result, containerNumber: asOptionalString(scanContainer.containerNumber) };
-      } catch (error: unknown) { return { success: false, message: errorMessage(error) }; }
+    scanGatePass,
+    scanAndGateOut: async (qrToken, expectedVisitId) => {
+      if (!expectedVisitId) return { success: false, message: 'Quét và đối chiếu QR trước khi xác nhận xuất cổng.' };
+      const scan = await scanGatePass(qrToken);
+      if (!scan.success || !scan.canGateOut) return { success: false, message: scan.message };
+      if (scan.visitId !== expectedVisitId)
+        return { success: false, message: 'Container của QR đã thay đổi. Vui lòng quét và đối chiếu lại.' };
+      const result = await command('/gate-out', { visitId: expectedVisitId, qrToken: qrToken.trim() });
+      return { ...result, containerNumber: scan.gatePass?.containerNumber };
     },
     createOperationalHold: (id, holdType, reason) => command('/containers/' + id + '/holds', { holdType, reason }),
     releaseOperationalHold: (id, releaseReason) => {
@@ -703,10 +823,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!isValidPaymentAmount(amount)) return { success: false, message: PAYMENT_AMOUNT_ERROR };
       if (method !== 'TIEN_MAT' && method !== 'CHUYEN_KHOAN')
         return { success: false, message: 'Backend chỉ hỗ trợ tiền mặt hoặc chuyển khoản.' };
-      return command('/invoices/' + id + '/payments', { amount, method: method === 'TIEN_MAT' ? 'CASH' : 'BANK_TRANSFER', paidAt: new Date().toISOString(), referenceNo: 'WEB-' + crypto.randomUUID() });
+      return recorded('/invoices/' + id + '/payments', { amount, method: method === 'TIEN_MAT' ? 'CASH' : 'BANK_TRANSFER' }, true);
     },
-    createInspection: (id, inspectionType, notes) => command('/containers/' + id + '/inspections', { inspectionType: inspectionType === 'Hải quan' ? 'CUSTOMS' : inspectionType === 'Kiểm dịch' ? 'QUARANTINE' : 'DAMAGE_CHECK', notes }),
+    createInspection: (id, inspectionType, notes) => recorded('/containers/' + id + '/inspections', { inspectionType: inspectionType === 'Hải quan' ? 'CUSTOMS' : inspectionType === 'Kiểm dịch' ? 'QUARANTINE' : 'DAMAGE_CHECK', notes }),
     startInspection: id => command('/inspections/' + id + '/start'),
+    resolveInspectionHold: async (id, reason) => {
+      if (!reason.trim() || reason.trim().length > 2000)
+        return { success: false, message: 'Nhập lý do giải tỏa HOLD, tối đa 2000 ký tự.' };
+      const result = await command('/inspections/' + id + '/resolve-hold', { reason: reason.trim() });
+      // A competing operator may already have resolved this HOLD. Reload history
+      // before offering another attempt; readiness subscribers recheck on refresh.
+      if (!result.success) await refreshData();
+      return result;
+    },
     completeInspection: async (id, result, notes) => {
       const inspection = data.inspections.find((i) => i.id === id);
       if (inspection?.status === 'PENDING') {
@@ -714,7 +843,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       return command('/inspections/' + id + '/complete', { result, notes });
     },
-    createTruckVisit: p => command('/gate/truck-visits', { visitType: p.visitType, vehiclePlate: p.vehiclePlate, driverName: p.driverName, driverPhone: p.driverPhone, transporterId: idFor(data.transporters, p.transporterName), appointmentAt: isoDate(p.appointmentAt), gateLane: p.gateLane, containerVisitIds: (p.containerNumbers ?? []).map(n => data.containerVisits.find((v) => v.containerNumber === n)?.id) }),
+    createTruckVisit: async p => {
+      const { ids, missing } = resolveContainerIds(p.containerNumbers ?? [], data.containerVisits);
+      if (missing.length > 0) {
+        return { success: false, message: `Không tìm thấy container ${missing.join(', ')} trong danh sách container đang có ở cảng/bãi. Kiểm tra lại số container.` };
+      }
+      return command('/gate/truck-visits', { visitType: p.visitType, vehiclePlate: p.vehiclePlate, driverName: p.driverName, driverPhone: p.driverPhone, transporterId: idFor(data.transporters, p.transporterName), appointmentAt: isoDate(p.appointmentAt), gateLane: p.gateLane, containerVisitIds: ids });
+    },
     updateTruckVisitStatus: (id, status) => status === 'ARRIVED' ? command('/gate/truck-visits/' + id + '/arrive') : status === 'CANCELLED' ? command('/gate/truck-visits/' + id + '/cancel') : Promise.resolve({ success: false, message: 'Trạng thái chuyến xe được backend cập nhật theo nghiệp vụ cổng.' }),
     arriveTruckVisit: (id, gateLane) => command('/gate/truck-visits/' + id + '/arrive', { gateLane }),
     cancelTruckVisit: (id, reason) => command('/gate/truck-visits/' + id + '/cancel', { reason }),
@@ -728,6 +863,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     publishHandover: id => command('/handovers/' + id + '/publish'), partnerAcceptHandover: unsupportedPartner, partnerStartTransit: unsupportedPartner, partnerWarehouseReceived: unsupportedPartner,
     icdConfirmHandover: (id, note) => command('/handovers/' + id + '/icd-confirm', { note }),
     disputeHandover: (id, reasonCode, note) => command('/handovers/' + id + '/dispute', { reasonCode, note }),
+    recoverHandover: (id, action, note) => command('/handovers/' + id + '/recover', { action, note }),
     createPartnerClient: async (partnerCode, partnerName, scopes) => { const r = await command('/admin/partner-clients', { partnerCode, partnerName, scopes }); return { ...r, client: asRecord(r.data?.client), plainApiKey: asOptionalString(r.data?.rawApiKey ?? r.data?.plainApiKey ?? r.data?.apiKey) }; },
     rotatePartnerApiKey: async id => { const r = await command('/admin/partner-clients/' + id + '/rotate'); return { ...r, plainApiKey: asOptionalString(r.data?.rawApiKey ?? r.data?.plainApiKey ?? r.data?.apiKey) }; },
     revokePartnerClient: id => command('/admin/partner-clients/' + id + '/revoke'),
@@ -753,7 +889,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     createYardMovement: (id, toSlot, reason) => command('/containers/' + id + '/yard/movements', { toSlotId: slotId(toSlot), reason }),
     startYardMovement: id => command('/yard/movements/' + id + '/start'), completeYardMovement: id => command('/yard/movements/' + id + '/complete'),
     cancelYardMovement: (id, reason) => command('/yard/movements/' + id + '/cancel', { reason }),
-    createYardBooking: (id, bookingType, scheduledAt, conditionNotes) => command('/containers/' + id + '/yard-bookings', { bookingType, scheduledAt: isoDate(scheduledAt), conditionNotes }),
+    createYardBooking: (id, bookingType, scheduledAt, conditionNotes) => recorded('/containers/' + id + '/yard-bookings', { bookingType, scheduledAt: isoDate(scheduledAt), conditionNotes }),
     startYardBooking: id => command('/yard/bookings/' + id + '/start'),
     completeYardBooking: (id, actualPackageCount, actualWeight, conditionNotes) => command('/yard/bookings/' + id + '/complete', { actualPackageCount, actualWeight, conditionNotes }),
     cancelYardBooking: (id, reason) => command('/yard/bookings/' + id + '/cancel', { reason }),
@@ -780,7 +916,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     toggleShippingLineStatus: id => toggleMaster('shipping-lines', data.shippingLines, id),
     createConsignee: p => masterCommand('consignees', p), updateConsignee: (id, p) => masterCommand('consignees', { name: p.name, taxCode: p.taxCode, phone: p.phone, email: p.email, address: p.address }, id),
     toggleConsigneeStatus: id => toggleMaster('consignees', data.consignees, id),
-    createClearingAgent: p => masterCommand('clearing-agents', { name: p.name, licenseNo: p.licenseNo ?? p.taxCode }), toggleClearingAgentStatus: id => toggleMaster('clearing-agents', data.clearingAgents, id),
+    createClearingAgent: p => masterCommand('clearing-agents', { name: p.name, licenseNo: p.licenseNo ?? p.taxCode, email: p.email }),
+    updateClearingAgent: (id, payload) => masterCommand('clearing-agents', payload, id),
+    toggleClearingAgentStatus: id => toggleMaster('clearing-agents', data.clearingAgents, id),
     createTransporter: p => masterCommand('transporters', { name: p.name, taxCode: p.taxCode }), toggleTransporterStatus: id => toggleMaster('transporters', data.transporters, id),
     upsertEdiRoute: r => command('/integrations/edi/routes/' + r.shippingLineId, { enabled: r.enabled, transport: r.transport, outboundFormat: r.outboundFormat, partnerTarget: r.partnerTarget, credentialRef: r.credentialRef, timeoutMs: r.timeoutMs }, 'PUT'),
     dispatchEdiOutbox: async () => { const r = await command('/integrations/edi/dispatch'); return { ...r, sent: asNumber(r.data?.sent ?? r.data?.dispatched) }; },

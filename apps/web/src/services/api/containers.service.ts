@@ -17,7 +17,7 @@ export interface CreateContainerVisitPayload {
   manifestId?: string;
   masterBlId?: string;
   consigneeId?: string;
-  fullEmptyStatus?: 'FULL' | 'EMPTY' | 'UNKNOWN';
+  fullEmptyStatus?: 'FULL' | 'EMPTY' | 'UNKNOWN' | 'BOTH';
   sealNo?: string;
   cargoDescription?: string;
   grossWeight?: number;

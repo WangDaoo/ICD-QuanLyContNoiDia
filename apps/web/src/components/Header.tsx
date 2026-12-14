@@ -5,9 +5,9 @@ import { areSafetyReadsReady } from '../services/visit-safety-data';
 import { CollectionState } from './CollectionState';
 import { canReadRoute } from '../services/read-permissions';
 
-interface HeaderProps { currentTab: string; onMenuClick: () => void; }
+interface HeaderProps { currentTab: string; onMenuClick: () => void; isMenuOpen?: boolean; }
 
-export const Header: React.FC<HeaderProps> = ({ currentTab, onMenuClick }) => {
+export const Header: React.FC<HeaderProps> = ({ currentTab, onMenuClick, isMenuOpen = false }) => {
   const { currentUser, containerVisits, holds, visitSafetyStatus = {}, resourceStatus = {}, notifications, markNotificationRead, markAllNotificationsRead, logout, isLoading, apiReady, refreshData } = useApp();
   const [showNotifs, setShowNotifs] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -61,7 +61,7 @@ export const Header: React.FC<HeaderProps> = ({ currentTab, onMenuClick }) => {
   return (
     <header className="h-14 shrink-0 border-b border-slate-200 bg-white px-3 sm:px-6 flex items-center justify-between gap-3 z-40">
       <div className="flex min-w-0 items-center gap-3">
-        <button type="button" onClick={onMenuClick} aria-label="Mở menu điều hướng" className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden"><Menu className="h-5 w-5" /></button>
+        <button type="button" onClick={onMenuClick} aria-label="Mở menu điều hướng" aria-expanded={isMenuOpen} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"><Menu className="h-5 w-5" /></button>
         <div className="h-9 w-9 shrink-0 rounded-xl bg-blue-600 text-white flex items-center justify-center font-black text-xs shadow-sm">ICD</div>
         <div className="min-w-0"><h1 className="truncate text-sm sm:text-base font-bold tracking-tight text-slate-800">Điều hành ICD</h1><p className="hidden sm:block text-xs text-slate-500">Quản lý cổng và bãi container</p></div>
       </div>

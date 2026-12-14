@@ -22,6 +22,7 @@ export const MasterDataView: React.FC = () => {
     createConsignee,
     toggleConsigneeStatus,
     createClearingAgent,
+    updateClearingAgent,
     toggleClearingAgentStatus,
     createTransporter,
     toggleTransporterStatus,
@@ -42,6 +43,7 @@ export const MasterDataView: React.FC = () => {
       ? tabValue
       : 'SHIPPING_LINES';
   const [showForm, setShowForm] = useState(false);
+  const [editingAgentId, setEditingAgentId] = useState<string | null>(null);
   const [form, setForm] = useState({
     name: '',
     code: '',
@@ -76,12 +78,13 @@ export const MasterDataView: React.FC = () => {
               address: form.address,
             })
           : tab === 'CLEARING_AGENTS'
-            ? createClearingAgent({
-                name: form.name.trim(),
-                taxCode: form.taxCode.trim(),
-                phone: form.phone,
-                address: form.address,
-              })
+            ? editingAgentId
+              ? updateClearingAgent(editingAgentId, {
+                  name: form.name.trim(), licenseNo: form.taxCode.trim(), email: form.email.trim() || null,
+                })
+              : createClearingAgent({
+                  name: form.name.trim(), licenseNo: form.taxCode.trim(), email: form.email.trim() || undefined,
+                })
             : createTransporter({
                 name: form.name.trim(),
                 taxCode: form.taxCode.trim(),
@@ -122,10 +125,19 @@ export const MasterDataView: React.FC = () => {
     if (tab === 'CLEARING_AGENTS') {
       return clearingAgents.map((c) => (
         <tr key={c.id} className="hover:bg-slate-50">
-          <td className="px-4 py-3 font-bold text-slate-800">{c.name}</td>
+          <td className="px-4 py-3 font-bold text-slate-800">{c.name}
+            {c.email && <span className="block font-normal">{c.email}</span>}
+          </td>
           <td className="px-4 py-3 font-mono text-slate-500">{c.taxCode || '—'}</td>
           <td className="px-4 py-3">{statusBadge(c.active)}</td>
           <td className="px-4 py-3 text-right">
+            {canManage && <button className="px-3 py-1 mr-2 border rounded-md"
+              onClick={() => {
+                setEditingAgentId(c.id);
+                setForm({ name: c.name, taxCode: c.licenseNo ?? c.taxCode ?? '', email: c.email ?? '', code: '', phone: '', address: '' });
+                action.clear();
+                setShowForm(true);
+              }}>Chỉnh sửa</button>}
             {toggleBtn(() => toggleClearingAgentStatus(c.id), c.active, c.name)}
           </td>
         </tr>
@@ -187,6 +199,8 @@ export const MasterDataView: React.FC = () => {
           <button
             onClick={() => {
               action.clear();
+              setEditingAgentId(null);
+              resetForm();
               setShowForm(true);
             }}
             className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition shadow-xs flex items-center space-x-2"
@@ -266,7 +280,7 @@ export const MasterDataView: React.FC = () => {
         >
           <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-xl border border-slate-200 text-xs">
             <h3 id="master-data-dialog-1-title" className="text-base font-bold text-slate-900 mb-4">
-              Thêm {tabs.find((t) => t.id === tab)?.label}
+              {editingAgentId ? 'Chỉnh sửa' : 'Thêm'} {tabs.find((t) => t.id === tab)?.label}
             </h3>
             <form onSubmit={handleCreate} noValidate className="space-y-3">
               <FormErrors errors={validation.errors} />
@@ -309,17 +323,18 @@ export const MasterDataView: React.FC = () => {
                       htmlFor="master-data-form-tax-code"
                       className="block font-semibold text-slate-700 mb-1"
                     >
-                      Mã số thuế
+                      {tab === 'CLEARING_AGENTS' ? 'Số giấy phép*' : 'Mã số thuế'}
                     </label>
                     <input
                       id="master-data-form-tax-code"
+                      required={tab === 'CLEARING_AGENTS'}
                       value={form.taxCode}
                       onChange={(e) => setForm({ ...form, taxCode: e.target.value })}
                       className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                     />
                   </div>
                 )}
-                {tab !== 'SHIPPING_LINES' && (
+                {tab !== 'SHIPPING_LINES' && tab !== 'CLEARING_AGENTS' && (
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label
@@ -351,7 +366,7 @@ export const MasterDataView: React.FC = () => {
                     </div>
                   </div>
                 )}
-                {tab === 'CONSIGNEES' && (
+                {(tab === 'CONSIGNEES' || tab === 'CLEARING_AGENTS') && (
                   <div>
                     <label
                       htmlFor="master-data-form-email"
@@ -362,6 +377,7 @@ export const MasterDataView: React.FC = () => {
                     <input
                       id="master-data-form-email"
                       type="email"
+                      maxLength={191}
                       {...validation.props('master-data-form-email')}
                       value={form.email}
                       onChange={(e) => setForm({ ...form, email: e.target.value })}

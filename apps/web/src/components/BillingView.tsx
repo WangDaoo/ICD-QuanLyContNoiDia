@@ -1,15 +1,18 @@
 import { useViewQueryState } from '../context/useViewQueryState';
+import { pendingPayment } from '../services/api/retryable-command';
 import { ModalOverlay } from './ModalOverlay';
 import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { ServiceOrder, ServiceOrderItem, Invoice, TariffRule } from '../types';
-import { Receipt, Plus, CheckCircle2 } from 'lucide-react';
-import { NavTabId } from './Sidebar';
+import { Receipt, Plus, CheckCircle2, XCircle } from 'lucide-react';
+import type { NavTabId } from '../navigation-modules';
 
 import { useCommandAction, CommandNotice } from './useCommandAction';
 import { vietnamDateInput } from '../lib/time';
 import { CollectionState, ConfirmedResourceValue, ResourceContent } from './CollectionState';
 import { isValidPaymentAmount, PAYMENT_AMOUNT_ERROR } from '../services/payment-amount';
+import { billingExtrasService, type ProformaResult } from '../services/api/billing-extras.service';
+import { ExportButton } from './ExportButton';
 
 interface BillingViewProps {
   onNavigate: (tab: NavTabId, contextId?: string) => void;
@@ -36,6 +39,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
     confirmServiceOrder,
     cancelServiceOrder,
     issueInvoice,
+    refreshData,
   } = useApp();
 
   const action = useCommandAction();
@@ -96,6 +100,18 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
   const [invoiceDays, setInvoiceDays] = useState<number | ''>(7);
   const [invoiceDaysError, setInvoiceDaysError] = useState('');
 
+  // Void Invoice modal state
+  const [voidInvoiceTarget, setVoidInvoiceTarget] = useState<Invoice | null>(null);
+  const [voidReason, setVoidReason] = useState('');
+  const [voidReasonError, setVoidReasonError] = useState('');
+  const [isVoiding, setIsVoiding] = useState(false);
+
+  // Proforma state
+  const [proformaResult, setProformaResult] = useState<ProformaResult | null>(null);
+  const [proformaVisitId, setProformaVisitId] = useState<string | null>(null);
+  const [proformaLoading, setProformaLoading] = useState(false);
+  const [proformaError, setProformaError] = useState('');
+
   const [showTariffModal, setShowTariffModal] = useState(false);
   const [tariffName, setTariffName] = useState('Biểu giá mới');
   const [tariffFrom, setTariffFrom] = useState(vietnamDateInput());
@@ -121,6 +137,8 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
     const result = await action.run(() => createServiceOrder(visit.id));
     if (result?.success) setShowCreateSoModal(false);
   };
+
+  const recoveringPayment = !!selectedInvoice && !!pendingPayment(currentUser.id, selectedInvoice.id);
 
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -221,6 +239,62 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
       setIssueInvoiceTarget(null);
       setInvoiceDays(7);
       setInvoiceDaysError('');
+    }
+  };
+
+  const openVoidModal = (inv: Invoice) => {
+    setVoidReason('');
+    setVoidReasonError('');
+    setVoidInvoiceTarget(inv);
+  };
+
+  const closeVoidModal = () => {
+    if (!isVoiding) {
+      setVoidInvoiceTarget(null);
+      setVoidReason('');
+      setVoidReasonError('');
+    }
+  };
+
+  const handleVoidInvoice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!voidInvoiceTarget || isVoiding) return;
+    if (voidReason.trim().length < 3) {
+      setVoidReasonError('Lý do hủy phải có ít nhất 3 ký tự.');
+      return;
+    }
+    setIsVoiding(true);
+    try {
+      await billingExtrasService.voidInvoice(voidInvoiceTarget.id, { reason: voidReason.trim() });
+      setVoidInvoiceTarget(null);
+      setVoidReason('');
+      setVoidReasonError('');
+      // Immediately refresh invoices so the VOID status is reflected
+      void refreshData();
+    } catch {
+      setVoidReasonError('Không hủy được hóa đơn. Vui lòng thử lại.');
+    } finally {
+      setIsVoiding(false);
+    }
+  };
+
+  const handleShowProforma = async (containerVisitId: string) => {
+    if (proformaVisitId === containerVisitId) {
+      setProformaVisitId(null);
+      setProformaResult(null);
+      return;
+    }
+    setProformaVisitId(containerVisitId);
+    setProformaLoading(true);
+    setProformaError('');
+    setProformaResult(null);
+    try {
+      const result = await billingExtrasService.getProforma(containerVisitId);
+      setProformaResult(result);
+    } catch {
+      setProformaError('Không tính được phí dự kiến.');
+    } finally {
+      setProformaLoading(false);
     }
   };
 
@@ -331,6 +405,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
       {/* TAB 1: INVOICES */}
       {activeTab === 'INVOICES' && (
         <ResourceContent resource="invoices" count={invoices.length}>
+        {/* ExportButton removed: no GET /billing/invoices/export backend route exists yet */}
         <div role="region" aria-label="Bảng hóa đơn, cuộn ngang để xem các cột" tabIndex={0} className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
@@ -349,6 +424,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
             <tbody className="divide-y divide-slate-100">
               {invoices.map((inv) => {
                 const remaining = inv.totalAmountVnd - inv.paidAmountVnd;
+                const pending = pendingPayment(currentUser.id, inv.id);
                 return (
                   <tr key={inv.id} className="hover:bg-slate-50">
                     <td className="py-3 px-4 font-mono font-bold text-blue-700">{inv.invoiceNo}</td>
@@ -382,19 +458,21 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
                       </span>
                     </td>
                     <td className="py-3 px-4 text-right">
-                      {remaining > 0 && can('billing.manage') ? (
+                      <div className="flex items-center justify-end gap-1 flex-wrap">
+                      {(remaining > 0 || pending) && can('billing.manage') ? (
                         <button
                           disabled={isPaying}
                           onClick={() => {
                             if (paymentPending.current) return;
                             setSelectedInvoice(inv);
-                            setPayAmount(remaining);
-                            setPaymentError('');
+                            setPayAmount(pending?.amount ?? remaining);
+                            if (pending) setPayMethod(pending.method === 'CASH' ? 'TIEN_MAT' : 'CHUYEN_KHOAN');
+                            setPaymentError(pending ? 'Khoản thu này đang chờ xác nhận. Gửi lại để lấy kết quả với cùng mã giao dịch.' : '');
                             setShowPayModal(true);
                           }}
                           className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded shadow-xs"
                         >
-                          Ghi nhận Thanh toán
+                          {pending ? 'Kiểm tra khoản thu' : 'Ghi nhận Thanh toán'}
                         </button>
                       ) : (
                         <span className="text-emerald-600 font-semibold flex items-center justify-end">
@@ -402,6 +480,16 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
                           {remaining > 0 ? 'Chỉ xem' : 'Đã trả đủ'}
                         </span>
                       )}
+                      {inv.status === 'UNPAID' && inv.paidAmountVnd === 0 && can('billing.manage') && (
+                        <button
+                          onClick={() => openVoidModal(inv)}
+                          className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold rounded border border-rose-200 flex items-center gap-1"
+                          title="Hủy hóa đơn"
+                        >
+                          <XCircle className="w-3.5 h-3.5" /> Hủy HĐ
+                        </button>
+                      )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -1020,6 +1108,73 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
         </ModalOverlay>
       )}
 
+      {/* Void Invoice Modal */}
+      {voidInvoiceTarget && (
+        <ModalOverlay
+          aria-labelledby="billing-dialog-void-invoice-title"
+          pending={isVoiding}
+          onClose={closeVoidModal}
+          className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center z-50 p-4"
+        >
+          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-xl border border-slate-200 text-xs">
+            <h3 id="billing-dialog-void-invoice-title" className="text-base font-bold text-slate-900 mb-2">
+              Hủy Hóa đơn
+            </h3>
+            <p className="text-slate-500 mb-4">
+              Hóa đơn <strong>{voidInvoiceTarget.invoiceNo}</strong> ({voidInvoiceTarget.containerNumber}).
+              Thao tác này không thể hoàn tác.
+            </p>
+            <form onSubmit={handleVoidInvoice} className="space-y-4">
+              <div>
+                <label
+                  htmlFor="billing-void-invoice-reason"
+                  className="block font-semibold text-slate-700 mb-1"
+                >
+                  Lý do hủy*
+                </label>
+                <textarea
+                  id="billing-void-invoice-reason"
+                  value={voidReason}
+                  onChange={(e) => {
+                    setVoidReason(e.target.value);
+                    if (voidReasonError) setVoidReasonError('');
+                  }}
+                  disabled={isVoiding}
+                  maxLength={500}
+                  rows={3}
+                  required
+                  aria-invalid={Boolean(voidReasonError)}
+                  aria-describedby={voidReasonError ? 'billing-void-invoice-error' : undefined}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg resize-none"
+                />
+                {voidReasonError && (
+                  <p id="billing-void-invoice-error" role="alert" className="text-rose-700 mt-1">
+                    {voidReasonError}
+                  </p>
+                )}
+              </div>
+              <div className="flex justify-end space-x-2 pt-3 border-t border-slate-200">
+                <button
+                  type="button"
+                  disabled={isVoiding}
+                  onClick={closeVoidModal}
+                  className="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 disabled:opacity-50"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="submit"
+                  disabled={isVoiding}
+                  className="px-4 py-2 bg-rose-600 text-white rounded-lg font-bold hover:bg-rose-700 disabled:opacity-50 disabled:cursor-wait"
+                >
+                  {isVoiding ? 'Đang hủy...' : 'Xác nhận Hủy Hóa đơn'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </ModalOverlay>
+      )}
+
       {/* Record Payment Modal */}
       {showPayModal && selectedInvoice && (
         <ModalOverlay
@@ -1052,7 +1207,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
                   step="0.01"
                   required
                   value={payAmount}
-                  disabled={isPaying}
+                  disabled={isPaying || recoveringPayment}
                   aria-invalid={Boolean(paymentError) && !isValidPaymentAmount(payAmount)}
                   aria-describedby={paymentError ? 'billing-payment-error' : undefined}
                   onChange={(e) => {
@@ -1073,7 +1228,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
                 <select
                   id="billing-pay-method"
                   value={payMethod}
-                  disabled={isPaying}
+                  disabled={isPaying || recoveringPayment}
                   onChange={(e) => {
                     if (!paymentPending.current)
                       setPayMethod(e.target.value as 'CHUYEN_KHOAN' | 'TIEN_MAT');

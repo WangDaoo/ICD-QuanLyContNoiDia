@@ -22,6 +22,7 @@ import {
   asEnum,
   asOptionalNumber,
 } from './api-response.mapper';
+import { toWorkflowStage } from '../workflow';
 
 const CONTAINER_TYPES = new Set(['20GP', '40GP', '40HC', '20RF', '45HC']);
 
@@ -144,6 +145,8 @@ export function mapContainerVisitDto(input: unknown): ContainerVisit {
     gateOutAt: asOptionalString(dto?.gateOutAt),
     freeDays: dto?.freeDays == null ? undefined : asNumber(dto.freeDays),
     notes: asOptionalString(dto?.notes ?? dto?.cargoDescription ?? houseBl?.cargoDescription),
+    workflowStage: toWorkflowStage(dto?.workflowStage),
+    hasOpenTroubleCase: dto?.hasOpenTroubleCase === true,
   };
 }
 
@@ -156,6 +159,7 @@ export function mapYardBlockDto(input: unknown): YardBlock {
     totalSlots: asNumber(asRecord(dto._count).slots ?? dto?.totalSlots ?? dto?.slotCount),
     occupiedSlots: asNumber(dto?.occupiedSlots ?? asRecord(dto._count).occupiedSlots),
     operational: asBool(dto?.operational ?? dto?.active, true),
+    zoneId: asOptionalString(dto?.zoneId),
   };
 }
 
@@ -178,6 +182,32 @@ export function mapYardSlotDto(input: unknown): YardSlot {
     asBool(asRecord(dto.yardBlock).operational, true) &&
     asBool(dto?.operational ?? dto?.active ?? dto?.status, true);
 
+  const coveredByDto = asRecord(dto.coveredBy);
+  const coveredByVisitId = asOptionalString(coveredByDto.containerVisitId);
+  const coveredByContainerNumber = asOptionalString(coveredByDto.containerNumber);
+  const coveredByRawSize = asString(coveredByDto.containerSize);
+  const coveredBySize: '20' | '40' | '45' | undefined =
+    coveredByRawSize === 'SIZE_40' ? '40'
+    : coveredByRawSize === 'SIZE_45' ? '45'
+    : coveredByRawSize === 'SIZE_20' ? '20'
+    : undefined;
+  const coveredByAnchorSlotId = asOptionalString(coveredByDto.anchorSlotId);
+  const coveredByAnchorSlotCode = asOptionalString(coveredByDto.anchorSlotCode);
+
+  const currentContainerDto = asRecord(dto.currentContainer);
+  const currentRawSize = asString(currentContainerDto.containerSize);
+  const currentSize: '20' | '40' | '45' | undefined =
+    currentRawSize === 'SIZE_40' ? '40'
+    : currentRawSize === 'SIZE_45' ? '45'
+    : currentRawSize === 'SIZE_20' ? '20'
+    : undefined;
+
+  const spanIssueRaw = asString(dto?.spanIssue);
+  const spanIssue: 'OVERLAP' | 'NO_PARTNER_BAY' | undefined =
+    spanIssueRaw === 'OVERLAP' ? 'OVERLAP'
+    : spanIssueRaw === 'NO_PARTNER_BAY' ? 'NO_PARTNER_BAY'
+    : undefined;
+
   return {
     id: asString(dto?.yardSlotId ?? dto?.id),
     blockCode,
@@ -193,19 +223,33 @@ export function mapYardSlotDto(input: unknown): YardSlot {
     maxWeightKg: asNumber(dto?.maxWeightKg ?? dto?.maxWeight, 30000),
     operational,
     occupiedByContainerId: asOptionalString(
-      asRecord(dto.currentContainer).containerVisitId ??
-        asRecord(dto.currentContainer).id ??
+      currentContainerDto.containerVisitId ??
+        currentContainerDto.id ??
+        coveredByVisitId ??
         dto?.occupiedByContainerId ??
         dto?.containerVisitId,
     ),
     occupiedByContainerNumber: asOptionalString(
-      asRecord(dto.currentContainer).containerNumber ??
+      currentContainerDto.containerNumber ??
+        coveredByContainerNumber ??
         dto?.occupiedByContainerNumber ??
         dto?.containerNumber,
     ),
-    occupiedContainerType: asRecord(dto.currentContainer).containerType
-      ? normalizeContainerType(asRecord(dto.currentContainer).containerType)
+    occupiedContainerType: currentContainerDto.containerType
+      ? normalizeContainerType(currentContainerDto.containerType)
       : undefined,
+    occupiedContainerSize: currentSize ?? coveredBySize,
+    coveredBy:
+      coveredByVisitId && coveredByContainerNumber && coveredByAnchorSlotId && coveredByAnchorSlotCode && coveredBySize
+        ? {
+            visitId: coveredByVisitId,
+            containerNumber: coveredByContainerNumber,
+            anchorSlotId: coveredByAnchorSlotId,
+            anchorSlotCode: coveredByAnchorSlotCode,
+            size: coveredBySize,
+          }
+        : undefined,
+    spanIssue,
   };
 }
 

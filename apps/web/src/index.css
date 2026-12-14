@@ -25,6 +25,12 @@
   --icd-yard-block: #dce3ea;
   --icd-yard-infrastructure: #e5eaf0;
   --icd-yard-selection: #111827;
+  /* ContPark alignment — container state color tokens (spec §3) */
+  --color-state-hold: #b91c1c;        /* red-700 — HOLD active */
+  --color-state-overdue: #c2410c;     /* orange-700 — overdue storage */
+  --color-state-warning: #a16207;     /* yellow-700 — expiring soon */
+  --color-state-ok: #15803d;          /* green-700 — clear/paid */
+  --color-state-idle: #334155;        /* slate-700 — neutral/completed */
 }
 
 html, body, #root { min-width: 320px; min-height: 100%; }

@@ -108,3 +108,9 @@ test('an initial action cannot bypass its permission requirement', () => {
   const html = render(['yard.read'], { initialAction: 'MOVE', initialVisitId: 'v1' });
   assert.doesNotMatch(html, /<dialog\b|role="dialog"/);
 });
+
+test('a queue deep link limits operations and actions to the single requested record', () => {
+  const html = render(['yard.move','yard.inspect','yard.booking'], {initialVisitId: 'v1', targetOperation: {type: 'CONTAINER_INSPECTION', id:'i1'}});
+  assert.match(html,/Bắt đầu kiểm định QA1234567/);
+  assert.doesNotMatch(html,/Ghi nhận kết quả kiểm định QA1234567|Bắt đầu booking QA1234567|Hoàn tất di chuyển QA1234567/);
+});

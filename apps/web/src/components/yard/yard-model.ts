@@ -13,77 +13,24 @@ export interface YardSlotAppearance extends YardLegendEntry {
   container?: ContainerVisit;
 }
 
-const SLOT_PALETTE = [
-  { key: 'empty', label: 'Slot trống', background: '#F8FAFC', color: '#334155', border: '#CBD5E1' },
-  {
-    key: 'occupied',
-    label: 'Có container',
-    background: '#2563EB',
-    color: '#FFFFFF',
-    border: '#1D4ED8',
-  },
-  {
-    key: 'maintenance',
-    label: 'Bảo trì / Ngưng dùng',
-    background: '#64748B',
-    color: '#FFFFFF',
-    border: '#475569',
-  },
-  {
-    key: 'reefer',
-    label: 'Slot lạnh trống (Reefer)',
-    background: '#06B6D4',
-    color: '#083344',
-    border: '#0891B2',
-  },
-] as const satisfies readonly YardLegendEntry[];
-
 export const YARD_PALETTE: Record<YardColorMode, readonly YardLegendEntry[]> = {
-  SLOT: SLOT_PALETTE,
+  SLOT: [
+    { key: 'empty', label: 'Slot trống', background: '#86EFAC', color: '#14532D', border: '#4ADE80' },
+    { key: 'reefer', label: 'Slot lạnh trống (Reefer)', background: '#5EEAD4', color: '#134E4A', border: '#2DD4BF' },
+    { key: 'maintenance', label: 'Bảo trì / Ngưng dùng', background: '#94A3B8', color: '#0F172A', border: '#64748B' },
+    { key: 'occupied', label: 'Có container', background: '#3B82F6', color: '#FFFFFF', border: '#2563EB' },
+  ],
   STATE: [
-    ...SLOT_PALETTE,
-    {
-      key: 'in-yard',
-      label: 'Trong bãi',
-      background: '#16A34A',
-      color: '#FFFFFF',
-      border: '#15803D',
-    },
-    {
-      key: 'hold',
-      label: 'Đang giữ (Hold)',
-      background: '#DC2626',
-      color: '#FFFFFF',
-      border: '#B91C1C',
-    },
-    {
-      key: 'unverified',
-      label: 'Holds chưa kiểm tra',
-      background: '#E2E8F0',
-      color: '#334155',
-      border: '#94A3B8',
-    },
-    {
-      key: 'inspection',
-      label: 'Đang kiểm định',
-      background: '#EAB308',
-      color: '#422006',
-      border: '#CA8A04',
-    },
-    {
-      key: 'gate-pass',
-      label: 'Đã cấp Phiếu ra cổng',
-      background: '#7C3AED',
-      color: '#FFFFFF',
-      border: '#6D28D9',
-    },
-    {
-      key: 'stripped',
-      label: 'Rút hàng xong',
-      background: '#2563EB',
-      color: '#FFFFFF',
-      border: '#1D4ED8',
-    },
+    { key: 'empty', label: 'Slot trống', background: '#86EFAC', color: '#14532D', border: '#4ADE80' },
+    { key: 'reefer', label: 'Trống – có điện lạnh', background: '#86EFAC', color: '#14532D', border: '#4ADE80' },
+    { key: 'maintenance', label: 'Bảo trì / Ngưng dùng', background: '#94A3B8', color: '#0F172A', border: '#64748B' },
+    { key: 'occupied', label: 'Có container (chưa rõ trạng thái)', background: '#93C5FD', color: '#1E3A8A', border: '#60A5FA' },
+    { key: 'in-yard', label: 'Trong bãi', background: '#3B82F6', color: '#FFFFFF', border: '#2563EB' },
+    { key: 'hold', label: 'Đang giữ (Hold)', background: '#EF4444', color: '#FFFFFF', border: '#DC2626' },
+    { key: 'unverified', label: 'Holds chưa kiểm tra', background: '#E2E8F0', color: '#334155', border: '#94A3B8' },
+    { key: 'inspection', label: 'Đang kiểm định', background: '#FACC15', color: '#713F12', border: '#EAB308' },
+    { key: 'gate-pass', label: 'Đã cấp Phiếu ra cổng', background: '#8B5CF6', color: '#FFFFFF', border: '#7C3AED' },
+    { key: 'stripped', label: 'Rút hàng xong', background: '#F97316', color: '#FFFFFF', border: '#EA580C' },
   ],
 };
 
@@ -108,7 +55,7 @@ export function getSlotAppearance(
         (item) =>
           item.containerVisitId === visitId &&
           item.status === 'COMPLETED' &&
-          item.result === 'HOLD',
+          item.result === 'HOLD' && !item.holdResolution,
       )),
   );
   const occupied = Boolean(visitId || slot.occupiedByContainerNumber);

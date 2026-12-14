@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { WorkQueueTask, TaskUrgency } from '../types';
 import {
@@ -7,11 +7,17 @@ import {
   ArrowRight,
   Filter,
   CheckCircle2,
+  AlertTriangle,
 } from 'lucide-react';
+import { canAccessWebTab } from '../services/permissions';
 import { taskDestination, type NavigationContext } from '../navigation';
+import { groupWorkQueue } from '../services/workflow';
 import { useViewQueryState } from '../context/useViewQueryState';
 import { CollectionState, ConfirmedResourceValue } from './CollectionState';
-import { NavTabId } from './Sidebar';
+import type { NavTabId } from '../navigation-modules';
+import { SavedFilterBar } from './SavedFilterBar';
+import { ExportButton } from './ExportButton';
+import type { UserSavedFilter } from '../services/api/saved-filters.service';
 
 interface WorkQueueViewProps {
   onNavigate: (tab: NavTabId, contextId?: string, context?: NavigationContext) => void;
@@ -26,12 +32,35 @@ export const WorkQueueView: React.FC<WorkQueueViewProps> = ({
   const [taskTypeFilter, setTaskTypeFilter] = useViewQueryState('work-queue', 'type', 'ALL');
   const [filterMyRoleOnly, setFilterMyRoleOnly] = useState<boolean>(false);
 
+  const [page,setPage] = useState(1);
+  useEffect(() => {setPage(1);},[urgencyFilter,taskTypeFilter,filterMyRoleOnly]);
+
+  const [activeFilterId, setActiveFilterId] = useState<string | null>(null);
+  const currentFilter: Record<string, unknown> = {
+    urgency: urgencyFilter,
+    type: taskTypeFilter,
+    myRoleOnly: filterMyRoleOnly,
+  };
+  const applyFilter = (f: UserSavedFilter) => {
+    const j = f.filterJson as Record<string, unknown>;
+    if (typeof j['urgency'] === 'string') setUrgencyFilter(j['urgency']);
+    if (typeof j['type'] === 'string') setTaskTypeFilter(j['type']);
+    if (typeof j['myRoleOnly'] === 'boolean') setFilterMyRoleOnly(j['myRoleOnly']);
+    setActiveFilterId(f.id);
+  };
+
   const filteredTasks = workQueue.filter((task) => {
     if (urgencyFilter !== 'ALL' && task.urgency !== urgencyFilter) return false;
     if (taskTypeFilter !== 'ALL' && task.taskType !== taskTypeFilter) return false;
     if (filterMyRoleOnly && !task.assignedRoles.some(role => (currentUser.roleCodes ?? [currentUser.role]).includes(role))) return false;
     return true;
   });
+
+  const { troubleTasks, otherTasks } = groupWorkQueue(filteredTasks);
+  const pageSize = 25;
+  const pageCount = Math.max(1, Math.ceil(otherTasks.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = otherTasks.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const getUrgencyBadge = (urgency: TaskUrgency) => {
     switch (urgency) {
@@ -66,7 +95,7 @@ export const WorkQueueView: React.FC<WorkQueueViewProps> = ({
         </div>
 
         {/* Quick Urgency counters */}
-        <div className="flex items-center space-x-2 text-xs text-slate-500">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
           <ConfirmedResourceValue resource="workQueue">
           <div className="px-3 py-1 bg-rose-50 border border-rose-200 rounded-lg text-xs">
             <span className="text-rose-700 font-bold">{workQueue.filter((t) => t.urgency === 'OVERDUE').length}</span> Quá hạn
@@ -78,6 +107,15 @@ export const WorkQueueView: React.FC<WorkQueueViewProps> = ({
             <span className="text-blue-600 font-bold">{workQueue.length}</span> Tổng việc
           </div>
           </ConfirmedResourceValue>
+          <ExportButton
+            label="Xuất CSV"
+            path="/work-queue/export"
+            params={{
+              urgency: urgencyFilter !== 'ALL' ? urgencyFilter : undefined,
+              type: taskTypeFilter !== 'ALL' ? taskTypeFilter : undefined,
+            }}
+            filename={`cong-viec-${new Date().toISOString().slice(0, 10)}.csv`}
+          />
         </div>
       </div>
 
@@ -110,9 +148,11 @@ export const WorkQueueView: React.FC<WorkQueueViewProps> = ({
             <option value="ALL">Tất cả loại nghiệp vụ</option>
             <option value="GATE_IN">Tiếp nhận vào cổng (Gate-in)</option>
             <option value="YARD_ASSIGN">Xếp vị trí bãi (Yard Assign)</option>
+            <option value="YARD_OPERATIONS">Tác nghiệp tại bãi</option>
             <option value="BILLING">Thu phí dịch vụ (Billing)</option>
             <option value="GATE_OUT">Xác nhận ra cổng (Gate-out)</option>
             <option value="HANDOVER_REVIEW">Duyệt bàn giao đối tác (Review POD)</option>
+            <option value="TROUBLE_CASE">Duyệt sự cố chốt chặn</option>
           </select>
 
           <label className="flex items-center space-x-2 cursor-pointer ml-2 text-slate-700 select-none">
@@ -131,9 +171,72 @@ export const WorkQueueView: React.FC<WorkQueueViewProps> = ({
         </span>
       </div>
 
+      {/* Saved Filter Bar */}
+      <div className="bg-white px-4 py-2 rounded-xl border border-slate-200 shadow-xs">
+        <SavedFilterBar
+          view="work-queue"
+          currentFilter={currentFilter}
+          activeFilterId={activeFilterId}
+          onApply={applyFilter}
+          onClear={() => setActiveFilterId(null)}
+        />
+      </div>
+
       {/* Task List */}
       <div className="space-y-3">
         <CollectionState resource="workQueue" count={filteredTasks.length} total={workQueue.length} filtered={urgencyFilter !== 'ALL' || taskTypeFilter !== 'ALL' || filterMyRoleOnly} onClear={() => { setUrgencyFilter('ALL'); setTaskTypeFilter('ALL'); setFilterMyRoleOnly(false); }} />
+        {troubleTasks.length > 0 ? (
+          <section
+            aria-labelledby="work-queue-trouble-title"
+            className="space-y-3 rounded-xl border border-amber-300 bg-amber-50/60 p-4"
+          >
+            <div>
+              <h3
+                id="work-queue-trouble-title"
+                className="flex items-center gap-2 text-sm font-bold text-amber-900"
+              >
+                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                {`Duyệt sự cố (${troubleTasks.length})`}
+              </h3>
+              <p className="mt-1 text-xs text-amber-800">
+                Container đang bị chặn tại chốt. Quản lý mở Cổng sự cố để duyệt vượt, hoặc kiểm tra lại sau khi đã xử lý nguyên nhân.
+              </p>
+            </div>
+            {troubleTasks.map((task) => (
+              <div
+                key={task.id}
+                data-testid={`trouble-task-${task.id}`}
+                className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-white p-3 md:flex-row md:items-center md:justify-between"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="pt-1">{getUrgencyBadge(task.urgency)}</div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-slate-900">{task.title}</span>
+                      <span className="rounded-md bg-slate-100 px-2 py-1 font-mono text-xs font-bold text-slate-700">
+                        {task.containerNumber}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-600">{task.subtitle}</p>
+                    <p className="mt-1 flex items-center text-caption text-slate-500">
+                      <Clock className="mr-1 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                      {`Thời hạn: ${task.timeRemainingText}`}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={!canAccessWebTab(currentUser, taskDestination(task).tab)}
+                  onClick={() => handleAction(task)}
+                  className="flex shrink-0 items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <span>Duyệt tại Cổng sự cố</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </section>
+        ) : null}
         {filteredTasks.length === 0 ? (
           <ConfirmedResourceValue resource="workQueue" unavailable={null}>
           <div className="bg-white p-12 text-center rounded-xl border border-slate-200 shadow-xs">
@@ -145,7 +248,7 @@ export const WorkQueueView: React.FC<WorkQueueViewProps> = ({
           </div>
           </ConfirmedResourceValue>
         ) : (
-          filteredTasks.map((task) => (
+          pageRows.map((task) => (
             <div
               key={task.id}
               className={`bg-white p-4 rounded-xl border transition shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4 ${
@@ -180,6 +283,7 @@ export const WorkQueueView: React.FC<WorkQueueViewProps> = ({
 
               <div className="shrink-0 flex items-center space-x-2">
                 <button
+                  disabled={!canAccessWebTab(currentUser,taskDestination(task).tab)}
                   onClick={() => handleAction(task)}
                   className={`px-4 py-2 text-xs font-bold rounded-lg transition shadow-xs flex items-center space-x-2 ${
                     task.urgency === 'OVERDUE'
@@ -195,6 +299,11 @@ export const WorkQueueView: React.FC<WorkQueueViewProps> = ({
           ))
         )}
       </div>
+      {pageCount > 1 && <nav aria-label="Phân trang công việc" className="flex items-center justify-end gap-4 text-sm">
+        <button className="rounded border px-3 py-2 disabled:opacity-50" disabled={currentPage === 1} onClick={()=>setPage(currentPage-1)}>Trang trước</button>
+        <span>Trang {currentPage} / {pageCount}</span>
+        <button className="rounded border px-3 py-2 disabled:opacity-50" disabled={currentPage === pageCount} onClick={()=>setPage(currentPage+1)}>Trang sau</button>
+      </nav>}
     </div>
   );
 };
