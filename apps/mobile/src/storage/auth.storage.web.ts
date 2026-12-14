@@ -1,6 +1,6 @@
 // Browser preview stores the ICD session only for the current tab.
-const ACCESS_TOKEN_KEY = 'icd.accessToken';
-const REFRESH_TOKEN_KEY = 'icd.refreshToken';
+export const ACCESS_TOKEN_KEY = 'icd.accessToken';
+export const REFRESH_TOKEN_KEY = 'icd.refreshToken';
 export const authStorage = {
   async getAccessToken(): Promise<string | null> { return globalThis.sessionStorage?.getItem(ACCESS_TOKEN_KEY) ?? null; },
   async getRefreshToken(): Promise<string | null> { return globalThis.sessionStorage?.getItem(REFRESH_TOKEN_KEY) ?? null; },

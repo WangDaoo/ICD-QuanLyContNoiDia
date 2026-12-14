@@ -11,6 +11,8 @@ import { SurveyHomeScreen } from '../features/yard/screens/SurveyHomeScreen';
 import { ForbiddenScreen } from '../components/ForbiddenScreen';
 import { useAuth } from '../features/auth/hooks/useAuth';
 import { canAccessMobileScreen } from '../features/auth/permissions';
+import { YardWIScreen } from '../features/yard/screens/YardWIScreen';
+import { YardWIDetailScreen } from '../features/yard/screens/YardWIDetailScreen';
 
 import type { YardStackParamList } from './types';
 
@@ -45,6 +47,10 @@ function TerminalYardStack({ initialRoute }: { initialRoute: 'YardHome' | 'Conta
       {canOperateYard || canAccessMobileScreen(user, 'yard.read') ? <>
         <Stack.Screen name="YardOperations" component={YardOperationsScreen} />
         <Stack.Screen name="YardOperationDetail" component={YardOperationDetailScreen} />
+      </> : null}
+      {canAccessMobileScreen(user, 'work_instruction.execute') ? <>
+        <Stack.Screen name="YardWI" component={YardWIScreen} />
+        <Stack.Screen name="YardWIDetail" component={YardWIDetailScreen} />
       </> : null}
     </Stack.Navigator>
   );

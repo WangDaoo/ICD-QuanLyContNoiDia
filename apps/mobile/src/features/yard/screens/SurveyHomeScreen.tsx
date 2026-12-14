@@ -69,13 +69,13 @@ export function SurveyHomeScreen() {
     return !next.containerNo && !next.notes;
   };
   const submit = async () => {
-    if (busy || !canInspect) return;
+    if (busy || !user || !canInspect) return;
     setError('');
     setSuccess('');
     if (!validateFields()) return;
     setBusy(true);
     try {
-      const response = await containerApi.search(containerNo.trim().toUpperCase());
+      const response = await containerApi.exactVisits(containerNo.trim().toUpperCase(), 'IN_YARD');
       const matches = response.data.filter(
         (row) =>
           row.container.containerNumber === containerNo.trim().toUpperCase() &&
@@ -83,7 +83,7 @@ export function SurveyHomeScreen() {
       );
       if (matches.length !== 1)
         throw new Error('Cần một lượt container đang ở bãi để ghi nhận giám định.');
-      await yardApi.requestInspection(matches[0].id, {
+      await yardApi.requestInspection(user, matches[0].id, {
         inspectionType,
         notes:
           (inspectionType === 'DAMAGE_SURVEY' ? 'Mức độ: ' + severity + '. ' : '') + notes.trim(),

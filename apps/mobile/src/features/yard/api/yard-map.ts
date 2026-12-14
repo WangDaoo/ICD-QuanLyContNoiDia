@@ -152,7 +152,7 @@ export function getYardSlotAppearance(
   else if (
     activeHolds.length ||
     visitInspections.some(
-      (inspection) => inspection.status === 'COMPLETED' && inspection.result === 'HOLD',
+      (inspection) => inspection.status === 'COMPLETED' && inspection.result === 'HOLD' && !inspection.holdResolution,
     )
   )
     key = 'hold';

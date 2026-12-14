@@ -62,6 +62,8 @@ function screenFixture(file, overrides = {}, exportName) {
     '../theme/ThemeProvider': { useTheme: () => ({ theme, mode: 'LIGHT', toggleTheme() {} }) },
     '../features/auth/hooks/useAuth': { useAuth: () => ({ user }) },
     '../../../components/ScreenLayout': components,
+    '../../../components/VisitEvidence': {VisitEvidence: 'VisitEvidence'},
+    '../../../components/FieldPhoto': {FieldPhoto: 'FieldPhoto'},
     '../../../components/SelectField': { SelectField: 'SelectField' },
     '../../../components/PrimaryButton': { PrimaryButton: 'PrimaryButton' },
     '../../../components/ActionDialog': { ActionDialog: 'ActionDialog' },

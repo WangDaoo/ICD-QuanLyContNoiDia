@@ -14,6 +14,7 @@ export type MainTabParamList = {
   LookupTab: NavigatorScreenParams<YardStackParamList> | undefined;
   SurveyTab: NavigatorScreenParams<YardStackParamList> | undefined;
   MonitorTab: undefined;
+  RepairTab: NavigatorScreenParams<RepairStackParamList> | undefined;
 };
 
 export type WorkQueueStackParamList = {
@@ -24,10 +25,18 @@ export type GateStackParamList = {
   GateInScan: { openScanner?: boolean } | undefined;
   GateInForm: {
     visitId: string;
+    containerNumber?: string;
   };
   GateInSuccess: {
     visitId: string;
     containerNumber: string;
+  };
+  GateInBlocked: {
+    visitId: string;
+    containerNumber: string;
+    stage: 'GATE_IN' | 'GATE_PASS' | 'GATE_OUT';
+    message: string;
+    failures: Array<{ code: string; message: string; overridable: boolean; troubleCaseId: string | null }>;
   };
   GatePassScan: { openScanner?: boolean } | undefined;
   GateOutConfirm: {
@@ -35,6 +44,12 @@ export type GateStackParamList = {
     qrToken: string;
     gatePassId?: string;
     containerNo?: string;
+  };
+  DamageEntry: {
+    visitId: string;
+    containerNumber: string;
+    eirType: 'GATE_IN' | 'GATE_OUT';
+    eirRecordId?: string;
   };
 };
 
@@ -56,6 +71,13 @@ export type YardStackParamList = {
     visitId?: string;
     operationType?: 'MOVEMENT' | 'INSPECTION' | 'BOOKING';
   };
+  YardWI: { visitId?: string } | undefined;
+  YardWIDetail: { workInstructionId: string; visitId?: string };
+};
+
+export type RepairStackParamList = {
+  RepairHome: undefined;
+  RepairEstimateDetail: { estimateId: string };
 };
 
 export type WorkQueueTask = {
@@ -65,6 +87,7 @@ export type WorkQueueTask = {
   operationType?: 'MOVEMENT' | 'INSPECTION' | 'BOOKING';
   containerNo?: string;
   urgency: 'OVERDUE' | 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'NORMAL';
+  status?: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
   title?: string;
   subtitle?: string;
   timeInfo?: string;

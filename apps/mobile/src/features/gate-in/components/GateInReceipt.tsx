@@ -1,6 +1,7 @@
+import { FieldPhoto } from '../../../components/FieldPhoto';
 import { displayCode } from '../../../presentation/labels';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Text, TouchableOpacity, View } from 'react-native';
 import { Search, Scan } from 'lucide-react-native';
 import { CodeScanner } from '../../../components/CodeScanner';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
@@ -23,6 +24,7 @@ import {
 } from '../api/gate-in.validation';
 import { useApiConnection } from '../../../services/api/ApiConnectionProvider';
 import { TruckArrival } from './TruckArrival';
+import { parseCheckpointFailure } from '../../workflow/workflow-display';
 import type { GateStackParamList } from '../../../navigation/types';
 
 export function GateInReceipt({
@@ -37,6 +39,8 @@ export function GateInReceipt({
   const styles = useFieldStyles();
   const focused = useIsFocused();
   const { online } = useApiConnection();
+  const [photo, setPhoto] = useState('');
+  const [received, setReceived] = useState(false);
   const [camera, setCamera] = useState(false);
   const [containerNo, setContainerNo] = useState('');
   const [visitId, setVisitId] = useState(initialVisitId || '');
@@ -44,7 +48,7 @@ export function GateInReceipt({
   const [truckVisitId, setTruckVisitId] = useState('');
   const [seal, setSeal] = useState('');
   const [weight, setWeight] = useState('');
-  const [condition, setCondition] = useState('GOOD');
+  const [condition, setCondition] = useState('SOUND');
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -61,10 +65,11 @@ export function GateInReceipt({
   }, [openScanner, focused, navigation]);
   const clearReceipt = useCallback(() => {
     setContext(null);
+    setPhoto('');setReceived(false);
     setTruckVisitId('');
     setSeal('');
     setWeight('');
-    setCondition('GOOD');
+    setCondition('SOUND');
     setNotes('');
   }, []);
   const loadContext = useCallback(async (id: string, generation: number) => {
@@ -178,20 +183,42 @@ export function GateInReceipt({
     setBusy(true);
     setError('');
     try {
-      await gateInApi.confirm(visitId, {
+      const raw = await gateInApi.confirm(visitId, {
         truckVisitId,
         actualSeal: seal.trim().toUpperCase(),
         actualWeight: weight.trim() ? Number(weight) : undefined,
         conditionCode: condition,
         conditionNotes: notes.trim() || undefined,
       });
+      const result = unwrapData(raw);
       setConfirmOpen(false);
+      if (result.nextAction === 'TROUBLE_GATE') {
+        Alert.alert(
+          'Hàng bị giữ',
+          'Container có lệnh giữ hàng. Vui lòng chuyển xe sang cổng kiểm soát đặc biệt.',
+          [{ text: 'Đã hiểu', onPress: () => navigation.replace('GateInSuccess', { visitId, containerNumber: context!.containerVisit.container.containerNumber }) }],
+        );
+        return;
+      }
+      if (photo) { setReceived(true); return; }
       navigation.replace('GateInSuccess', {
         visitId,
-        containerNumber: context.containerVisit.container.containerNumber,
+        containerNumber: context!.containerVisit.container.containerNumber,
       });
     } catch (err) {
       setConfirmOpen(false);
+      const blocked = parseCheckpointFailure(err);
+      if (blocked) {
+        setError(blocked.message);
+        navigation.navigate('GateInBlocked', {
+          visitId,
+          containerNumber: context?.containerVisit.container.containerNumber ?? visitId,
+          stage: blocked.stage,
+          message: blocked.message,
+          failures: blocked.failures,
+        });
+        return;
+      }
       setError(err instanceof Error ? err.message : 'Không thể xác nhận gate-in.');
     } finally {
       setBusy(false);
@@ -201,6 +228,11 @@ export function GateInReceipt({
   const blocker = context ? getGateInBlocker(context) : null;
   const eligibleTrucks = context ? getEligibleGateInTrucks(context.eligibleTruckVisits) : [];
   const editable = !!context && !busy && !blocker && online !== false;
+  if (received && context) return <Card title="Biên nhận tiếp nhận">
+    <Notice success message="Máy chủ đã xác nhận nhập cổng. Bạn có thể lưu ảnh seal." />
+    <FieldPhoto key={visitId} kind="gate-in" targetId={visitId} committed photo={photo} onChange={setPhoto} />
+    <PrimaryButton title="Tiếp tục" onPress={() => navigation.replace('GateInSuccess',{visitId,containerNumber:context.containerVisit.container.containerNumber})} />
+  </Card>;
   return (
     <Card title="Thông tin nhập cổng">
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: theme.spacing.sm }}>
@@ -332,10 +364,10 @@ export function GateInReceipt({
         label="Tình trạng vỏ container"
         value={condition}
         options={[
-          { value: 'GOOD', label: 'Vỏ tốt, seal nguyên' },
-          { value: 'DAMAGED', label: 'Vỏ hư hỏng' },
-          { value: 'DIRTY', label: 'Vỏ bẩn' },
-          { value: 'SEAL_BROKEN', label: 'Seal bị đứt' },
+          { value: 'SOUND', label: 'Vỏ tốt (Sound)' },
+          { value: 'MINOR_DAMAGE', label: 'Hư hỏng nhẹ / bẩn' },
+          { value: 'MAJOR_DAMAGE', label: 'Hư hỏng nặng' },
+          { value: 'NOT_SUITABLE_FOR_USE', label: 'Không đủ điều kiện sử dụng' },
         ]}
         onChange={setCondition}
         disabled={!editable}
@@ -348,6 +380,7 @@ export function GateInReceipt({
         placeholder="Ghi nhận bất thường / seal lệch hồ sơ"
         editable={editable}
       />
+      {context && (editable || context.alreadyReceived) ? <FieldPhoto key={visitId} kind="gate-in" targetId={visitId} committed={context.alreadyReceived} photo={photo} onChange={setPhoto} disabled={busy} /> : null}
       {blocker ? <Notice message={blocker} /> : null}
       {context && !truckVisitId ? (
         <Text style={styles.muted}>Cần chọn xe đã đến cổng hoặc đang tiếp nhận container.</Text>

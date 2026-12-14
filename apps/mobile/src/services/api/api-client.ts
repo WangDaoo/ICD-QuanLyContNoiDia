@@ -25,6 +25,8 @@ type RequestOptions = {
   body?: unknown;
   auth?: boolean;
   retryUnauthorized?: boolean;
+  timeoutMs?: number;
+  idempotencyKey?: string;
 };
 
 type RefreshResponse = {
@@ -35,6 +37,8 @@ type RefreshResponse = {
 
 let refreshPromise: Promise<string | null> | null = null;
 let sessionGeneration = 0;
+
+export function currentApiSession(): number { return sessionGeneration; }
 
 export function invalidateApiSession(): void {
   sessionGeneration++;
@@ -66,14 +70,29 @@ async function parseResponse(response: Response): Promise<unknown> {
   }
 }
 
-async function fetchApiResponse(url: string, options: RequestInit): Promise<Response> {
+async function fetchApiResponse(url: string, options: RequestInit, timeoutMs = 15_000, businessWrite = false) {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error('timeout'));
+    }, timeoutMs);
+  });
   try {
-    const response = await fetch(url, options);
+    const received = await Promise.race([deadline, (async () => {
+      const response = await fetch(url, { ...options, signal: controller.signal });
+      return { response, responseBody: await parseResponse(response) };
+    })()]);
     connectionGate.reportRequest(true);
-    return response;
+    return received;
   } catch {
     connectionGate.reportRequest(false);
+    if (businessWrite) throw new TypeError('Chưa xác định kết quả. Kiểm tra hồ sơ trên máy chủ trước khi gửi lại.');
+    if (controller.signal.aborted) throw new TypeError('Máy chủ chưa trả lời trong thời hạn chờ. Kiểm tra mạng và thử lại.');
     throw new TypeError('Không kết nối được máy chủ. Kiểm tra mạng và thử lại.');
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -93,7 +112,7 @@ async function refreshAccessToken(): Promise<string | null> {
       return null;
     }
 
-    const response = await fetchApiResponse(`${API_BASE_URL}/auth/refresh`, {
+    const { response, responseBody } = await fetchApiResponse(`${API_BASE_URL}/auth/refresh`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -110,10 +129,10 @@ async function refreshAccessToken(): Promise<string | null> {
         unauthorizedHandler?.();
         return null;
       }
-      throw new ApiError(response.status, await parseResponse(response));
+      throw new ApiError(response.status, responseBody);
     }
 
-    const result = getApiPayload<RefreshResponse>(await response.json());
+    const result = getApiPayload(responseBody) as RefreshResponse;
     if (generation !== sessionGeneration) return null;
 
     await authStorage.setTokens(result.accessToken, result.refreshToken);
@@ -138,7 +157,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     Accept: 'application/json',
   };
 
-  if (body !== undefined) {
+  if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
+
+  const multipart = typeof FormData !== 'undefined' && body instanceof FormData;
+  if (body !== undefined && !multipart) {
     headers['Content-Type'] = 'application/json';
   }
 
@@ -151,13 +173,12 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
   if (auth && generation !== sessionGeneration) throw new Error('Phiên đăng nhập đã kết thúc.');
 
-  const response = await fetchApiResponse(`${API_BASE_URL}${path}`, {
+  const { response, responseBody } = await fetchApiResponse(`${API_BASE_URL}${path}`, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+    body: multipart ? body : body === undefined ? undefined : JSON.stringify(body),
+  }, options.timeoutMs, method !== 'GET' && auth && !path.startsWith('/auth/'));
 
-  const responseBody = await parseResponse(response);
   if (auth && generation !== sessionGeneration) throw new Error('Phiên đăng nhập đã kết thúc.');
   // A signed Gate Pass is a business credential, separate from the user's session.
   const invalidGatePass = isGatePassTokenError(responseBody);
@@ -188,9 +209,10 @@ export const apiClient = {
     return apiRequest<T>(path);
   },
 
-  post<T>(path: string, body?: unknown) {
+  post<T>(path: string, body?: unknown, idempotencyKey?: string) {
     return apiRequest<T>(path, {
       method: 'POST',
+      idempotencyKey,
       body,
     });
   },

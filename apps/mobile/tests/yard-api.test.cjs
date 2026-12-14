@@ -19,7 +19,7 @@ test('yard assignment forwards the backend recommendation context and actual slo
 test('inspection list consumes the backend items envelope without crashing the survey screen', async () => {
   const filename = path.resolve(__dirname,'../src/features/yard/api/yard.api.ts');
   const loaded = new Module(filename,module);
-  loaded.require = () => ({apiClient:{get:async () => ({items:[{id:'inspection',status:'PENDING'}],meta:{total:1}})}});
+  loaded.require = name => name.includes('command-retry') ? {runRetryableCommand: (_u,_p,_b,send) => send('stable')} : ({currentApiSession:()=>1,apiClient:{get:async () => ({items:[{id:'inspection',status:'PENDING'}],meta:{total:1}})}});
   loaded._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,filename);
   assert.deepEqual(await loaded.exports.yardApi.inspections(), [{id:'inspection',status:'PENDING'}]);
 });
@@ -28,11 +28,11 @@ test('survey requests use the canonical visit inspection route and preserve repo
   const calls = [];
   const filename = path.resolve(__dirname,'../src/features/yard/api/yard.api.ts');
   const loaded = new Module(filename,module);
-  loaded.require = () => ({apiClient:{post:async (...args) => { calls.push(args); return {id:'inspection'}; }}});
+  loaded.require = name => name.includes('command-retry') ? {runRetryableCommand: (_u,_p,_b,send) => send('stable')} : ({currentApiSession:()=>1,apiClient:{post:async (...args) => { calls.push(args); return {id:'inspection',containerVisitId:'actual-visit'}; }}});
   loaded._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,filename);
   assert.equal(typeof loaded.exports.yardApi.requestInspection, 'function');
-  await loaded.exports.yardApi.requestInspection('actual-visit', {inspectionType:'DAMAGE_SURVEY',notes:'Mức độ: Nặng. Vách trái lõm.'});
-  assert.deepEqual(calls, [['/containers/actual-visit/inspections', {inspectionType:'DAMAGE_SURVEY',notes:'Mức độ: Nặng. Vách trái lõm.'}]]);
+  await loaded.exports.yardApi.requestInspection({id:'u',icdId:'i'},'actual-visit', {inspectionType:'DAMAGE_SURVEY',notes:'Mức độ: Nặng. Vách trái lõm.'});
+  assert.deepEqual(calls, [['/containers/actual-visit/inspections', {inspectionType:'DAMAGE_SURVEY',notes:'Mức độ: Nặng. Vách trái lõm.'}, 'stable']]);
 });
 
 test('moving an already placed container creates a movement command instead of initial assignment', async () => {

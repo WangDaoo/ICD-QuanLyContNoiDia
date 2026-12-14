@@ -54,9 +54,9 @@ export function YardOperationsScreen() {
     setConfirm(true);
   };
   const create = async () => {
-    const date = parsedDate();if (!canBook || busy || !visitId || !date) return;
+    const date = parsedDate();if (!user || !canBook || busy || !visitId || !date) return;
     setBusy(true);setError('');
-    try {const operation = await yardApi.createBooking(visitId,{bookingType,scheduledAt:date.toISOString(),conditionNotes:notes.trim() || undefined});setConfirm(false);setNotes('');navigation.navigate('YardOperationDetail',{operationId:operation.id,operationType:'BOOKING',visitId});}
+    try {const operation = await yardApi.createBooking(user, visitId,{bookingType,scheduledAt:date.toISOString(),conditionNotes:notes.trim() || undefined});setConfirm(false);setNotes('');navigation.navigate('YardOperationDetail',{operationId:operation.id,operationType:'BOOKING',visitId});}
     catch(err) {setError(err instanceof Error ? err.message : 'Không tạo được lịch tác nghiệp.');}
     finally {setBusy(false);}
   };

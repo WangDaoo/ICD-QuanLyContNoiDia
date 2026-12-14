@@ -9,6 +9,7 @@ type InspectionDisplay = {
 export function getInspectionDisplay(inspection: {
   status: string;
   result?: string | null;
+  holdResolution?: { resolvedAt: string; resolvedById: string; reason: string } | null;
 }): InspectionDisplay {
   switch (inspection.status) {
     case 'PENDING':
@@ -20,6 +21,11 @@ export function getInspectionDisplay(inspection: {
     case 'COMPLETED':
       switch (inspection.result) {
         case 'HOLD':
+          if (inspection.holdResolution) return {
+            statusLabel: 'Hoàn tất',
+            variant: 'neutral',
+            resultLabel: 'HOLD · Đã giải tỏa; giữ nguyên lịch sử kiểm định.',
+          };
           return {
             statusLabel: 'Hoàn tất',
             variant: 'danger',

@@ -4,6 +4,8 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { GateInScanScreen } from '../features/gate-in/screens/GateInScanScreen';
 import { GateInFormScreen } from '../features/gate-in/screens/GateInFormScreen';
 import { GateInSuccessScreen } from '../features/gate-in/screens/GateInSuccessScreen';
+import { DamageEntryScreen } from '../features/gate-in/screens/DamageEntryScreen';
+import { GateInBlockedScreen } from '../features/gate-in/screens/GateInBlockedScreen';
 import { GatePassScanScreen } from '../features/gate-out/screens/GatePassScanScreen';
 import { GateOutConfirmScreen } from '../features/gate-out/screens/GateOutConfirmScreen';
 import { ForbiddenScreen } from '../components/ForbiddenScreen';
@@ -33,6 +35,8 @@ export function GateNavigator() {
           <Stack.Screen name="GateInScan" component={GateInScanScreen} />
           <Stack.Screen name="GateInForm" component={GateInFormScreen} />
           <Stack.Screen name="GateInSuccess" component={GateInSuccessScreen} />
+          <Stack.Screen name="DamageEntry" component={DamageEntryScreen} />
+          <Stack.Screen name="GateInBlocked" component={GateInBlockedScreen} />
         </>
       ) : null}
       {canGateOut ? (

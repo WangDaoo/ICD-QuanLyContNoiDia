@@ -9,6 +9,7 @@ export type ApiWorkQueueItem = {
   title?: string;
   description?: string;
   urgency: string;
+  status?: string;
   dueAt?: string;
   minutesRemaining?: number;
   metadata?: { containerVisitId?: string; licensePlate?: string };
@@ -30,6 +31,7 @@ export function mapWorkQueueItem(item: ApiWorkQueueItem): WorkQueueTask | null {
     title: item.title,
     subtitle: item.description,
     urgency: (['OVERDUE', 'CRITICAL', 'HIGH', 'MEDIUM', 'NORMAL'].includes(item.urgency) ? item.urgency as WorkQueueTask['urgency'] : 'NORMAL'),
+    status: (['PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'].includes(item.status ?? '') ? item.status as WorkQueueTask['status'] : 'PENDING'),
     timeInfo: typeof item.minutesRemaining === 'number' ? (item.minutesRemaining < 0 ? `Quá hạn ${Math.abs(item.minutesRemaining)} phút` : `Còn ${item.minutesRemaining} phút`) : undefined,
   };
 }

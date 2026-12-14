@@ -15,7 +15,7 @@ export function resolveMobileLink(raw: string, user: Pick<AuthUser, 'permissionC
     const principal = user as AuthUser;
     if (kind === 'container' && canAccessMobileScreen(principal, 'container.read')) return { screen: 'LookupTab', params: { screen: 'ContainerDetail', params: { visitId: id } } };
     if (kind === 'gate-in' && canAccessMobileScreen(principal, 'gate.in')) return { screen: 'GateTab', params: { screen: 'GateInForm', params: { visitId: id } } };
-    if (['inspection', 'movement', 'booking'].includes(kind) && hasAnyPermission(principal, ['yard.read'])) {
+    if (['inspection', 'movement', 'booking'].includes(kind) && hasAnyPermission(principal, ['yard.read', 'yard.move', 'yard.inspect', 'yard.booking'])) {
       return { screen: 'YardTab', params: { screen: 'YardOperationDetail', params: { operationId: id, operationType: kind === 'inspection' ? 'INSPECTION' : kind === 'movement' ? 'MOVEMENT' : 'BOOKING' } } };
     }
     return null;

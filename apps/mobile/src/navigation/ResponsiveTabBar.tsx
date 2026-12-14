@@ -4,7 +4,7 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
 import type { MainTabParamList } from './types';
-const labels: Record<keyof MainTabParamList, string> = { GateTab: 'Cổng', YardTab: 'Bãi', SurveyTab: 'Giám định', LookupTab: 'Tra cứu', WorkQueueTab: 'Việc ca', MonitorTab: 'Điều phối' };
+const labels: Record<keyof MainTabParamList, string> = { GateTab: 'Cổng', YardTab: 'Bãi', SurveyTab: 'Giám định', LookupTab: 'Tra cứu', WorkQueueTab: 'Việc ca', MonitorTab: 'Điều phối', RepairTab: 'Sửa chữa' };
 
 export function ResponsiveTabBar({ state, descriptors, navigation, visibleTabs }: BottomTabBarProps & { visibleTabs: Array<keyof MainTabParamList> }) {
   const { theme } = useTheme();

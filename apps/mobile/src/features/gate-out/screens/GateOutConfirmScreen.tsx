@@ -1,3 +1,4 @@
+import { FieldPhoto } from '../../../components/FieldPhoto';
 import { displayCode } from '../../../presentation/labels';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text } from 'react-native';
@@ -36,11 +37,13 @@ export function GateOutConfirmScreen() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<GateOutReceipt | null>(null);
+  const [photo,setPhoto] = useState('');
   const [holding, setHolding] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const inFlight = useRef(false);
   useEffect(() => {
     let active = true;
+    setPhoto('');
     setScan(null);
     setError(null);
     setReceipt(null);
@@ -151,6 +154,7 @@ export function GateOutConfirmScreen() {
             : null}
         </Card>
       ) : null}
+      {scan?.visitId === params.visitId && (eligible || receipt) ? <FieldPhoto key={params.visitId} kind="gate-out" targetId={params.visitId} committed={!!receipt} photo={photo} onChange={setPhoto} disabled={busy} /> : null}
       {error ? <Notice message={error} /> : null}
       {!receipt ? (
         <>

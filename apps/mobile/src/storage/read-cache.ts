@@ -1,10 +1,10 @@
-export type ReadCacheScope = { userId: string; apiBaseUrl: string; icdId: string };
+export type ReadCacheScope = { userId: string; apiBaseUrl: string; icdId: string; sessionId?: string };
 export type ReadCacheKind = 'work-queue' | 'container' | 'profile';
 export type CachedRead<T> = { data: T; savedAt: number };
 type Storage = { getItem(key: string): Promise<string | null>; setItem(key: string, value: string): Promise<void>; removeItem(key: string): Promise<void>; getAllKeys(): Promise<readonly string[]>; multiRemove(keys: string[]): Promise<void> };
 export const READ_CACHE_TTL = { 'work-queue': 5 * 60000, container: 10 * 60000, profile: 30 * 60000 } as const;
 const PREFIX = 'icd.mobile.read.v1.';
-const partition = (scope: ReadCacheScope) => PREFIX + encodeURIComponent(JSON.stringify([scope.userId, scope.apiBaseUrl.replace(/\/+$/, ''), scope.icdId])) + '.';
+const partition = (scope: ReadCacheScope) => PREFIX + encodeURIComponent(JSON.stringify([scope.userId, scope.apiBaseUrl.replace(/\/+$/, ''), scope.icdId, ...(scope.sessionId ? [scope.sessionId] : [])])) + '.';
 export function createReadCache(storage: Storage, now: () => number = Date.now) {
   const generations = new Map<string, number>();
   const mutations = new Map<string, Promise<void>>();

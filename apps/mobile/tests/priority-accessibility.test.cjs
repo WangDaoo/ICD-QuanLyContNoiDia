@@ -58,6 +58,7 @@ function fixture({ dark = false, width = 411, fontScale = 1, permissionCodes = [
       if (name.includes('/screens/') && !name.endsWith('/MoreScreen')) return new Proxy({}, { get: (_, key) => key });
       if (name.endsWith('/GateNavigator')) return { GateNavigator: 'GateNavigator' };
       if (name.endsWith('/YardNavigator')) return { YardNavigator: 'YardNavigator', LookupNavigator: 'LookupNavigator', SurveyNavigator: 'SurveyNavigator' };
+      if (name.endsWith('/RepairNavigator')) return { RepairNavigator: 'RepairNavigator' };
       if (name.startsWith('.')) {
         const base = path.resolve(path.dirname(filename), name);
         const resolved = ['', '.ts', '.tsx'].map(ext => base + ext).find(file => fs.existsSync(file) && fs.statSync(file).isFile());

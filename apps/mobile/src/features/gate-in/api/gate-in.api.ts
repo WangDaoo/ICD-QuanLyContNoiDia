@@ -1,3 +1,4 @@
+import { exactVisits } from '../../containers/api/container.api';
 import { apiClient } from '../../../services/api/api-client';
 
 export type GateInContext = {
@@ -118,7 +119,8 @@ export const gateInApi = {
     return apiClient.post(`/containers/${visitId}/gate-in`, input);
   },
 
-  searchContainerVisits(search: string): Promise<unknown> {
-    return apiClient.get(`/containers?search=${encodeURIComponent(search)}&pageSize=20`);
+  async searchContainerVisits(search: string) {
+    const [pending, authorized] = await Promise.all(['PENDING','AUTHORIZED'].map(state => exactVisits(search, state)));
+    return { data: [...new Map([...pending.data, ...authorized.data].map(row => [row.id, row])).values()] };
   },
 };

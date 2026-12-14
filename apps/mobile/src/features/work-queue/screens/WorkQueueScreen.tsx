@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState } from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, Text, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useAuth } from '../../auth/hooks/useAuth';
@@ -18,6 +18,25 @@ import { PrimaryButton } from '../../../components/PrimaryButton';
 import { readCache, cacheScope } from '../../../storage/read-cache-store';
 import { useApiConnection } from '../../../services/api/ApiConnectionProvider';
 import type { MainTabParamList, RootStackParamList, WorkQueueTask } from '../../../navigation/types';
+
+function PulsingDot({ color }: { color: string }) {
+  const pulse = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    const anim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 0.3, duration: 800, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1, duration: 800, useNativeDriver: true }),
+      ]),
+    );
+    anim.start();
+    return () => anim.stop();
+  }, [pulse]);
+  return (
+    <Animated.View
+      style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color, opacity: pulse }}
+    />
+  );
+}
 
 export function WorkQueueScreen() {
   const { theme } = useTheme();
@@ -88,14 +107,29 @@ export function WorkQueueScreen() {
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{([['', 'Mọi ưu tiên'], ['OVERDUE', 'Quá hạn'], ['CRITICAL', 'Sắp đến hạn'], ['HIGH', 'Ưu tiên cao'], ['NORMAL', 'Bình thường']] as const).map(([key,label]) => <TouchableOpacity key={key} accessibilityRole="button" accessibilityState={{selected:urgency === key}} style={fieldStyles.chip} onPress={() => {setUrgency(key);setPage(1);}}><Text style={fieldStyles.value}>{urgency === key ? '✓ ' : ''}{label}</Text></TouchableOpacity>)}</View>
     {feedback ? <Notice message={feedback} /> : null}
     {cachedAt !== null ? <><Text accessibilityLiveRegion="polite" style={fieldStyles.muted}>Dữ liệu đã lưu lúc {new Date(cachedAt).toLocaleString('vi-VN')} có thể đã cũ. Chỉ dùng để xem; kết nối lại và tải mới trước khi thao tác.</Text><PrimaryButton title="Tải lại dữ liệu" variant="secondary" onPress={() => void fetchData()} /></> : null}
-    {loading && !items.length ? <LoadingState /> : error && cachedAt === null ? <ErrorState message={error} onRetry={() => void fetchData()} /> : visibleItems.length === 0 ? <Card><EmptyState title="Không có tác vụ cần xử lý" description="Không có việc phù hợp với bộ lọc và quyền trong ca trực." /></Card> : visibleItems.map(task =>
+    {loading && !items.length ? <LoadingState /> : error && cachedAt === null ? <ErrorState message={error} onRetry={() => void fetchData()} /> : visibleItems.length === 0 ? <Card><EmptyState title="Không có tác vụ cần xử lý" description="Không có việc phù hợp với bộ lọc và quyền trong ca trực." /></Card> : visibleItems.map(task => {
+      const dotColor = task.status === 'IN_PROGRESS' ? theme.colors.info : task.status === 'COMPLETED' ? theme.colors.success : task.status === 'CANCELLED' ? theme.colors.danger : theme.colors.textMuted;
+      const isInProgress = task.status === 'IN_PROGRESS';
+      return (
       <TouchableOpacity accessibilityRole="button" key={`${task.type}-${task.entityId}-${task.visitId ?? ''}`} onPress={() => handleOpenTask(task)}>
-        <Card><View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}><StatusBadge label={task.urgency === 'OVERDUE' ? 'QUÁ HẠN' : task.urgency === 'CRITICAL' ? 'SẮP ĐẾN HẠN' : task.urgency === 'HIGH' ? 'ƯU TIÊN CAO' : 'CHỜ XỬ LÝ'} variant={task.urgency === 'OVERDUE' ? 'danger' : task.urgency === 'CRITICAL' ? 'warning' : 'info'} /><Text style={fieldStyles.muted}>{task.timeInfo}</Text></View>
+        <Card>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {isInProgress
+                ? <PulsingDot color={dotColor} />
+                : <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: dotColor }} />
+              }
+              <StatusBadge label={task.urgency === 'OVERDUE' ? 'QUÁ HẠN' : task.urgency === 'CRITICAL' ? 'SẮP ĐẾN HẠN' : task.urgency === 'HIGH' ? 'ƯU TIÊN CAO' : 'CHỜ XỬ LÝ'} variant={task.urgency === 'OVERDUE' ? 'danger' : task.urgency === 'CRITICAL' ? 'warning' : 'info'} />
+            </View>
+            <Text style={fieldStyles.muted}>{task.timeInfo}</Text>
+          </View>
           <Text style={{ color: theme.colors.info, fontSize: 12, fontWeight: '700' }}>{task.containerNo}</Text>
           <Text style={fieldStyles.value}>{task.title}</Text>{task.licensePlate ? <Text style={fieldStyles.muted}>Xe: {task.licensePlate}</Text> : null}
           <Text style={fieldStyles.muted}>{task.subtitle}</Text><Text style={{ color: theme.colors.info }}>Mở công việc →</Text>
         </Card>
-      </TouchableOpacity>)}
+      </TouchableOpacity>
+      );
+    })}
     {pages > 1 ? <View style={{gap:8}}><Text style={fieldStyles.muted}>Trang {page}/{pages}</Text><PrimaryButton title="Trang trước" variant="secondary" disabled={loading || page <= 1} onPress={() => setPage(value => value - 1)} /><PrimaryButton title="Trang sau" variant="secondary" disabled={loading || page >= pages} onPress={() => setPage(value => value + 1)} /></View> : null}
   </ScreenLayout>;
 }

@@ -70,7 +70,7 @@ test('network failure localizes a POST TypeError, keeps credentials and never re
   try {
     await assert.rejects(
       session.api.apiClient.post('/yard/bookings/booking-1/complete', {}),
-      (error) => error instanceof TypeError && error.message === connectionMessage,
+      (error) => error instanceof TypeError && error.message.includes('Chưa xác định kết quả'),
     );
     assert.deepEqual(requests, [
       { url: 'http://localhost/api/yard/bookings/booking-1/complete', method: 'POST' },
@@ -125,4 +125,22 @@ test('invalid signed Gate Pass returns a business error without refreshing or lo
       global.fetch = previousFetch;
     }
   }
+});
+
+test('deadline also covers a stalled response body and never resends a write', async () => {
+  const session = setup();
+  const previousFetch = global.fetch;
+  let calls = 0;
+  let signal;
+  global.fetch = async (_, init) => {
+    calls++; signal = init.signal;
+    return {ok: true, text: () => new Promise(() => {})};
+  };
+  try {
+    await assert.rejects(session.api.apiRequest('/inspections', {method: 'POST', timeoutMs: 12}),
+      /Chưa xác định kết quả/);
+    assert.equal(calls, 1);
+    assert.ok(signal.aborted);
+    session.assertRetained();
+  } finally {global.fetch = previousFetch;}
 });

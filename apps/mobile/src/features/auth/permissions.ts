@@ -13,7 +13,14 @@ export type MobileScreenPermission =
   | 'container.read'
   | 'billing.manage'
   | 'handover.manage'
-  | 'work_queue.read';
+  | 'work_queue.read'
+  | 'repair.read'
+  | 'repair.create'
+  | 'repair.approve'
+  | 'repair.execute'
+  | 'eir.read'
+  | 'eir.create'
+  | 'work_instruction.execute';
 
 const SCREEN_PERMISSIONS: Record<MobileScreenPermission, string[]> = {
   'gate.in': ['gate_in.create'],
@@ -38,6 +45,13 @@ const SCREEN_PERMISSIONS: Record<MobileScreenPermission, string[]> = {
     'billing.read',
     'handover.read',
   ],
+  'repair.read': ['repair.read'],
+  'repair.create': ['repair.create'],
+  'repair.approve': ['repair.approve'],
+  'repair.execute': ['repair.execute'],
+  'eir.read': ['eir.read'],
+  'eir.create': ['eir.create'],
+  'work_instruction.execute': ['work_instruction.execute', 'yard.move', 'yard.inspect', 'yard.booking'],
 };
 
 const TAB_PERMISSIONS: Record<MobileTabName, MobileScreenPermission[]> = {
@@ -47,6 +61,7 @@ const TAB_PERMISSIONS: Record<MobileTabName, MobileScreenPermission[]> = {
   LookupTab: ['container.read'],
   SurveyTab: ['yard.inspect'],
   MonitorTab: ['yard.read'],
+  RepairTab: ['repair.read', 'repair.create', 'repair.approve', 'repair.execute'],
 };
 
 const TASK_PERMISSIONS: Record<WorkQueueTask['type'], MobileScreenPermission[]> = {
