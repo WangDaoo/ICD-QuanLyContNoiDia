@@ -18,7 +18,7 @@
 - **Main checkout** `D:\Project\Đồ Án 4 +Mobile\icd-management` (gọi tắt `$MAIN`) chỉ được **đọc** cho tới Task 12. Không `git commit`, `stash`, `checkout`, `reset`, `clean`, `restore` ở bất kỳ đâu, không tạo worktree, không `pnpm install`, không migration, không seed.
 - **Thứ tự đợt:** Plan này chạy **sau** khi đợt 2 (Lệnh kho depot) đã hoàn thành trong cùng WT. Task 0 lấy baseline sau khi đợt 2 xong.
 - **File chung không đụng:** `row-tone.ts`, `ConfirmDialog.tsx`, `data-table/*`, `lib/order-deadline.ts`, `types.ts`. Các file này đợt 1 và đợt 2 đã xử lý. Nếu phát hiện cần sửa thêm, ghi rõ trong mục "Sai khác so với spec".
-- **Không commit.** Bước cuối mỗi task là "Checkpoint (không commit)": ghi lại file thay đổi bằng `GIT_INDEX_FILE=D:/tmp/orders-phase3.index git -C "$WT" status --short -- <files của task>`, không gì khác.
+- **Không commit ở worktree.** (Riêng main: commit + push một lần ở Task 12 Step 7, sau khi đã áp patch và kiểm xanh.) Bước cuối mỗi task là "Checkpoint (không commit)": ghi lại file thay đổi bằng `GIT_INDEX_FILE=D:/tmp/orders-phase3.index git -C "$WT" status --short -- <files của task>`, không gì khác.
 - Lệnh shell trong máy người dùng nên có tiền tố `rtk`. Ngoại lệ: `pnpm --filter … typecheck` và lệnh `node … tsx` chạy trực tiếp (rtk làm hỏng đầu ra).
 - **Lệnh chuẩn:**
   - Web test 1 file: `cd "$WT/apps/web" && node ../../node_modules/.pnpm/tsx@4.23.13/node_modules/tsx/dist/cli.mjs --test src/<đường-dẫn-tới-file>`
@@ -567,7 +567,7 @@ Expected: cả hai file xuất hiện dưới dạng mới (chưa có trong inde
 // apps/api/src/modules/manifests/manifest-list.spec.ts
 import 'reflect-metadata';
 
-import { ManifestStatus } from '../../../generated/prisma/client';
+import { ManifestStatus } from '../../generated/prisma/client';
 import { QueryManifestsDto } from './dto/manifest/query-manifests.dto';
 import { ManifestService } from './services/manifest.service';
 
@@ -2609,7 +2609,7 @@ WT="D:/Project/Đồ Án 4 +Mobile/icd-management/.claude/worktrees/bypass-auth-
 GIT_INDEX_FILE=D:/tmp/orders-phase3.index git -C "$WT" status --short -- apps/api/src apps/api/prisma/seed apps/web/src
 ```
 Expected:
-- dòng `M` chỉ ở các file trong Bản đồ file (Modify);
+- dòng có **cột thứ hai `M`** (thường `MM`: cột một là thay đổi sẵn có của WT so với HEAD, đã vào index tạm từ Task 0) chỉ ở các file Modify trong Bản đồ file;
 - dòng `??` là các file Create mới của đợt này; không có file lạ ngoài danh sách.
 
 - [ ] **Step 7: Grep kiểm tra không còn mã cũ**
@@ -2654,7 +2654,7 @@ GIT_INDEX_FILE=D:/tmp/orders-phase3.index git -C "$WT" status --short -- \
 Ghi chú:
 - Dùng index tạm từ Task 0, **không** đụng index thật của worktree, không commit.
 - Chỉ `git add -N` danh sách file Create tường minh.
-- Áp vào main **chỉ** khi người dùng trả lời đồng ý. Ở main: không `commit`, `stash`, `checkout`, `reset`, `clean`, `restore`, không `pnpm install`.
+- Áp vào main **chỉ** khi người dùng trả lời đồng ý. Ở main: chỉ `commit` + `push` ở Step 7 (danh sách file tường minh, theo yêu cầu "xong tới đâu up git tới đó"); không `stash`, `checkout`, `reset`, `clean`, `restore`, không `pnpm install`.
 
 - [ ] **Step 1: Đánh dấu file mới trong index tạm**
 
@@ -2684,11 +2684,27 @@ git add -N -- \
   apps/web/src/components/manifests/ManifestCreateForm.render.test.tsx \
   apps/web/src/components/ManifestsView.render.test.tsx
 git diff --binary --stat -- \
-  apps/api/src/modules/manifests \
+  apps/api/src/modules/manifests/dto/manifest/query-manifests.dto.ts \
+  apps/api/src/modules/manifests/dto/manifest/query-manifests.dto.spec.ts \
+  apps/api/src/modules/manifests/utils/manifest-list-query.util.ts \
+  apps/api/src/modules/manifests/utils/manifest-list-query.util.spec.ts \
+  apps/api/src/modules/manifests/services/manifest.service.ts \
+  apps/api/src/modules/manifests/manifest-list.spec.ts \
   apps/web/src/services/mappers/manifest-row.mapper.ts \
   apps/web/src/services/mappers/manifest-row.mapper.test.ts \
   apps/web/src/services/api/manifests.service.ts \
-  apps/web/src/components/manifests \
+  apps/web/src/components/manifests/manifest-actions.ts \
+  apps/web/src/components/manifests/manifest-actions.test.ts \
+  apps/web/src/components/manifests/manifests-table.tsx \
+  apps/web/src/components/manifests/manifests-table.test.tsx \
+  apps/web/src/components/manifests/manifest-mbl-form.ts \
+  apps/web/src/components/manifests/manifest-mbl-form.test.ts \
+  apps/web/src/components/manifests/manifest-hbl-form.ts \
+  apps/web/src/components/manifests/manifest-hbl-form.test.ts \
+  apps/web/src/components/manifests/ManifestDetail.tsx \
+  apps/web/src/components/manifests/ManifestDetail.render.test.tsx \
+  apps/web/src/components/manifests/ManifestCreateForm.tsx \
+  apps/web/src/components/manifests/ManifestCreateForm.render.test.tsx \
   apps/web/src/components/ManifestsView.tsx \
   apps/web/src/components/ManifestsView.render.test.tsx
 unset GIT_INDEX_FILE
@@ -2696,7 +2712,17 @@ unset GIT_INDEX_FILE
 
 Expected từ `--stat`: chỉ liệt kê các file trong Bản đồ file. Nếu thấy file lạ: dừng, báo người dùng.
 
-- [ ] **Step 2: Xuất patch và kiểm tra**
+- [ ] **Step 2: Xác nhận patch đợt 2 đã áp vào main**
+
+```bash
+MAIN="D:/Project/Đồ Án 4 +Mobile/icd-management"
+# Kiểm file được tạo bởi đợt 2 — phải tồn tại trên main trước khi áp đợt 3
+test -f "$MAIN/apps/web/src/services/mappers/depot-order-row.mapper.ts" && echo "OK: đợt 2 đã áp vào main" || echo "THIẾU: áp patch đợt 2 vào main trước (docs/superpowers/patches/2026-12-13-orders-phase-2.patch)"
+```
+
+Expected: dòng `OK: đợt 2 đã áp vào main`. Nếu `THIẾU`: **dừng ngay** — áp patch đợt 2 vào main trước (xem Task 11 trong plan đợt 2), rồi quay lại bước này.
+
+- [ ] **Step 3: Xuất patch và kiểm tra**
 
 ```bash
 WT="D:/Project/Đồ Án 4 +Mobile/icd-management/.claude/worktrees/bypass-auth-login-bb9019"
@@ -2705,11 +2731,27 @@ cd "$WT"
 mkdir -p docs/superpowers/patches
 export GIT_INDEX_FILE=D:/tmp/orders-phase3.index
 git diff --binary -- \
-  apps/api/src/modules/manifests \
+  apps/api/src/modules/manifests/dto/manifest/query-manifests.dto.ts \
+  apps/api/src/modules/manifests/dto/manifest/query-manifests.dto.spec.ts \
+  apps/api/src/modules/manifests/utils/manifest-list-query.util.ts \
+  apps/api/src/modules/manifests/utils/manifest-list-query.util.spec.ts \
+  apps/api/src/modules/manifests/services/manifest.service.ts \
+  apps/api/src/modules/manifests/manifest-list.spec.ts \
   apps/web/src/services/mappers/manifest-row.mapper.ts \
   apps/web/src/services/mappers/manifest-row.mapper.test.ts \
   apps/web/src/services/api/manifests.service.ts \
-  apps/web/src/components/manifests \
+  apps/web/src/components/manifests/manifest-actions.ts \
+  apps/web/src/components/manifests/manifest-actions.test.ts \
+  apps/web/src/components/manifests/manifests-table.tsx \
+  apps/web/src/components/manifests/manifests-table.test.tsx \
+  apps/web/src/components/manifests/manifest-mbl-form.ts \
+  apps/web/src/components/manifests/manifest-mbl-form.test.ts \
+  apps/web/src/components/manifests/manifest-hbl-form.ts \
+  apps/web/src/components/manifests/manifest-hbl-form.test.ts \
+  apps/web/src/components/manifests/ManifestDetail.tsx \
+  apps/web/src/components/manifests/ManifestDetail.render.test.tsx \
+  apps/web/src/components/manifests/ManifestCreateForm.tsx \
+  apps/web/src/components/manifests/ManifestCreateForm.render.test.tsx \
   apps/web/src/components/ManifestsView.tsx \
   apps/web/src/components/ManifestsView.render.test.tsx \
   > docs/superpowers/patches/2026-12-13-orders-phase-3.patch
@@ -2719,7 +2761,7 @@ git -C "$MAIN" apply --check "$WT/docs/superpowers/patches/2026-12-13-orders-pha
 
 Expected: `apply --check` im lặng, exit 0. Nếu báo lỗi whitespace/CRLF: hỏi người dùng có thử `--ignore-whitespace` không.
 
-- [ ] **Step 3: Hỏi người dùng**
+- [ ] **Step 4: Hỏi người dùng**
 
 Báo:
 - Đường dẫn patch: `$WT/docs/superpowers/patches/2026-12-13-orders-phase-3.patch`
@@ -2728,7 +2770,7 @@ Báo:
 
 Hỏi: **"Áp patch Lệnh đợt 3 (Manifest) vào main?"** Dừng ở đây cho tới khi người dùng trả lời.
 
-- [ ] **Step 4: Áp vào main (chỉ sau khi người dùng đồng ý)**
+- [ ] **Step 5: Áp vào main (chỉ sau khi người dùng đồng ý)**
 
 ```bash
 MAIN="D:/Project/Đồ Án 4 +Mobile/icd-management"
@@ -2739,7 +2781,7 @@ rtk git -C "$MAIN" status --short
 
 Expected: exit 0. `status` cho thấy các file đã sửa/thêm khớp Bản đồ file.
 
-- [ ] **Step 5: Kiểm lại trên main**
+- [ ] **Step 6: Kiểm lại trên main**
 
 ```bash
 MAIN="D:/Project/Đồ Án 4 +Mobile/icd-management"
@@ -2758,7 +2800,53 @@ cd "$MAIN" && rtk pnpm --filter @icd/api test -- manifest
 ```
 Expected: mọi suite PASS.
 
-- [ ] **Step 6: Checkpoint** — không commit ở cả worktree lẫn main.
+- [ ] **Step 7: Commit + push trên main (chỉ sau khi Step 6 xanh)**
+
+Người dùng đã yêu cầu ngày 2026-12-14: "cứ xong tới đâu up git giúp tôi tới đó", trên nhánh `feat/logistics-interface-refresh` của main checkout. Chỉ commit **đúng danh sách file của patch** cộng file patch; không commit ở worktree; không đụng nhánh `main` trên GitHub; không `stash`/`checkout`/`reset`/`clean`/`restore`.
+
+```bash
+MAIN="D:/Project/Đồ Án 4 +Mobile/icd-management"
+WT="D:/Project/Đồ Án 4 +Mobile/icd-management/.claude/worktrees/bypass-auth-login-bb9019"
+cd "$MAIN"
+[ "$(git rev-parse --abbrev-ref HEAD)" = "feat/logistics-interface-refresh" ] || { echo "STOPPED — main không ở nhánh feat/logistics-interface-refresh"; exit 1; }
+mkdir -p docs/superpowers/patches
+cp "$WT/docs/superpowers/patches/2026-12-13-orders-phase-3.patch" docs/superpowers/patches/
+FILES=(
+  apps/api/src/modules/manifests/dto/manifest/query-manifests.dto.ts
+  apps/api/src/modules/manifests/dto/manifest/query-manifests.dto.spec.ts
+  apps/api/src/modules/manifests/utils/manifest-list-query.util.ts
+  apps/api/src/modules/manifests/utils/manifest-list-query.util.spec.ts
+  apps/api/src/modules/manifests/services/manifest.service.ts
+  apps/api/src/modules/manifests/manifest-list.spec.ts
+  apps/web/src/services/mappers/manifest-row.mapper.ts
+  apps/web/src/services/mappers/manifest-row.mapper.test.ts
+  apps/web/src/services/api/manifests.service.ts
+  apps/web/src/components/manifests/manifest-actions.ts
+  apps/web/src/components/manifests/manifest-actions.test.ts
+  apps/web/src/components/manifests/manifests-table.tsx
+  apps/web/src/components/manifests/manifests-table.test.tsx
+  apps/web/src/components/manifests/manifest-mbl-form.ts
+  apps/web/src/components/manifests/manifest-mbl-form.test.ts
+  apps/web/src/components/manifests/manifest-hbl-form.ts
+  apps/web/src/components/manifests/manifest-hbl-form.test.ts
+  apps/web/src/components/manifests/ManifestDetail.tsx
+  apps/web/src/components/manifests/ManifestDetail.render.test.tsx
+  apps/web/src/components/manifests/ManifestCreateForm.tsx
+  apps/web/src/components/manifests/ManifestCreateForm.render.test.tsx
+  apps/web/src/components/ManifestsView.tsx
+  apps/web/src/components/ManifestsView.render.test.tsx
+  docs/superpowers/patches/2026-12-13-orders-phase-3.patch
+)
+git add -- "${FILES[@]}"
+git commit -m "feat(orders): Manifest dạng bảng ContPark (đợt 3)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" -- "${FILES[@]}"
+rtk git push origin feat/logistics-interface-refresh
+git rev-parse HEAD
+git rev-parse origin/feat/logistics-interface-refresh
+```
+
+Expected: commit báo `24 files changed` (hoặc ít hơn nếu có file không đổi); push thành công; hai dòng `rev-parse` cuối in **cùng một SHA**. `git commit -- <paths>` chỉ ghi các path đã liệt kê, nên thay đổi khác đang có ở main không bị kéo theo. Nếu push bị từ chối (non-fast-forward): dừng, báo người dùng, **không** `--force`.
+
+- [ ] **Step 8: Checkpoint** — báo người dùng SHA commit và trạng thái push. Worktree vẫn không commit.
 
 ---
 
