@@ -12,7 +12,7 @@ const ORDER_ID = 'order-001';
 const mockActor = { id: USER_ID, icdId: SITE_ID } as unknown as AuthenticatedUser;
 
 interface MockPrisma {
-  depotOrder: { findFirst: jest.Mock; findMany: jest.Mock; count: jest.Mock; create: jest.Mock; update: jest.Mock };
+  depotOrder: { findFirst: jest.Mock; findMany: jest.Mock; count: jest.Mock; create: jest.Mock; update: jest.Mock; groupBy: jest.Mock };
   shippingLine: { findFirst: jest.Mock };
   containerVisit: { update: jest.Mock };
   $transaction: jest.Mock;
@@ -27,6 +27,7 @@ function makePrisma(): MockPrisma {
       count: jest.fn().mockResolvedValue(0),
       create: jest.fn(),
       update: jest.fn(),
+      groupBy: jest.fn().mockResolvedValue([]),
     },
     shippingLine: { findFirst: jest.fn() },
     containerVisit: { update: jest.fn() },

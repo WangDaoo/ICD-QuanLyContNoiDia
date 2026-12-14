@@ -1,3 +1,7 @@
+import type { TableApiParams, TablePage } from '../../components/data-table/table-query';
+import { asRecord } from '../mappers/api-response.mapper';
+import { mapTablePage } from '../mappers/table-page.mapper';
+import { mapDepotOrderRow, type DepotOrderRow } from '../mappers/depot-order-row.mapper';
 import { apiClient } from './client';
 import type { PaginationParams } from './dto';
 
@@ -72,3 +76,20 @@ export const depotOrdersService = {
     return (res as unknown as { data: DepotOrder }).data;
   },
 };
+
+export type { DepotOrderRow };
+
+export function fetchDepotOrderPage(params: TableApiParams): Promise<TablePage<DepotOrderRow>> {
+  return apiClient
+    .get<unknown>('/depot-orders', { params })
+    .then((body) => mapTablePage(body, mapDepotOrderRow));
+}
+
+export function fetchDepotOrderById(id: string): Promise<Record<string, unknown>> {
+  return apiClient
+    .get<unknown>(`/depot-orders/${id}`)
+    .then((body) => {
+      const wrapper = asRecord(body);
+      return 'data' in wrapper ? asRecord(wrapper.data) : wrapper;
+    });
+}

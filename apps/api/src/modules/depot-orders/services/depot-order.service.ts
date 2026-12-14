@@ -10,6 +10,8 @@ import { getPaginationMeta } from '../../../common/dto/pagination-query.dto';
 import type { AuthenticatedUser } from '../../../common/types/authenticated-user.types';
 import { CreateDepotOrderDto } from '../dtos/create-depot-order.dto';
 import { QueryDepotOrdersDto } from '../dtos/query-depot-orders.dto';
+import { buildDepotOrderListOrderBy, buildDepotOrderListWhere } from '../utils/depot-order-list-query.util';
+import { toStatusCounts } from '../../../common/utils/status-counts.util';
 
 export const DEPOT_ORDER_ERROR_CODES = {
   DEPOT_ORDER_NOT_FOUND: 'DEPOT_ORDER_NOT_FOUND',
@@ -28,15 +30,10 @@ export class DepotOrderService {
   constructor(private readonly prisma: PrismaService) {}
 
   async findMany(query: QueryDepotOrdersDto, actor: AuthenticatedUser) {
-    const { page, pageSize, status, shippingLineId, referenceNumber } = query;
+    const { page, pageSize } = query;
     const skip = (page - 1) * pageSize;
-
-    const where: Prisma.DepotOrderWhereInput = {
-      siteId: actor.icdId,
-      ...(status ? { status } : {}),
-      ...(shippingLineId ? { shippingLineId } : {}),
-      ...(referenceNumber ? { referenceNumber: { contains: referenceNumber } } : {}),
-    };
+    const where = buildDepotOrderListWhere(actor.icdId, query);
+    const countWhere = buildDepotOrderListWhere(actor.icdId, query, { includeStatus: false });
 
     const [data, total] = await Promise.all([
       this.prisma.depotOrder.findMany({
@@ -44,12 +41,23 @@ export class DepotOrderService {
         include: DEPOT_ORDER_INCLUDE,
         skip,
         take: pageSize,
-        orderBy: { createdAt: 'desc' },
+        orderBy: buildDepotOrderListOrderBy(query),
       }),
       this.prisma.depotOrder.count({ where }),
     ]);
+    const groups = await this.prisma.depotOrder.groupBy({
+      by: ['status'],
+      where: countWhere,
+      _count: { _all: true },
+    });
 
-    return { data, meta: getPaginationMeta(page, pageSize, total) };
+    return {
+      data,
+      meta: {
+        ...getPaginationMeta(page, pageSize, total),
+        statusCounts: toStatusCounts(Object.values(DepotOrderStatus), groups),
+      },
+    };
   }
 
   async findById(id: string, actor: AuthenticatedUser) {

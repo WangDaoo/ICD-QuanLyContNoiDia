@@ -1,0 +1,1942 @@
+diff --git a/apps/api/src/modules/depot-orders/dtos/query-depot-orders.dto.spec.ts b/apps/api/src/modules/depot-orders/dtos/query-depot-orders.dto.spec.ts
+new file mode 100644
+index 0000000..e0b4628
+--- /dev/null
++++ b/apps/api/src/modules/depot-orders/dtos/query-depot-orders.dto.spec.ts
+@@ -0,0 +1,43 @@
++import 'reflect-metadata';
++
++import { plainToInstance } from 'class-transformer';
++import { validateSync } from 'class-validator';
++
++import { QueryDepotOrdersDto } from './query-depot-orders.dto';
++
++function check(raw: Record<string, unknown>) {
++  const dto = plainToInstance(QueryDepotOrdersDto, raw);
++  return { dto, errors: validateSync(dto).map((e) => e.property) };
++}
++
++describe('QueryDepotOrdersDto', () => {
++  it('từ chối orderType không thuộc WorkInstructionType', () => {
++    expect(check({ orderType: 'UNKNOWN' }).errors).toContain('orderType');
++  });
++
++  it('chấp nhận orderType hợp lệ', () => {
++    const { errors, dto } = check({ orderType: 'REPAIR' });
++    expect(errors).not.toContain('orderType');
++    expect(dto.orderType).toBe('REPAIR');
++  });
++
++  it('từ chối sortBy ngoài whitelist', () => {
++    expect(check({ sortBy: 'status' }).errors).toContain('sortBy');
++  });
++
++  it('chấp nhận sortBy hợp lệ', () => {
++    const { errors, dto } = check({ sortBy: 'dueDate' });
++    expect(errors).not.toContain('sortBy');
++    expect(dto.sortBy).toBe('dueDate');
++  });
++
++  it('từ chối referenceNumber dài hơn 50 ký tự', () => {
++    expect(check({ referenceNumber: 'X'.repeat(51) }).errors).toContain('referenceNumber');
++  });
++
++  it('trim referenceNumber trước khi validate', () => {
++    const { errors, dto } = check({ referenceNumber: '  DEMO-01  ' });
++    expect(errors).not.toContain('referenceNumber');
++    expect(dto.referenceNumber).toBe('DEMO-01');
++  });
++});
+diff --git a/apps/api/src/modules/depot-orders/dtos/query-depot-orders.dto.ts b/apps/api/src/modules/depot-orders/dtos/query-depot-orders.dto.ts
+index 2a2ae14..0efd8cc 100644
+--- a/apps/api/src/modules/depot-orders/dtos/query-depot-orders.dto.ts
++++ b/apps/api/src/modules/depot-orders/dtos/query-depot-orders.dto.ts
+@@ -1,6 +1,11 @@
+-import { IsEnum, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
++import { Transform } from 'class-transformer';
++import { IsEnum, IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
++
+ import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto';
+-import { DepotOrderStatus } from '../../../generated/prisma/client';
++import { DepotOrderStatus, WorkInstructionType } from '../../../generated/prisma/client';
++
++export const DEPOT_ORDER_SORT_FIELDS = ['createdAt', 'dueDate', 'referenceNumber'] as const;
++export type DepotOrderSortField = (typeof DEPOT_ORDER_SORT_FIELDS)[number];
+ 
+ export class QueryDepotOrdersDto extends PaginationQueryDto {
+   @IsOptional()
+@@ -12,7 +17,16 @@ export class QueryDepotOrdersDto extends PaginationQueryDto {
+   shippingLineId?: string;
+ 
+   @IsOptional()
++  @IsEnum(WorkInstructionType)
++  orderType?: WorkInstructionType;
++
++  @IsOptional()
++  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+   @IsString()
+   @MaxLength(50)
+   referenceNumber?: string;
++
++  @IsOptional()
++  @IsIn([...DEPOT_ORDER_SORT_FIELDS])
++  override sortBy?: DepotOrderSortField = undefined;
+ }
+diff --git a/apps/api/src/modules/depot-orders/services/depot-order-list.spec.ts b/apps/api/src/modules/depot-orders/services/depot-order-list.spec.ts
+new file mode 100644
+index 0000000..f21bead
+--- /dev/null
++++ b/apps/api/src/modules/depot-orders/services/depot-order-list.spec.ts
+@@ -0,0 +1,74 @@
++import 'reflect-metadata';
++
++import { DepotOrderStatus } from '../../../generated/prisma/client';
++import type { AuthenticatedUser } from '../../../common/types/authenticated-user.types';
++import { QueryDepotOrdersDto } from '../dtos/query-depot-orders.dto';
++import { DepotOrderService } from './depot-order.service';
++
++const mockActor = { id: 'user-1', icdId: 'site-1' } as unknown as AuthenticatedUser;
++
++function setup() {
++  const depotOrder = {
++    findFirst: jest.fn(),
++    findMany: jest.fn().mockResolvedValue([]),
++    count: jest.fn().mockResolvedValue(2),
++    create: jest.fn(),
++    update: jest.fn(),
++    groupBy: jest.fn().mockResolvedValue([
++      { status: 'DRAFT', _count: { _all: 2 } },
++    ]),
++  };
++  const shippingLine = { findFirst: jest.fn() };
++  const service = Reflect.construct(DepotOrderService, [
++    { depotOrder, shippingLine, $transaction: jest.fn(), $queryRaw: jest.fn() },
++  ]) as DepotOrderService;
++  return { service, depotOrder };
++}
++
++const query = (values: Partial<QueryDepotOrdersDto>) =>
++  Object.assign(new QueryDepotOrdersDto(), values);
++
++describe('DepotOrderService.findMany', () => {
++  it('meta có statusCounts đủ 4 trạng thái + ALL; trạng thái không có bản ghi = 0', async () => {
++    const { service } = setup();
++    const result = await service.findMany(query({}), mockActor);
++    expect(result.meta).toEqual({
++      page: 1,
++      pageSize: 20,
++      total: 2,
++      totalPages: 1,
++      statusCounts: {
++        ALL: 2,
++        DRAFT: 2,
++        ACTIVE: 0,
++        COMPLETED: 0,
++        CANCELLED: 0,
++      },
++    });
++  });
++
++  it('count nhận where có status; groupBy nhận where không có status', async () => {
++    const { service, depotOrder } = setup();
++    await service.findMany(query({ status: DepotOrderStatus.ACTIVE }), mockActor);
++    expect(depotOrder.count).toHaveBeenCalledWith({
++      where: expect.objectContaining({ siteId: 'site-1', status: 'ACTIVE' }),
++    });
++    expect(depotOrder.groupBy).toHaveBeenCalledWith({
++      by: ['status'],
++      where: { siteId: 'site-1' },
++      _count: { _all: true },
++    });
++  });
++
++  it('findMany nhận orderBy mảng + skip/take đúng', async () => {
++    const { service, depotOrder } = setup();
++    await service.findMany(query({ sortBy: 'dueDate', sortOrder: 'asc' }), mockActor);
++    expect(depotOrder.findMany).toHaveBeenCalledWith(
++      expect.objectContaining({
++        orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
++        skip: 0,
++        take: 20,
++      }),
++    );
++  });
++});
+diff --git a/apps/api/src/modules/depot-orders/services/depot-order.service.spec.ts b/apps/api/src/modules/depot-orders/services/depot-order.service.spec.ts
+index d5b791c..0bccde5 100644
+--- a/apps/api/src/modules/depot-orders/services/depot-order.service.spec.ts
++++ b/apps/api/src/modules/depot-orders/services/depot-order.service.spec.ts
+@@ -12,7 +12,7 @@ const ORDER_ID = 'order-001';
+ const mockActor = { id: USER_ID, icdId: SITE_ID } as unknown as AuthenticatedUser;
+ 
+ interface MockPrisma {
+-  depotOrder: { findFirst: jest.Mock; findMany: jest.Mock; count: jest.Mock; create: jest.Mock; update: jest.Mock };
++  depotOrder: { findFirst: jest.Mock; findMany: jest.Mock; count: jest.Mock; create: jest.Mock; update: jest.Mock; groupBy: jest.Mock };
+   shippingLine: { findFirst: jest.Mock };
+   containerVisit: { update: jest.Mock };
+   $transaction: jest.Mock;
+@@ -27,6 +27,7 @@ function makePrisma(): MockPrisma {
+       count: jest.fn().mockResolvedValue(0),
+       create: jest.fn(),
+       update: jest.fn(),
++      groupBy: jest.fn().mockResolvedValue([]),
+     },
+     shippingLine: { findFirst: jest.fn() },
+     containerVisit: { update: jest.fn() },
+diff --git a/apps/api/src/modules/depot-orders/services/depot-order.service.ts b/apps/api/src/modules/depot-orders/services/depot-order.service.ts
+index 21c8bb6..342f880 100644
+--- a/apps/api/src/modules/depot-orders/services/depot-order.service.ts
++++ b/apps/api/src/modules/depot-orders/services/depot-order.service.ts
+@@ -10,6 +10,8 @@ import { getPaginationMeta } from '../../../common/dto/pagination-query.dto';
+ import type { AuthenticatedUser } from '../../../common/types/authenticated-user.types';
+ import { CreateDepotOrderDto } from '../dtos/create-depot-order.dto';
+ import { QueryDepotOrdersDto } from '../dtos/query-depot-orders.dto';
++import { buildDepotOrderListOrderBy, buildDepotOrderListWhere } from '../utils/depot-order-list-query.util';
++import { toStatusCounts } from '../../../common/utils/status-counts.util';
+ 
+ export const DEPOT_ORDER_ERROR_CODES = {
+   DEPOT_ORDER_NOT_FOUND: 'DEPOT_ORDER_NOT_FOUND',
+@@ -28,15 +30,10 @@ export class DepotOrderService {
+   constructor(private readonly prisma: PrismaService) {}
+ 
+   async findMany(query: QueryDepotOrdersDto, actor: AuthenticatedUser) {
+-    const { page, pageSize, status, shippingLineId, referenceNumber } = query;
++    const { page, pageSize } = query;
+     const skip = (page - 1) * pageSize;
+-
+-    const where: Prisma.DepotOrderWhereInput = {
+-      siteId: actor.icdId,
+-      ...(status ? { status } : {}),
+-      ...(shippingLineId ? { shippingLineId } : {}),
+-      ...(referenceNumber ? { referenceNumber: { contains: referenceNumber } } : {}),
+-    };
++    const where = buildDepotOrderListWhere(actor.icdId, query);
++    const countWhere = buildDepotOrderListWhere(actor.icdId, query, { includeStatus: false });
+ 
+     const [data, total] = await Promise.all([
+       this.prisma.depotOrder.findMany({
+@@ -44,12 +41,23 @@ export class DepotOrderService {
+         include: DEPOT_ORDER_INCLUDE,
+         skip,
+         take: pageSize,
+-        orderBy: { createdAt: 'desc' },
++        orderBy: buildDepotOrderListOrderBy(query),
+       }),
+       this.prisma.depotOrder.count({ where }),
+     ]);
++    const groups = await this.prisma.depotOrder.groupBy({
++      by: ['status'],
++      where: countWhere,
++      _count: { _all: true },
++    });
+ 
+-    return { data, meta: getPaginationMeta(page, pageSize, total) };
++    return {
++      data,
++      meta: {
++        ...getPaginationMeta(page, pageSize, total),
++        statusCounts: toStatusCounts(Object.values(DepotOrderStatus), groups),
++      },
++    };
+   }
+ 
+   async findById(id: string, actor: AuthenticatedUser) {
+diff --git a/apps/api/src/modules/depot-orders/utils/depot-order-list-query.util.spec.ts b/apps/api/src/modules/depot-orders/utils/depot-order-list-query.util.spec.ts
+new file mode 100644
+index 0000000..58564c0
+--- /dev/null
++++ b/apps/api/src/modules/depot-orders/utils/depot-order-list-query.util.spec.ts
+@@ -0,0 +1,79 @@
++import 'reflect-metadata';
++
++import { DepotOrderStatus, WorkInstructionType } from '../../../generated/prisma/client';
++import { QueryDepotOrdersDto } from '../dtos/query-depot-orders.dto';
++import {
++  buildDepotOrderListOrderBy,
++  buildDepotOrderListWhere,
++} from './depot-order-list-query.util';
++
++const query = (values: Partial<QueryDepotOrdersDto>) =>
++  Object.assign(new QueryDepotOrdersDto(), values);
++
++describe('buildDepotOrderListWhere', () => {
++  it('phạm vi theo siteId khi không có bộ lọc', () => {
++    expect(buildDepotOrderListWhere('site-1', query({}))).toEqual({ siteId: 'site-1' });
++  });
++
++  it('thêm status khi includeStatus không phải false', () => {
++    expect(
++      buildDepotOrderListWhere('site-1', query({ status: DepotOrderStatus.ACTIVE })),
++    ).toEqual({ siteId: 'site-1', status: 'ACTIVE' });
++  });
++
++  it('không có status trong where khi includeStatus: false', () => {
++    expect(
++      buildDepotOrderListWhere('site-1', query({ status: DepotOrderStatus.ACTIVE }), {
++        includeStatus: false,
++      }),
++    ).toEqual({ siteId: 'site-1' });
++  });
++
++  it('lọc shippingLineId đúng', () => {
++    expect(
++      buildDepotOrderListWhere('site-1', query({ shippingLineId: 'sl-1' })),
++    ).toEqual({ siteId: 'site-1', shippingLineId: 'sl-1' });
++  });
++
++  it('lọc orderType đúng', () => {
++    expect(
++      buildDepotOrderListWhere('site-1', query({ orderType: WorkInstructionType.REPAIR })),
++    ).toEqual({ siteId: 'site-1', orderType: 'REPAIR' });
++  });
++
++  it('lọc referenceNumber với contains', () => {
++    expect(
++      buildDepotOrderListWhere('site-1', query({ referenceNumber: 'DEMO' })),
++    ).toEqual({ siteId: 'site-1', referenceNumber: { contains: 'DEMO' } });
++  });
++
++  it('kết hợp nhiều bộ lọc cùng lúc', () => {
++    const result = buildDepotOrderListWhere(
++      'site-1',
++      query({ status: DepotOrderStatus.DRAFT, orderType: WorkInstructionType.WASH }),
++    );
++    expect(result).toEqual({ siteId: 'site-1', status: 'DRAFT', orderType: 'WASH' });
++  });
++});
++
++describe('buildDepotOrderListOrderBy', () => {
++  it('mặc định createdAt desc + id tiebreaker', () => {
++    expect(buildDepotOrderListOrderBy(query({}))).toEqual([
++      { createdAt: 'desc' },
++      { id: 'desc' },
++    ]);
++  });
++
++  it('dueDate asc + id asc', () => {
++    expect(
++      buildDepotOrderListOrderBy(query({ sortBy: 'dueDate', sortOrder: 'asc' })),
++    ).toEqual([{ dueDate: 'asc' }, { id: 'asc' }]);
++  });
++
++  it('referenceNumber desc + id desc', () => {
++    expect(buildDepotOrderListOrderBy(query({ sortBy: 'referenceNumber' }))).toEqual([
++      { referenceNumber: 'desc' },
++      { id: 'desc' },
++    ]);
++  });
++});
+diff --git a/apps/api/src/modules/depot-orders/utils/depot-order-list-query.util.ts b/apps/api/src/modules/depot-orders/utils/depot-order-list-query.util.ts
+new file mode 100644
+index 0000000..183b8b3
+--- /dev/null
++++ b/apps/api/src/modules/depot-orders/utils/depot-order-list-query.util.ts
+@@ -0,0 +1,33 @@
++import type { Prisma } from '../../../generated/prisma/client';
++import type { DepotOrderSortField, QueryDepotOrdersDto } from '../dtos/query-depot-orders.dto';
++
++type SortOrder = 'asc' | 'desc';
++
++export function buildDepotOrderListWhere(
++  siteId: string,
++  query: QueryDepotOrdersDto,
++  options: { includeStatus?: boolean } = {},
++): Prisma.DepotOrderWhereInput {
++  const where: Prisma.DepotOrderWhereInput = { siteId };
++  if (options.includeStatus !== false && query.status) where.status = query.status;
++  if (query.shippingLineId) where.shippingLineId = query.shippingLineId;
++  if (query.orderType) where.orderType = query.orderType;
++  if (query.referenceNumber) where.referenceNumber = { contains: query.referenceNumber };
++  return where;
++}
++
++const ORDER_BY: Record<
++  DepotOrderSortField,
++  (order: SortOrder) => Prisma.DepotOrderOrderByWithRelationInput
++> = {
++  createdAt: (order) => ({ createdAt: order }),
++  dueDate: (order) => ({ dueDate: order }),
++  referenceNumber: (order) => ({ referenceNumber: order }),
++};
++
++export function buildDepotOrderListOrderBy(
++  query: QueryDepotOrdersDto,
++): Prisma.DepotOrderOrderByWithRelationInput[] {
++  const order: SortOrder = query.sortOrder === 'asc' ? 'asc' : 'desc';
++  return [ORDER_BY[query.sortBy ?? 'createdAt'](order), { id: order }];
++}
+diff --git a/apps/web/src/components/DepotOrdersView.render.test.tsx b/apps/web/src/components/DepotOrdersView.render.test.tsx
+new file mode 100644
+index 0000000..d646773
+--- /dev/null
++++ b/apps/web/src/components/DepotOrdersView.render.test.tsx
+@@ -0,0 +1,41 @@
++// apps/web/src/components/DepotOrdersView.render.test.tsx
++import React from 'react';
++import { renderToStaticMarkup } from 'react-dom/server';
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { AppContext } from '../context/app-context.shared';
++import type { AppContextType } from '../context/AppContext';
++import { DepotOrdersView } from './DepotOrdersView';
++
++function render(permissionCodes: string[]): string {
++  const context = {
++    currentUser: { id: 'usr-1', name: 'OPS', role: 'OPS', permissionCodes },
++    shippingLines: [],
++    containerVisits: [],
++    movementOrders: [],
++    consignees: [],
++  } as unknown as AppContextType;
++  return renderToStaticMarkup(
++    <AppContext.Provider value={context}>
++      <DepotOrdersView />
++    </AppContext.Provider>,
++  );
++}
++
++test('trang Lệnh kho depot có khung bảng chung và loading skeleton', () => {
++  const html = render(['depot_order.manage', 'depot_order.read']);
++  assert.ok(html.includes('Lệnh kho depot'), 'tiêu đề');
++  assert.ok(html.includes('+ Tạo lệnh depot'), 'nút Tạo lệnh depot');
++  assert.ok(html.includes('Xuất CSV'), 'nút Xuất CSV');
++  for (const tab of ['Nháp', 'Đang thực hiện', 'Hoàn thành', 'Đã huỷ', 'Tất cả']) {
++    assert.ok(html.includes(tab), `tab trạng thái: ${tab}`);
++  }
++  assert.ok(html.includes('Danh sách lệnh kho depot'), 'caption bảng');
++  assert.ok(html.includes('data-skeleton-row'), 'skeleton row khi loading=true');
++});
++
++test('người dùng chỉ đọc không thấy nút Tạo lệnh depot', () => {
++  const html = render(['depot_order.read']);
++  assert.ok(!html.includes('+ Tạo lệnh depot'), 'không có nút tạo');
++  assert.ok(html.includes('Xuất CSV'), 'vẫn có xuất CSV');
++});
+diff --git a/apps/web/src/components/DepotOrdersView.tsx b/apps/web/src/components/DepotOrdersView.tsx
+index 21d4594..f001489 100644
+--- a/apps/web/src/components/DepotOrdersView.tsx
++++ b/apps/web/src/components/DepotOrdersView.tsx
+@@ -1,404 +1,251 @@
+-import React, { useCallback, useEffect, useState } from 'react';
+-import { Building2, Search, X, ChevronRight, AlertCircle, CheckCircle2, XCircle } from 'lucide-react';
++// apps/web/src/components/DepotOrdersView.tsx
++import React, { useCallback, useMemo, useState } from 'react';
++import { Building2, Download, Plus } from 'lucide-react';
+ import { useApp } from '../context/AppContext';
++import { depotOrdersService, fetchDepotOrderById, fetchDepotOrderPage } from '../services/api/depot-orders.service';
++import type { DepotOrderRow } from '../services/mappers/depot-order-row.mapper';
+ import { hasWebPermission } from '../services/permissions';
++import { ConfirmDialog } from './data-table/ConfirmDialog';
+ import {
+-  depotOrdersService,
+-  type DepotOrder,
+-  type DepotOrderStatus,
+-  type QueryDepotOrdersParams,
+-  type WorkInstructionType,
+-} from '../services/api/depot-orders.service';
+-import { useCommandAction, CommandNotice } from './useCommandAction';
+-import { ReadOnlyNotice } from './ReadOnlyNotice';
+-import { ModalOverlay } from './ModalOverlay';
+-
+-const STATUS_LABELS: Record<DepotOrderStatus, string> = {
+-  DRAFT: 'Nháp',
+-  ACTIVE: 'Đang thực hiện',
+-  COMPLETED: 'Hoàn thành',
+-  CANCELLED: 'Đã hủy',
+-};
+-
+-const STATUS_COLORS: Record<DepotOrderStatus, string> = {
+-  DRAFT: 'bg-slate-100 text-slate-700',
+-  ACTIVE: 'bg-blue-100 text-blue-800',
+-  COMPLETED: 'bg-emerald-100 text-emerald-800',
+-  CANCELLED: 'bg-rose-100 text-rose-800',
+-};
+-
+-const ORDER_TYPE_LABELS: Record<WorkInstructionType, string> = {
+-  MOVE: 'Di chuyển',
+-  INSPECT: 'Giám định/Kiểm tra',
+-  STRIP_STUFF: 'Rút/Đóng hàng',
+-  REPAIR: 'Sửa chữa',
+-  WASH: 'Vệ sinh',
+-  SURVEY: 'Khảo sát',
+-};
+-
+-function StatusChip({ status }: { status: DepotOrderStatus }) {
+-  return (
+-    <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${STATUS_COLORS[status] ?? 'bg-slate-100 text-slate-600'}`}>
+-      {STATUS_LABELS[status] ?? status}
+-    </span>
+-  );
++  CSV_TRUNCATED_NOTICE,
++  csvColumnsOf,
++  csvFileName,
++  downloadCsv,
++  exportAllPages,
++  toCsv,
++} from './data-table/csv';
++import { DenseTable, type RowActionItem } from './data-table/DenseTable';
++import { RowDrawer } from './data-table/RowDrawer';
++import { StatusTabs } from './data-table/StatusTabs';
++import { TableNotice, type TableNoticeProps } from './data-table/TableNotice';
++import { TablePager } from './data-table/TablePager';
++import { toApiParams, toTableError } from './data-table/table-query';
++import { useTableQuery } from './data-table/useTableQuery';
++import {
++  DEPOT_ORDER_ACTION_LABELS,
++  depotOrderActions,
++  type DepotOrderActionKind,
++} from './depot-orders/depot-order-actions';
++import { DepotOrderCreateForm } from './depot-orders/DepotOrderCreateForm';
++import { DepotOrderDetail } from './depot-orders/DepotOrderDetail';
++import {
++  DEPOT_ORDERS_TABLE,
++  DEPOT_ORDER_STATUS_OPTIONS,
++  depotOrderColumns,
++  depotOrderRowTone,
++} from './depot-orders/depot-orders-table';
++
++type Drawer =
++  | { kind: 'create' }
++  | { kind: 'view'; record: Record<string, unknown> };
++
++interface PendingConfirm {
++  kind: 'activate' | 'cancel';
++  row: DepotOrderRow;
+ }
+ 
+-export const DepotOrdersView: React.FC = () => {
+-  const { currentUser } = useApp();
+-  const can = (p: string) => hasWebPermission(currentUser, p);
+-  const action = useCommandAction();
++type Notice = Pick<TableNoticeProps, 'tone' | 'message' | 'action'>;
+ 
+-  const [orders, setOrders] = useState<DepotOrder[]>([]);
+-  const [total, setTotal] = useState(0);
+-  const [page, setPage] = useState(1);
+-  const pageSize = 20;
+-  const [loading, setLoading] = useState(false);
+-  const [fetchError, setFetchError] = useState<string | null>(null);
+-  const [forbidden, setForbidden] = useState(false);
++export function DepotOrdersView() {
++  const { currentUser, shippingLines } = useApp();
++  const table = useTableQuery(DEPOT_ORDERS_TABLE, fetchDepotOrderPage);
++  const { patchState, reload } = table;
++  const columns = useMemo(() => depotOrderColumns(shippingLines), [shippingLines]);
++  const canManage = hasWebPermission(currentUser, 'depot_order.manage');
+ 
+-  const [statusFilter, setStatusFilter] = useState<DepotOrderStatus | ''>('');
+-  const [search, setSearch] = useState('');
+-  const [selectedId, setSelectedId] = useState<string | null>(null);
+-  const selected = orders.find((o) => o.id === selectedId) ?? null;
++  const [drawer, setDrawer] = useState<Drawer | null>(null);
++  const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
++  const [confirmPending, setConfirmPending] = useState(false);
++  const [notice, setNotice] = useState<Notice | null>(null);
++  const [exporting, setExporting] = useState(false);
++  const closeNotice = useCallback(() => setNotice(null), []);
+ 
+-  const load = useCallback(async () => {
+-    setLoading(true);
+-    setFetchError(null);
++  const handleView = async (row: DepotOrderRow) => {
+     try {
+-      const params: QueryDepotOrdersParams = {
+-        page,
+-        pageSize,
+-        ...(statusFilter ? { status: statusFilter } : {}),
+-        ...(search.trim() ? { referenceNumber: search.trim() } : {}),
+-      };
+-      const res = await depotOrdersService.findMany(params);
+-      setOrders(res.data);
+-      setTotal(res.meta.total);
+-    } catch (err: unknown) {
+-      const status = (err as { status?: number })?.status;
+-      if (status === 403) {
+-        setForbidden(true);
+-      } else {
+-        setFetchError('Không tải được danh sách lệnh kho depot. Vui lòng thử lại.');
+-      }
+-    } finally {
+-      setLoading(false);
++      const record = await fetchDepotOrderById(row.id);
++      setDrawer({ kind: 'view', record });
++    } catch (reason) {
++      setNotice({ tone: 'error', message: toTableError(reason).message });
+     }
+-  }, [page, pageSize, statusFilter, search]);
+-
+-  useEffect(() => {
+-    load();
+-  }, [load]);
+-
+-  const [confirmDepotAction, setConfirmDepotAction] = useState<{ type: 'activate' | 'cancel'; order: DepotOrder } | null>(null);
+-
+-  const handleActivate = (order: DepotOrder) => {
+-    setConfirmDepotAction({ type: 'activate', order });
+   };
+ 
+-  const handleCancel = (order: DepotOrder) => {
+-    setConfirmDepotAction({ type: 'cancel', order });
++  const actionFor = (
++    kind: DepotOrderActionKind,
++    row: DepotOrderRow,
++  ): Pick<RowActionItem, 'onSelect' | 'tone'> => {
++    if (kind === 'activate') return { onSelect: () => setConfirm({ kind: 'activate', row }) };
++    if (kind === 'cancel') return { tone: 'danger', onSelect: () => setConfirm({ kind: 'cancel', row }) };
++    return { onSelect: () => void handleView(row) };
+   };
+ 
+-  const executeDepotConfirm = async () => {
+-    if (!confirmDepotAction) return;
+-    const { type, order } = confirmDepotAction;
+-    setConfirmDepotAction(null);
+-    await action.run(async () => {
+-      if (type === 'activate') {
+-        await depotOrdersService.activate(order.id);
+-        await load();
+-        return { success: true, message: 'Đã kích hoạt lệnh kho depot thành công.' };
++  const rowActions = (row: DepotOrderRow): RowActionItem[] =>
++    depotOrderActions(row, currentUser).map((kind) => ({
++      key: kind,
++      label: DEPOT_ORDER_ACTION_LABELS[kind],
++      ...actionFor(kind, row),
++    }));
++
++  const runConfirm = async (_value: string) => {
++    if (!confirm || confirmPending) return;
++    const { kind, row } = confirm;
++    setConfirmPending(true);
++    try {
++      if (kind === 'activate') {
++        await depotOrdersService.activate(row.id);
+       } else {
+-        await depotOrdersService.cancel(order.id);
+-        setSelectedId(null);
+-        await load();
+-        return { success: true, message: 'Đã hủy lệnh kho depot thành công.' };
++        await depotOrdersService.cancel(row.id);
+       }
+-    });
++      setNotice({
++        tone: 'success',
++        message: kind === 'activate'
++          ? `Đã kích hoạt lệnh ${row.code}.`
++          : `Đã huỷ lệnh ${row.code}.`,
++      });
++    } catch (reason) {
++      setNotice({ tone: 'error', message: toTableError(reason).message });
++    } finally {
++      setConfirmPending(false);
++      setConfirm(null);
++      reload();
++    }
+   };
+ 
+-  const totalPages = Math.ceil(total / pageSize);
+-
+-  if (forbidden) {
+-    return (
+-      <div className="flex flex-col items-center justify-center h-64 gap-3 text-slate-500">
+-        <AlertCircle className="w-10 h-10 text-rose-300" />
+-        <p className="text-base font-medium">Không có quyền truy cập</p>
+-        <p className="text-sm">Liên hệ quản trị viên để được cấp quyền depot_order.read.</p>
+-      </div>
+-    );
+-  }
++  const exportCsv = async () => {
++    if (exporting) return;
++    setExporting(true);
++    try {
++      const { rows, truncated } = await exportAllPages(
++        fetchDepotOrderPage,
++        toApiParams(DEPOT_ORDERS_TABLE, table.state),
++      );
++      downloadCsv(csvFileName('depot-orders'), toCsv(csvColumnsOf(columns), rows));
++      if (truncated) setNotice({ tone: 'info', message: CSV_TRUNCATED_NOTICE });
++    } catch (reason) {
++      setNotice({ tone: 'error', message: toTableError(reason).message });
++    } finally {
++      setExporting(false);
++    }
++  };
+ 
+   return (
+-    <div className="flex gap-4 h-full">
+-      {/* Main panel */}
+-      <div className="flex-1 min-w-0 space-y-4">
+-        <div className="page-heading flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+-          <div>
+-            <h2 className="text-lg font-bold text-slate-900 flex items-center space-x-2">
+-              <Building2 className="w-5 h-5 text-blue-600" />
+-              <span>Lệnh kho depot</span>
+-            </h2>
+-            <p className="text-xs text-slate-500 mt-1">
+-              Quản lý lệnh làm hàng depot từ hãng tàu (đóng hàng, rút hàng, sửa chữa…).
+-            </p>
+-          </div>
+-        </div>
+-
+-        <CommandNotice notice={action.notice} />
+-        <ReadOnlyNotice writePermissions={['depot_order.manage']} />
+-
+-        {/* Filter bar */}
+-        <div className="flex flex-wrap items-center gap-2">
+-          <div className="relative">
+-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+-            <input
+-              type="text"
+-              placeholder="Tìm mã lệnh, tham chiếu..."
+-              value={search}
+-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+-              className="pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 w-56"
+-            />
+-          </div>
+-          <select
+-            value={statusFilter}
+-            onChange={(e) => { setStatusFilter(e.target.value as DepotOrderStatus | ''); setPage(1); }}
+-            className="text-xs border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
++    <div className="space-y-3">
++      <div className="flex flex-wrap items-center justify-between gap-2">
++        <h2 className="flex items-center gap-2 text-lg font-bold text-slate-800">
++          <Building2 className="h-5 w-5 text-blue-600" aria-hidden="true" />
++          Lệnh kho depot
++        </h2>
++        <div className="flex items-center gap-2">
++          <button
++            type="button"
++            onClick={() => void exportCsv()}
++            disabled={exporting}
++            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+           >
+-            <option value="">Tất cả trạng thái</option>
+-            {(Object.keys(STATUS_LABELS) as DepotOrderStatus[]).map((s) => (
+-              <option key={s} value={s}>{STATUS_LABELS[s]}</option>
+-            ))}
+-          </select>
+-          {(search || statusFilter) && (
++            <Download className="h-4 w-4" aria-hidden="true" />
++            {exporting ? 'Đang xuất…' : 'Xuất CSV'}
++          </button>
++          {canManage && (
+             <button
+-              onClick={() => { setSearch(''); setStatusFilter(''); setPage(1); }}
+-              className="text-xs text-slate-500 hover:text-slate-700 flex items-center gap-1"
++              type="button"
++              onClick={() => setDrawer({ kind: 'create' })}
++              className="inline-flex items-center gap-1 rounded bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700"
+             >
+-              <X className="w-3 h-3" /> Xóa lọc
++              <Plus className="h-4 w-4" aria-hidden="true" />
++              + Tạo lệnh depot
+             </button>
+           )}
+-          <span className="ml-auto text-xs text-slate-400">{total} kết quả</span>
+         </div>
++      </div>
+ 
+-        {/* Table */}
+-        {fetchError && (
+-          <div className="text-sm text-rose-600 flex items-center gap-2">
+-            <AlertCircle className="w-4 h-4" /> {fetchError}
+-          </div>
+-        )}
+-        {loading ? (
+-          <div className="text-sm text-slate-400 py-8 text-center">Đang tải...</div>
+-        ) : orders.length === 0 ? (
+-          <div className="text-sm text-slate-400 py-12 text-center flex flex-col items-center gap-2">
+-            <Building2 className="w-10 h-10 text-slate-200" />
+-            Không có lệnh kho depot nào.
+-          </div>
+-        ) : (
+-          <div className="overflow-x-auto rounded-xl border border-slate-200">
+-            <table className="min-w-full text-xs divide-y divide-slate-100">
+-              <thead className="bg-slate-50">
+-                <tr>
+-                  <th className="px-4 py-2.5 text-left text-slate-500 font-semibold">Mã lệnh</th>
+-                  <th className="px-4 py-2.5 text-left text-slate-500 font-semibold">Hãng tàu</th>
+-                  <th className="px-4 py-2.5 text-left text-slate-500 font-semibold">Loại</th>
+-                  <th className="px-4 py-2.5 text-left text-slate-500 font-semibold">Số lượng</th>
+-                  <th className="px-4 py-2.5 text-left text-slate-500 font-semibold">Trạng thái</th>
+-                  <th className="px-4 py-2.5 text-left text-slate-500 font-semibold">Hạn</th>
+-                  <th className="px-1 py-2.5" />
+-                </tr>
+-              </thead>
+-              <tbody className="bg-white divide-y divide-slate-50">
+-                {orders.map((o) => (
+-                  <tr
+-                    key={o.id}
+-                    onClick={() => setSelectedId(o.id === selectedId ? null : o.id)}
+-                    className={`cursor-pointer hover:bg-slate-50 transition-colors ${selectedId === o.id ? 'bg-blue-50' : ''}`}
+-                  >
+-                    <td className="px-4 py-2.5 font-mono font-semibold text-slate-800">{o.referenceNumber ?? o.id.slice(0, 8)}</td>
+-                    <td className="px-4 py-2.5 text-slate-600">{o.shippingLineName ?? o.shippingLineId.slice(0, 8)}</td>
+-                    <td className="px-4 py-2.5 text-slate-600">{ORDER_TYPE_LABELS[o.orderType] ?? o.orderType}</td>
+-                    <td className="px-4 py-2.5 text-slate-700 font-semibold">{o.quantity}</td>
+-                    <td className="px-4 py-2.5"><StatusChip status={o.status} /></td>
+-                    <td className="px-4 py-2.5 text-slate-500">
+-                      {o.dueDate ? new Date(o.dueDate).toLocaleDateString('vi-VN') : '—'}
+-                    </td>
+-                    <td className="px-2 py-2.5 text-slate-400">
+-                      <ChevronRight className="w-4 h-4" />
+-                    </td>
+-                  </tr>
+-                ))}
+-              </tbody>
+-            </table>
+-          </div>
+-        )}
++      {notice && (
++        <TableNotice
++          tone={notice.tone}
++          message={notice.message}
++          action={notice.action}
++          onClose={closeNotice}
++        />
++      )}
+ 
+-        {/* Pagination */}
+-        {totalPages > 1 && (
+-          <div className="flex items-center gap-2 text-xs">
+-            <button
+-              disabled={page <= 1}
+-              onClick={() => setPage((p) => p - 1)}
+-              className="px-3 py-1.5 rounded-lg border border-slate-200 disabled:opacity-40 hover:bg-slate-50"
+-            >
+-              ← Trước
+-            </button>
+-            <span className="text-slate-500">Trang {page}/{totalPages}</span>
+-            <button
+-              disabled={page >= totalPages}
+-              onClick={() => setPage((p) => p + 1)}
+-              className="px-3 py-1.5 rounded-lg border border-slate-200 disabled:opacity-40 hover:bg-slate-50"
+-            >
+-              Sau →
+-            </button>
+-          </div>
+-        )}
+-      </div>
++      <StatusTabs
++        label="Trạng thái lệnh kho depot"
++        options={DEPOT_ORDER_STATUS_OPTIONS}
++        value={table.state.status}
++        counts={table.meta?.statusCounts}
++        onChange={table.setStatus}
++      />
++
++      <DenseTable
++        caption="Danh sách lệnh kho depot"
++        columns={columns}
++        rows={table.rows}
++        rowKey={(row) => row.id}
++        rowTone={(row) => depotOrderRowTone(row)}
++        rowActions={rowActions}
++        sortBy={table.state.sortBy}
++        sortOrder={table.state.sortOrder}
++        onSort={table.setSort}
++        filters={table.state.filters}
++        onFilterChange={(k, v) => table.setFilter(k, v)}
++        onClearFilters={() => patchState({ filters: {} })}
++        loading={table.loading}
++        error={table.error}
++        onRetry={reload}
++        emptyText="Không có lệnh kho depot nào khớp bộ lọc."
++      />
++
++      {table.meta && (
++        <TablePager
++          page={table.state.page}
++          pageSize={table.state.pageSize}
++          total={table.meta.total}
++          onPageChange={table.setPage}
++          onPageSizeChange={table.setPageSize}
++        />
++      )}
+ 
+-      {/* Confirmation modal for activate / cancel */}
+-      {confirmDepotAction && (
+-        <ModalOverlay
+-          aria-labelledby="depot-order-confirm-title"
+-          pending={action.isPending()}
+-          onClose={() => { if (!action.isPending()) setConfirmDepotAction(null); }}
+-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center z-50 p-4"
+-        >
+-          <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-xl border border-slate-200 text-xs">
+-            <h3 id="depot-order-confirm-title" className="text-base font-bold text-slate-900 mb-2">
+-              {confirmDepotAction.type === 'activate' ? 'Kích hoạt lệnh kho depot' : 'Hủy lệnh kho depot'}
+-            </h3>
+-            <p className="text-slate-500 mb-6">
+-              {confirmDepotAction.type === 'activate'
+-                ? `Xác nhận kích hoạt lệnh ${confirmDepotAction.order.referenceNumber ?? confirmDepotAction.order.id.slice(0, 8)}?`
+-                : `Xác nhận hủy lệnh ${confirmDepotAction.order.referenceNumber ?? confirmDepotAction.order.id.slice(0, 8)}? Thao tác này không thể hoàn tác.`}
+-            </p>
+-            <div className="flex justify-end gap-2">
+-              <button
+-                type="button"
+-                disabled={action.isPending()}
+-                onClick={() => setConfirmDepotAction(null)}
+-                className="px-4 py-2 border border-slate-300 rounded-lg text-slate-700 disabled:opacity-50"
+-              >
+-                Hủy
+-              </button>
+-              <button
+-                type="button"
+-                disabled={action.isPending()}
+-                onClick={() => void executeDepotConfirm()}
+-                className={`px-4 py-2 rounded-lg font-bold text-white disabled:opacity-50 ${
+-                  confirmDepotAction.type === 'activate'
+-                    ? 'bg-blue-600 hover:bg-blue-700'
+-                    : 'bg-rose-600 hover:bg-rose-700'
+-                }`}
+-              >
+-                {action.isPending() ? 'Đang xử lý...' : confirmDepotAction.type === 'activate' ? 'Xác nhận Kích hoạt' : 'Xác nhận Hủy'}
+-              </button>
+-            </div>
+-          </div>
+-        </ModalOverlay>
++      {drawer?.kind === 'create' && (
++        <RowDrawer title="Tạo lệnh depot" onClose={() => setDrawer(null)}>
++          <DepotOrderCreateForm
++            onCreated={() => {
++              setDrawer(null);
++              setNotice({ tone: 'success', message: 'Đã tạo lệnh kho depot.' });
++              reload();
++            }}
++            onCancel={() => setDrawer(null)}
++          />
++        </RowDrawer>
+       )}
+ 
+-      {/* Detail panel */}
+-      {selected && (
+-        <div className="w-80 shrink-0 border-l border-slate-200 pl-4 space-y-4">
+-          <div className="flex items-center justify-between">
+-            <h3 className="text-sm font-bold text-slate-800">Chi tiết lệnh depot</h3>
+-            <button onClick={() => setSelectedId(null)} className="text-slate-400 hover:text-slate-600">
+-              <X className="w-4 h-4" />
+-            </button>
+-          </div>
++      {drawer?.kind === 'view' && (
++        <RowDrawer title="Chi tiết lệnh kho depot" onClose={() => setDrawer(null)}>
++          <DepotOrderDetail record={drawer.record} />
++        </RowDrawer>
++      )}
+ 
+-          <div className="space-y-2 text-xs">
+-            <div className="flex justify-between">
+-              <span className="text-slate-500">Mã lệnh</span>
+-              <span className="font-mono font-semibold">{selected.referenceNumber ?? selected.id.slice(0, 8)}</span>
+-            </div>
+-            <div className="flex justify-between">
+-              <span className="text-slate-500">Trạng thái</span>
+-              <StatusChip status={selected.status} />
+-            </div>
+-            <div className="flex justify-between">
+-              <span className="text-slate-500">Hãng tàu</span>
+-              <span>{selected.shippingLineName ?? selected.shippingLineId}</span>
+-            </div>
+-            <div className="flex justify-between">
+-              <span className="text-slate-500">Loại lệnh</span>
+-              <span>{ORDER_TYPE_LABELS[selected.orderType] ?? selected.orderType}</span>
+-            </div>
+-            <div className="flex justify-between">
+-              <span className="text-slate-500">Số lượng</span>
+-              <span className="font-semibold">{selected.quantity} container</span>
+-            </div>
+-            {selected._count !== undefined && (
+-              <div>
+-                <div className="flex justify-between text-slate-500 mb-1">
+-                  <span>Tiến độ</span>
+-                  <span className="font-semibold">{selected._count.visits}/{selected.quantity}</span>
+-                </div>
+-                <div className="w-full bg-slate-100 rounded-full h-1.5">
+-                  <div
+-                    className="bg-blue-500 h-1.5 rounded-full transition-all"
+-                    style={{ width: `${Math.min(100, selected.quantity > 0 ? (selected._count.visits / selected.quantity) * 100 : 0)}%` }}
+-                  />
+-                </div>
+-              </div>
+-            )}
+-            {selected.referenceNumber && (
+-              <div className="flex justify-between">
+-                <span className="text-slate-500">Tham chiếu</span>
+-                <span>{selected.referenceNumber}</span>
+-              </div>
+-            )}
+-            {selected.dueDate && (
+-              <div className="flex justify-between">
+-                <span className="text-slate-500">Hạn hoàn thành</span>
+-                <span>{new Date(selected.dueDate).toLocaleDateString('vi-VN')}</span>
+-              </div>
+-            )}
+-            {selected.notes && (
+-              <div className="text-slate-500 mt-2 bg-slate-50 rounded-lg p-2">
+-                {selected.notes}
+-              </div>
+-            )}
+-          </div>
++      {confirm?.kind === 'activate' && (
++        <ConfirmDialog
++          key={confirm.row.id + '-activate'}
++          title={`Kích hoạt lệnh ${confirm.row.code}?`}
++          message={`Lệnh ${confirm.row.referenceNumber ?? confirm.row.code} sẽ chuyển sang trạng thái Đang thực hiện.`}
++          confirmLabel="Kích hoạt"
++          pending={confirmPending}
++          onConfirm={(v) => void runConfirm(v)}
++          onCancel={() => setConfirm(null)}
++        />
++      )}
+ 
+-          {/* Actions */}
+-          <div className="space-y-2 pt-2 border-t border-slate-100">
+-            {selected.status === 'DRAFT' && can('depot_order.manage') && (
+-              <button
+-                onClick={() => handleActivate(selected)}
+-                disabled={action.isPending()}
+-                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-60"
+-              >
+-                <CheckCircle2 className="w-4 h-4" />
+-                Kích hoạt lệnh
+-              </button>
+-            )}
+-            {(selected.status === 'DRAFT' || selected.status === 'ACTIVE') && can('depot_order.manage') && (
+-              <button
+-                onClick={() => handleCancel(selected)}
+-                disabled={action.isPending()}
+-                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100 disabled:opacity-60 border border-rose-200"
+-              >
+-                <XCircle className="w-4 h-4" />
+-                Hủy lệnh
+-              </button>
+-            )}
+-            {selected.status === 'COMPLETED' && (
+-              <div className="flex items-center gap-2 text-xs text-emerald-700 bg-emerald-50 rounded-lg px-3 py-2">
+-                <CheckCircle2 className="w-4 h-4" /> Lệnh đã hoàn thành
+-              </div>
+-            )}
+-            {selected.status === 'CANCELLED' && (
+-              <div className="flex items-center gap-2 text-xs text-rose-700 bg-rose-50 rounded-lg px-3 py-2">
+-                <XCircle className="w-4 h-4" /> Lệnh đã bị hủy
+-              </div>
+-            )}
+-          </div>
+-        </div>
++      {confirm?.kind === 'cancel' && (
++        <ConfirmDialog
++          key={confirm.row.id + '-cancel'}
++          title={`Huỷ lệnh ${confirm.row.code}?`}
++          message={`Lệnh ${confirm.row.referenceNumber ?? confirm.row.code} sẽ bị huỷ và không thể khôi phục.`}
++          confirmLabel="Huỷ lệnh"
++          tone="danger"
++          pending={confirmPending}
++          onConfirm={(v) => void runConfirm(v)}
++          onCancel={() => setConfirm(null)}
++        />
+       )}
+     </div>
+   );
+-};
++}
+diff --git a/apps/web/src/components/depot-orders/DepotOrderCreateForm.render.test.tsx b/apps/web/src/components/depot-orders/DepotOrderCreateForm.render.test.tsx
+new file mode 100644
+index 0000000..b01f6c0
+--- /dev/null
++++ b/apps/web/src/components/depot-orders/DepotOrderCreateForm.render.test.tsx
+@@ -0,0 +1,69 @@
++// apps/web/src/components/depot-orders/DepotOrderCreateForm.render.test.tsx
++import React from 'react';
++import { renderToStaticMarkup } from 'react-dom/server';
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { AppContext } from '../../context/app-context.shared';
++import type { AppContextType } from '../../context/AppContext';
++import { validateDepotOrderForm, DepotOrderCreateForm } from './DepotOrderCreateForm';
++
++// --- Hàm thuần validateDepotOrderForm ---
++
++const now = new Date('2026-12-01T00:00:00.000Z').getTime();
++
++test('validateDepotOrderForm: báo lỗi khi shippingLineId và orderType rỗng', () => {
++  const errors = validateDepotOrderForm({ shippingLineId: '', orderType: '', quantity: '', referenceNumber: '', dueDate: '', notes: '' }, now);
++  assert.ok('shippingLineId' in errors, 'lỗi shippingLineId');
++  assert.ok('orderType' in errors, 'lỗi orderType');
++  assert.ok('quantity' in errors, 'lỗi quantity');
++});
++
++test('validateDepotOrderForm: báo lỗi quantity ngoài 1–10000', () => {
++  const e0 = validateDepotOrderForm({ shippingLineId: 'sl-1', orderType: 'REPAIR', quantity: '0', referenceNumber: '', dueDate: '', notes: '' }, now);
++  assert.ok('quantity' in e0, 'quantity = 0 không hợp lệ');
++  const e10001 = validateDepotOrderForm({ shippingLineId: 'sl-1', orderType: 'REPAIR', quantity: '10001', referenceNumber: '', dueDate: '', notes: '' }, now);
++  assert.ok('quantity' in e10001, 'quantity = 10001 không hợp lệ');
++});
++
++test('validateDepotOrderForm: báo lỗi quantity không phải số nguyên', () => {
++  const eDecimal = validateDepotOrderForm({ shippingLineId: 'sl-1', orderType: 'REPAIR', quantity: '1.5', referenceNumber: '', dueDate: '', notes: '' }, now);
++  assert.ok('quantity' in eDecimal, 'quantity = 1.5 không hợp lệ');
++  const eText = validateDepotOrderForm({ shippingLineId: 'sl-1', orderType: 'REPAIR', quantity: '3a', referenceNumber: '', dueDate: '', notes: '' }, now);
++  assert.ok('quantity' in eText, 'quantity = 3a không hợp lệ');
++});
++
++test('validateDepotOrderForm: báo lỗi dueDate không ở tương lai', () => {
++  const errors = validateDepotOrderForm({ shippingLineId: 'sl-1', orderType: 'REPAIR', quantity: '1', referenceNumber: '', dueDate: '2020-01-01T00:00', notes: '' }, now);
++  assert.ok('dueDate' in errors, 'dueDate quá khứ bị từ chối');
++});
++
++test('validateDepotOrderForm: báo lỗi referenceNumber dài hơn 50 ký tự', () => {
++  const errors = validateDepotOrderForm({ shippingLineId: 'sl-1', orderType: 'REPAIR', quantity: '1', referenceNumber: 'x'.repeat(51), dueDate: '', notes: '' }, now);
++  assert.ok('referenceNumber' in errors, 'referenceNumber > 50 bị từ chối');
++});
++
++test('validateDepotOrderForm: trả {} khi tất cả hợp lệ', () => {
++  const errors = validateDepotOrderForm({ shippingLineId: 'sl-1', orderType: 'WASH', quantity: '3', referenceNumber: 'REF', dueDate: '', notes: '' }, now);
++  assert.deepEqual(errors, {});
++});
++
++// --- Render test ---
++
++function makeCtx(shippingLines: Array<{ id: string; name: string; active: boolean; createdAt: string }> = []): AppContextType {
++  return {
++    currentUser: { id: 'usr-1', name: 'OPS', role: 'OPS', permissionCodes: ['depot_order.manage'] },
++    shippingLines,
++  } as unknown as AppContextType;
++}
++
++test('form tạo có các nhãn trường bắt buộc', () => {
++  const html = renderToStaticMarkup(
++    <AppContext.Provider value={makeCtx()}>
++      <DepotOrderCreateForm onCreated={() => undefined} onCancel={() => undefined} />
++    </AppContext.Provider>,
++  );
++  assert.ok(html.includes('Hãng tàu'), 'label Hãng tàu');
++  assert.ok(html.includes('Loại lệnh'), 'label Loại lệnh');
++  assert.ok(html.includes('Số lượng'), 'label Số lượng');
++  assert.ok(html.includes('Hạn hoàn thành'), 'label Hạn hoàn thành');
++});
+diff --git a/apps/web/src/components/depot-orders/DepotOrderCreateForm.tsx b/apps/web/src/components/depot-orders/DepotOrderCreateForm.tsx
+new file mode 100644
+index 0000000..565c89a
+--- /dev/null
++++ b/apps/web/src/components/depot-orders/DepotOrderCreateForm.tsx
+@@ -0,0 +1,174 @@
++// apps/web/src/components/depot-orders/DepotOrderCreateForm.tsx
++import React, { useRef, useState } from 'react';
++import { useApp } from '../../context/AppContext';
++import { futureDateTimeError } from '../../lib/order-deadline';
++import { vietnamDateTimeToIso } from '../../lib/time';
++import { depotOrdersService, type WorkInstructionType } from '../../services/api/depot-orders.service';
++import { toTableError } from '../data-table/table-query';
++import { WORK_INSTRUCTION_LABELS } from './depot-orders-table';
++
++export interface DepotOrderFormFields {
++  shippingLineId: string;
++  orderType: string;
++  quantity: string;
++  referenceNumber: string;
++  dueDate: string;
++  notes: string;
++}
++
++const WORK_INSTRUCTION_TYPES = Object.keys(WORK_INSTRUCTION_LABELS) as Array<keyof typeof WORK_INSTRUCTION_LABELS>;
++
++export function validateDepotOrderForm(
++  fields: DepotOrderFormFields,
++  now?: number,
++): Partial<Record<keyof DepotOrderFormFields, string>> {
++  const errors: Partial<Record<keyof DepotOrderFormFields, string>> = {};
++  if (!fields.shippingLineId) errors.shippingLineId = 'Vui lòng chọn hãng tàu.';
++  if (!fields.orderType || !WORK_INSTRUCTION_TYPES.includes(fields.orderType as keyof typeof WORK_INSTRUCTION_LABELS)) {
++    errors.orderType = 'Vui lòng chọn loại lệnh.';
++  }
++  // Chỉ nhận chữ số: `parseInt('1.5')` = 1 sẽ lọt qua nếu chỉ dùng parseInt.
++  const qtyText = fields.quantity.trim();
++  const qty = /^\d+$/.test(qtyText) ? Number(qtyText) : NaN;
++  if (Number.isNaN(qty) || qty < 1 || qty > 10000) {
++    errors.quantity = 'Số lượng phải là số nguyên từ 1 đến 10 000.';
++  }
++  if (fields.referenceNumber && fields.referenceNumber.length > 50) {
++    errors.referenceNumber = 'Số tham chiếu tối đa 50 ký tự.';
++  }
++  if (fields.dueDate) {
++    const dtErr = futureDateTimeError(fields.dueDate, now);
++    if (dtErr) errors.dueDate = dtErr;
++  }
++  if (fields.notes && fields.notes.length > 2000) {
++    errors.notes = 'Ghi chú tối đa 2 000 ký tự.';
++  }
++  return errors;
++}
++
++export const DEPOT_ORDER_CREATE_EMPTY: DepotOrderFormFields = {
++  shippingLineId: '',
++  orderType: '',
++  quantity: '',
++  referenceNumber: '',
++  dueDate: '',
++  notes: '',
++};
++
++export interface DepotOrderCreateFormProps {
++  onCreated: () => void;
++  onCancel: () => void;
++}
++
++const FIELD = 'mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm';
++const LABEL = 'block text-sm font-medium text-slate-700';
++const ERR = 'mt-0.5 text-xs text-rose-600';
++
++export function DepotOrderCreateForm({ onCreated, onCancel }: DepotOrderCreateFormProps) {
++  const { shippingLines } = useApp();
++  const [fields, setFields] = useState<DepotOrderFormFields>(DEPOT_ORDER_CREATE_EMPTY);
++  const [errors, setErrors] = useState<Partial<Record<keyof DepotOrderFormFields, string>>>({});
++  const [serverError, setServerError] = useState<string | null>(null);
++  const [pending, setPending] = useState(false);
++  const inFlight = useRef(false);
++
++  const set = (k: keyof DepotOrderFormFields) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
++    setFields((f) => ({ ...f, [k]: e.target.value }));
++    setErrors((er) => { const next = { ...er }; delete next[k]; return next; });
++  };
++
++  const handleSubmit = async (e: React.FormEvent) => {
++    e.preventDefault();
++    if (inFlight.current) return;
++    inFlight.current = true;
++    const errs = validateDepotOrderForm(fields);
++    if (Object.keys(errs).length > 0) { setErrors(errs); inFlight.current = false; return; }
++    setPending(true);
++    setServerError(null);
++    try {
++      await depotOrdersService.create({
++        shippingLineId: fields.shippingLineId,
++        orderType: fields.orderType as WorkInstructionType,
++        quantity: Number(fields.quantity.trim()),
++        referenceNumber: fields.referenceNumber.trim() || undefined,
++        // Cùng cách quy đổi giờ VN với form Lệnh xuất hàng (release-order-form.ts).
++        dueDate: fields.dueDate ? vietnamDateTimeToIso(fields.dueDate) ?? undefined : undefined,
++        notes: fields.notes || undefined,
++      });
++      onCreated();
++    } catch (reason) {
++      setServerError(toTableError(reason).message);
++    } finally {
++      setPending(false);
++      inFlight.current = false;
++    }
++  };
++
++  return (
++    <form noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
++      {serverError && (
++        <p className="rounded border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
++          {serverError}
++        </p>
++      )}
++
++      <div>
++        <label htmlFor="shippingLineId" className={LABEL}>Hãng tàu <span className="text-rose-500">*</span></label>
++        <select id="shippingLineId" required className={FIELD} value={fields.shippingLineId} onChange={set('shippingLineId')} disabled={pending}>
++          <option value="">— Chọn hãng tàu —</option>
++          {shippingLines.filter((s) => s.active).map((s) => (
++            <option key={s.id} value={s.id}>{s.name}</option>
++          ))}
++        </select>
++        {errors.shippingLineId && <p className={ERR}>{errors.shippingLineId}</p>}
++      </div>
++
++      <div>
++        <label htmlFor="orderType" className={LABEL}>Loại lệnh <span className="text-rose-500">*</span></label>
++        <select id="orderType" required className={FIELD} value={fields.orderType} onChange={set('orderType')} disabled={pending}>
++          <option value="">— Chọn loại lệnh —</option>
++          {WORK_INSTRUCTION_TYPES.map((t) => (
++            <option key={t} value={t}>{WORK_INSTRUCTION_LABELS[t]}</option>
++          ))}
++        </select>
++        {errors.orderType && <p className={ERR}>{errors.orderType}</p>}
++      </div>
++
++      <div>
++        <label htmlFor="quantity" className={LABEL}>Số lượng <span className="text-rose-500">*</span></label>
++        <input id="quantity" type="number" required min={1} max={10000} className={FIELD} value={fields.quantity} onChange={set('quantity')} disabled={pending} placeholder="1–10 000" />
++        {errors.quantity && <p className={ERR}>{errors.quantity}</p>}
++      </div>
++
++      <div>
++        <label htmlFor="referenceNumber" className={LABEL}>Số tham chiếu</label>
++        <input id="referenceNumber" type="text" maxLength={50} className={FIELD} value={fields.referenceNumber} onChange={set('referenceNumber')} disabled={pending} placeholder="Tối đa 50 ký tự" />
++        {errors.referenceNumber && <p className={ERR}>{errors.referenceNumber}</p>}
++      </div>
++
++      <div>
++        <label htmlFor="dueDate" className={LABEL}>Hạn hoàn thành</label>
++        <input id="dueDate" type="datetime-local" className={FIELD} value={fields.dueDate} onChange={set('dueDate')} disabled={pending} />
++        {errors.dueDate && <p className={ERR}>{errors.dueDate}</p>}
++      </div>
++
++      <div>
++        <label htmlFor="notes" className={LABEL}>Ghi chú</label>
++        {/* maxLength is a UI guard; the validator below is the semantic check (same pattern as referenceNumber). */}
++        <textarea id="notes" rows={3} maxLength={2000} className={FIELD} value={fields.notes} onChange={set('notes')} disabled={pending} placeholder="Tối đa 2 000 ký tự" />
++        {errors.notes && <p className={ERR}>{errors.notes}</p>}
++      </div>
++
++      <div className="flex justify-end gap-2 pt-2">
++        <button type="button" onClick={onCancel} disabled={pending}
++          className="rounded border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
++          Huỷ
++        </button>
++        <button type="submit" disabled={pending}
++          className="rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
++          {pending ? 'Đang tạo…' : 'Tạo lệnh'}
++        </button>
++      </div>
++    </form>
++  );
++}
+diff --git a/apps/web/src/components/depot-orders/DepotOrderDetail.render.test.tsx b/apps/web/src/components/depot-orders/DepotOrderDetail.render.test.tsx
+new file mode 100644
+index 0000000..51092d8
+--- /dev/null
++++ b/apps/web/src/components/depot-orders/DepotOrderDetail.render.test.tsx
+@@ -0,0 +1,47 @@
++// apps/web/src/components/depot-orders/DepotOrderDetail.render.test.tsx
++import React from 'react';
++import { renderToStaticMarkup } from 'react-dom/server';
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { DepotOrderDetail } from './DepotOrderDetail';
++
++const baseRecord: Record<string, unknown> = {
++  id: 'aaaaaaaa-0000-0000-0000-000000000001',
++  orderType: 'REPAIR',
++  quantity: 5,
++  notes: 'Ghi chú test',
++  status: 'ACTIVE',
++  shippingLine: { id: 'sl-1', name: 'Hãng A', scacCode: 'HA' },
++  referenceNumber: 'REF-001',
++  dueDate: '2027-06-01T00:00:00.000Z',
++  createdAt: '2026-12-01T01:00:00.000Z',
++  visits: [],
++};
++
++test('detail hiển thị thông tin cơ bản', () => {
++  const html = renderToStaticMarkup(<DepotOrderDetail record={baseRecord} />);
++  assert.ok(html.includes('Hãng A'), 'shippingLineName');
++  assert.ok(html.includes('Sửa chữa'), 'orderType label REPAIR');
++  assert.ok(html.includes('5'), 'quantity');
++  assert.ok(html.includes('Ghi chú test'), 'notes');
++  assert.ok(html.includes('REF-001'), 'referenceNumber');
++});
++
++test('detail hiển thị "Container trong lệnh (0)" khi visits rỗng', () => {
++  const html = renderToStaticMarkup(<DepotOrderDetail record={baseRecord} />);
++  assert.ok(html.includes('Container trong lệnh (0)'), 'nhãn số container');
++  assert.ok(html.includes('Chưa có container nào được gắn vào lệnh này.'), 'thông báo danh sách rỗng');
++});
++
++test('detail hiển thị số container của visit', () => {
++  const recordWithVisit: Record<string, unknown> = {
++    ...baseRecord,
++    visits: [
++      { id: 'v1', container: { containerNumber: 'MSCU0000001' }, state: 'IN_YARD' },
++    ],
++  };
++  const html = renderToStaticMarkup(<DepotOrderDetail record={recordWithVisit} />);
++  assert.ok(html.includes('MSCU0000001'), 'containerNumber trong visit list');
++  assert.ok(html.includes('IN_YARD'), 'trạng thái visit');
++  assert.ok(html.includes('Container trong lệnh (1)'), 'nhãn số container');
++});
+diff --git a/apps/web/src/components/depot-orders/DepotOrderDetail.tsx b/apps/web/src/components/depot-orders/DepotOrderDetail.tsx
+new file mode 100644
+index 0000000..1c65435
+--- /dev/null
++++ b/apps/web/src/components/depot-orders/DepotOrderDetail.tsx
+@@ -0,0 +1,67 @@
++// apps/web/src/components/depot-orders/DepotOrderDetail.tsx
++import React from 'react';
++import { formatVietnamDateTime } from '../../lib/time';
++import { asNumber, asOptionalString, asRecord, asRecords, asString } from '../../services/mappers/api-response.mapper';
++import { WORK_INSTRUCTION_LABELS } from './depot-orders-table';
++
++export function DepotOrderDetail({ record }: { record: Record<string, unknown> }) {
++  const shippingLine = asRecord(record.shippingLine);
++  const shippingLineName = asString(shippingLine.name) || '—';
++  const orderTypeRaw = asString(record.orderType);
++  // Ngoặc bắt buộc: trộn `??` với `||` không có ngoặc là lỗi cú pháp (TS5076).
++  const orderTypeLabel =
++    ((WORK_INSTRUCTION_LABELS as Record<string, string>)[orderTypeRaw] ?? orderTypeRaw) || '—';
++  const quantity = asNumber(record.quantity, 0);
++  const referenceNumber = asOptionalString(record.referenceNumber) ?? null;
++  const dueDate = asOptionalString(record.dueDate) ?? null;
++  const notes = asOptionalString(record.notes) ?? null;
++  const createdAt = asString(record.createdAt);
++  const visits = asRecords(record.visits);
++
++  const fields: readonly { label: string; value: React.ReactNode }[] = [
++    { label: 'Số tham chiếu', value: <span className="font-mono font-semibold">{referenceNumber ?? '—'}</span> },
++    { label: 'Hãng tàu', value: shippingLineName },
++    { label: 'Loại lệnh', value: orderTypeLabel },
++    { label: 'Số lượng', value: quantity },
++    { label: 'Hạn hoàn thành', value: formatVietnamDateTime(dueDate) },
++    { label: 'Ghi chú', value: notes ?? '—' },
++    { label: 'Ngày tạo', value: formatVietnamDateTime(createdAt) },
++  ];
++
++  return (
++    <div className="space-y-4">
++      <dl className="grid grid-cols-[9rem_1fr] gap-x-3 gap-y-1 text-sm">
++        {fields.map(({ label, value }) => (
++          <React.Fragment key={label}>
++            <dt className="text-slate-500">{label}</dt>
++            <dd className="font-medium text-slate-800">{value}</dd>
++          </React.Fragment>
++        ))}
++      </dl>
++
++      <div>
++        {/* Một chuỗi duy nhất: ghép `{n} chữ` sẽ bị renderToStaticMarkup chèn `<!-- -->` giữa các text node. */}
++        <h4 className="mb-2 text-sm font-semibold text-slate-700">
++          {`Container trong lệnh (${visits.length})`}
++        </h4>
++        {visits.length === 0 ? (
++          <p className="text-sm text-slate-500">Chưa có container nào được gắn vào lệnh này.</p>
++        ) : (
++          <ul className="divide-y divide-slate-100 rounded border border-slate-200 text-sm">
++            {visits.map((visit) => {
++              const container = asRecord(visit.container);
++              const containerNumber = asString(container.containerNumber) || '—';
++              const state = asString(visit.state);
++              return (
++                <li key={asString(visit.id)} className="flex items-center justify-between px-3 py-2">
++                  <span className="font-mono font-semibold">{containerNumber}</span>
++                  <span className="text-xs text-slate-500">{state}</span>
++                </li>
++              );
++            })}
++          </ul>
++        )}
++      </div>
++    </div>
++  );
++}
+diff --git a/apps/web/src/components/depot-orders/depot-order-actions.test.ts b/apps/web/src/components/depot-orders/depot-order-actions.test.ts
+new file mode 100644
+index 0000000..fe5e13c
+--- /dev/null
++++ b/apps/web/src/components/depot-orders/depot-order-actions.test.ts
+@@ -0,0 +1,50 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import {
++  DEPOT_ORDER_ACTION_LABELS,
++  DEPOT_ORDER_ACTIVE_STATUSES,
++  depotOrderActions,
++} from './depot-order-actions';
++
++const manage = { permissionCodes: ['depot_order.manage', 'depot_order.read'] };
++const manageOnly = { permissionCodes: ['depot_order.manage'] };
++const readOnly = { permissionCodes: ['depot_order.read'] };
++const noPerms = { permissionCodes: [] };
++
++test('DRAFT + manage + read: activate, cancel, view', () => {
++  assert.deepEqual(depotOrderActions({ status: 'DRAFT' }, manage), ['activate', 'cancel', 'view']);
++});
++
++test('DRAFT + chỉ manage, không read: activate, cancel', () => {
++  assert.deepEqual(depotOrderActions({ status: 'DRAFT' }, manageOnly), ['activate', 'cancel']);
++});
++
++test('ACTIVE + manage + read: cancel, view', () => {
++  assert.deepEqual(depotOrderActions({ status: 'ACTIVE' }, manage), ['cancel', 'view']);
++});
++
++test('ACTIVE + chỉ read: view', () => {
++  assert.deepEqual(depotOrderActions({ status: 'ACTIVE' }, readOnly), ['view']);
++});
++
++test('COMPLETED + read: view', () => {
++  assert.deepEqual(depotOrderActions({ status: 'COMPLETED' }, readOnly), ['view']);
++});
++
++test('COMPLETED không có quyền gì: []', () => {
++  assert.deepEqual(depotOrderActions({ status: 'COMPLETED' }, noPerms), []);
++});
++
++test('CANCELLED + read: view', () => {
++  assert.deepEqual(depotOrderActions({ status: 'CANCELLED' }, readOnly), ['view']);
++});
++
++test('DEPOT_ORDER_ACTIVE_STATUSES gồm DRAFT và ACTIVE', () => {
++  assert.deepEqual([...DEPOT_ORDER_ACTIVE_STATUSES], ['DRAFT', 'ACTIVE']);
++});
++
++test('DEPOT_ORDER_ACTION_LABELS đầy đủ 3 key', () => {
++  assert.equal(DEPOT_ORDER_ACTION_LABELS.activate, 'Kích hoạt');
++  assert.equal(DEPOT_ORDER_ACTION_LABELS.cancel, 'Huỷ');
++  assert.equal(DEPOT_ORDER_ACTION_LABELS.view, 'Xem');
++});
+diff --git a/apps/web/src/components/depot-orders/depot-order-actions.ts b/apps/web/src/components/depot-orders/depot-order-actions.ts
+new file mode 100644
+index 0000000..001a193
+--- /dev/null
++++ b/apps/web/src/components/depot-orders/depot-order-actions.ts
+@@ -0,0 +1,28 @@
++import { hasWebPermission } from '../../services/permissions';
++import type { DepotOrderRow } from '../../services/mappers/depot-order-row.mapper';
++
++export type DepotOrderActionKind = 'activate' | 'cancel' | 'view';
++
++/** Trạng thái còn hiệu lực — đặt tại đây để tránh vòng import với depot-orders-table.tsx. */
++export const DEPOT_ORDER_ACTIVE_STATUSES = ['DRAFT', 'ACTIVE'] as const;
++
++export const DEPOT_ORDER_ACTION_LABELS: Record<DepotOrderActionKind, string> = {
++  activate: 'Kích hoạt',
++  cancel: 'Huỷ',
++  view: 'Xem',
++};
++
++/** Nút nào hiện trên dòng lệnh kho depot, theo đúng thứ tự (spec §6.3). */
++export function depotOrderActions(
++  row: Pick<DepotOrderRow, 'status'>,
++  user: { permissionCodes?: string[] },
++): DepotOrderActionKind[] {
++  const can = (permission: string) => hasWebPermission(user, permission);
++  const actions: DepotOrderActionKind[] = [];
++  if (row.status === 'DRAFT' && can('depot_order.manage')) actions.push('activate');
++  if ((row.status === 'DRAFT' || row.status === 'ACTIVE') && can('depot_order.manage')) {
++    actions.push('cancel');
++  }
++  if (can('depot_order.read')) actions.push('view');
++  return actions;
++}
+diff --git a/apps/web/src/components/depot-orders/depot-orders-table.test.tsx b/apps/web/src/components/depot-orders/depot-orders-table.test.tsx
+new file mode 100644
+index 0000000..6791197
+--- /dev/null
++++ b/apps/web/src/components/depot-orders/depot-orders-table.test.tsx
+@@ -0,0 +1,97 @@
++// apps/web/src/components/depot-orders/depot-orders-table.test.tsx
++import assert from 'node:assert/strict';
++import React from 'react';
++import { test } from 'node:test';
++import { renderToStaticMarkup } from 'react-dom/server';
++import type { DepotOrderRow } from '../../services/mappers/depot-order-row.mapper';
++import {
++  DEPOT_ORDERS_TABLE,
++  WORK_INSTRUCTION_LABELS,
++  depotOrderColumns,
++  depotOrderRowTone,
++} from './depot-orders-table';
++
++const PAST = '2020-01-01T00:00:00.000Z';
++const FAR_FUTURE = '2099-01-01T00:00:00.000Z';
++
++const makeRow = (overrides: Partial<DepotOrderRow> = {}): DepotOrderRow => ({
++  id: 'aaaabbbb-cccc-dddd-eeee-ffffffffffff',
++  code: 'AAAABBBB',
++  status: 'ACTIVE',
++  referenceNumber: null,
++  shippingLineId: 'sl-1',
++  shippingLineName: 'COSCO',
++  orderType: 'REPAIR',
++  quantity: 10,
++  visitCount: 2,
++  dueDate: null,
++  notes: null,
++  createdAt: '2026-12-13T00:00:00.000Z',
++  ...overrides,
++});
++
++test('depotOrderColumns() trả 7 cột', () => {
++  assert.equal(depotOrderColumns().length, 7);
++});
++
++test('cột referenceNumber dùng referenceNumber khi có', () => {
++  const cols = depotOrderColumns();
++  const col = cols.find((c) => c.key === 'referenceNumber')!;
++  const html = renderToStaticMarkup(col.render(makeRow({ referenceNumber: 'DEMO-DO-01' })) as React.ReactElement);
++  assert.ok(html.includes('DEMO-DO-01'));
++});
++
++test('cột referenceNumber fallback id.slice(0,8).toUpperCase() khi null', () => {
++  const cols = depotOrderColumns();
++  const col = cols.find((c) => c.key === 'referenceNumber')!;
++  const html = renderToStaticMarkup(col.render(makeRow({ referenceNumber: null })) as React.ReactElement);
++  assert.ok(html.includes('AAAABBBB'));
++});
++
++test('cột progress hiện visitCount/quantity', () => {
++  const cols = depotOrderColumns();
++  const progress = cols.find((c) => c.key === 'progress')!;
++  const result = String(progress.render(makeRow({ visitCount: 3, quantity: 10 })));
++  assert.equal(result, '3/10');
++});
++
++test('cột progress hiện 0/0 khi quantity=0', () => {
++  const cols = depotOrderColumns();
++  const progress = cols.find((c) => c.key === 'progress')!;
++  const result = String(progress.render(makeRow({ visitCount: 0, quantity: 0 })));
++  assert.equal(result, '0/0');
++});
++
++test('depotOrderRowTone ACTIVE + overdue → alert', () => {
++  const now = Date.now();
++  assert.equal(depotOrderRowTone(makeRow({ status: 'ACTIVE', dueDate: PAST }), now), 'alert');
++});
++
++test('depotOrderRowTone ACTIVE + tương lai → active', () => {
++  const now = Date.now();
++  assert.equal(depotOrderRowTone(makeRow({ status: 'ACTIVE', dueDate: FAR_FUTURE }), now), 'active');
++});
++
++test('depotOrderRowTone DRAFT không overdue → neutral', () => {
++  const now = Date.now();
++  assert.equal(depotOrderRowTone(makeRow({ status: 'DRAFT', dueDate: FAR_FUTURE }), now), 'neutral');
++});
++
++test('depotOrderRowTone COMPLETED → done', () => {
++  assert.equal(depotOrderRowTone(makeRow({ status: 'COMPLETED' })), 'done');
++});
++
++test('depotOrderRowTone CANCELLED → muted', () => {
++  assert.equal(depotOrderRowTone(makeRow({ status: 'CANCELLED' })), 'muted');
++});
++
++test('DEPOT_ORDERS_TABLE.defaultStatus === ACTIVE', () => {
++  assert.equal(DEPOT_ORDERS_TABLE.defaultStatus, 'ACTIVE');
++});
++
++test('WORK_INSTRUCTION_LABELS đủ 6 key với nhãn tiếng Việt', () => {
++  assert.equal(Object.keys(WORK_INSTRUCTION_LABELS).length, 6);
++  assert.equal(WORK_INSTRUCTION_LABELS.MOVE, 'Di chuyển');
++  assert.equal(WORK_INSTRUCTION_LABELS.REPAIR, 'Sửa chữa');
++  assert.equal(WORK_INSTRUCTION_LABELS.STRIP_STUFF, 'Rút/Đóng hàng');
++});
+diff --git a/apps/web/src/components/depot-orders/depot-orders-table.tsx b/apps/web/src/components/depot-orders/depot-orders-table.tsx
+new file mode 100644
+index 0000000..e4b79c3
+--- /dev/null
++++ b/apps/web/src/components/depot-orders/depot-orders-table.tsx
+@@ -0,0 +1,145 @@
++// apps/web/src/components/depot-orders/depot-orders-table.tsx
++import React from 'react';
++import { isOverdue } from '../../lib/order-deadline';
++import { formatVietnamDateTime } from '../../lib/time';
++import {
++  DEPOT_ORDER_STATUSES,
++  type DepotOrderRow,
++  type DepotOrderStatus,
++  type WorkInstructionType,
++} from '../../services/mappers/depot-order-row.mapper';
++import type { Column } from '../data-table/DenseTable';
++import type { StatusTabOption } from '../data-table/StatusTabs';
++import type { TableConfig } from '../data-table/table-query';
++import { rowToneFor, type RowTone } from '../data-table/row-tone';
++import { DEPOT_ORDER_ACTIVE_STATUSES } from './depot-order-actions';
++
++export { DEPOT_ORDER_ACTIVE_STATUSES } from './depot-order-actions';
++
++export const DEPOT_ORDERS_TABLE: TableConfig = {
++  view: 'depot-orders',
++  statuses: DEPOT_ORDER_STATUSES,
++  defaultStatus: 'ACTIVE',
++  filterKeys: ['referenceNumber', 'shippingLineId', 'orderType'],
++  sortKeys: ['createdAt', 'dueDate', 'referenceNumber'],
++  defaultSort: { sortBy: 'createdAt', sortOrder: 'desc' },
++};
++
++export const DEPOT_ORDER_STATUS_LABELS: Record<DepotOrderStatus, string> = {
++  DRAFT: 'Nháp',
++  ACTIVE: 'Đang thực hiện',
++  COMPLETED: 'Hoàn thành',
++  CANCELLED: 'Đã huỷ',
++};
++
++export const DEPOT_ORDER_STATUS_OPTIONS: readonly StatusTabOption[] = [
++  { value: 'DRAFT', label: 'Nháp' },
++  { value: 'ACTIVE', label: 'Đang thực hiện' },
++  { value: 'COMPLETED', label: 'Hoàn thành' },
++  { value: 'CANCELLED', label: 'Đã huỷ' },
++  { value: '', label: 'Tất cả' },
++];
++
++export const WORK_INSTRUCTION_LABELS: Record<WorkInstructionType, string> = {
++  MOVE: 'Di chuyển',
++  INSPECT: 'Giám định/Kiểm tra',
++  STRIP_STUFF: 'Rút/Đóng hàng',
++  REPAIR: 'Sửa chữa',
++  WASH: 'Vệ sinh',
++  SURVEY: 'Khảo sát',
++};
++
++export function depotOrderRowTone(
++  row: Pick<DepotOrderRow, 'status' | 'dueDate'>,
++  now?: number,
++): RowTone {
++  if (isOverdue(row.status, row.dueDate, DEPOT_ORDER_ACTIVE_STATUSES, now)) return 'alert';
++  return rowToneFor(row.status);
++}
++
++const dateCsv = (value: string | null): string => (value ? formatVietnamDateTime(value) : '');
++
++export function depotOrderColumns(
++  shippingLines: Array<{ id: string; name: string }> = [],
++  now?: number,
++): Column<DepotOrderRow>[] {
++  return [
++    {
++      key: 'referenceNumber',
++      header: 'Số tham chiếu',
++      filter: { kind: 'text', placeholder: 'Số tham chiếu' },
++      sortKey: 'referenceNumber',
++      render: (row) => (
++        <span className="font-mono font-semibold">
++          {row.referenceNumber ?? row.code}
++        </span>
++      ),
++      csv: (row) => row.referenceNumber ?? row.code,
++    },
++    {
++      key: 'shippingLineId',
++      header: 'Hãng tàu',
++      filter: shippingLines.length > 0
++        ? { kind: 'select', options: shippingLines.map((s) => ({ value: s.id, label: s.name })) }
++        : undefined,
++      render: (row) => row.shippingLineName || '—',
++      csv: (row) => row.shippingLineName,
++    },
++    {
++      key: 'orderType',
++      header: 'Loại',
++      filter: {
++        kind: 'select',
++        options: (Object.entries(WORK_INSTRUCTION_LABELS) as [WorkInstructionType, string][]).map(
++          ([value, label]) => ({ value, label }),
++        ),
++      },
++      render: (row) => WORK_INSTRUCTION_LABELS[row.orderType] ?? row.orderType,
++      csv: (row) => WORK_INSTRUCTION_LABELS[row.orderType] ?? row.orderType,
++    },
++    {
++      key: 'progress',
++      header: 'Tiến độ',
++      render: (row) => `${row.visitCount}/${row.quantity}`,
++      csv: (row) => `${row.visitCount}/${row.quantity}`,
++    },
++    {
++      key: 'dueDate',
++      header: 'Hạn',
++      sortKey: 'dueDate',
++      render: (row) => {
++        const overdue = isOverdue(row.status, row.dueDate, DEPOT_ORDER_ACTIVE_STATUSES, now);
++        return (
++          <>
++            {formatVietnamDateTime(row.dueDate)}
++            {overdue && (
++              <span className="ml-1 rounded bg-rose-100 px-1 text-xs font-semibold text-rose-700">
++                Quá hạn
++              </span>
++            )}
++          </>
++        );
++      },
++      csv: (row) => {
++        const overdue = isOverdue(row.status, row.dueDate, DEPOT_ORDER_ACTIVE_STATUSES, now);
++        if (!row.dueDate) return '';
++        return overdue
++          ? `${formatVietnamDateTime(row.dueDate)} (Quá hạn)`
++          : dateCsv(row.dueDate);
++      },
++    },
++    {
++      key: 'status',
++      header: 'Trạng thái',
++      render: (row) => DEPOT_ORDER_STATUS_LABELS[row.status],
++      csv: (row) => DEPOT_ORDER_STATUS_LABELS[row.status],
++    },
++    {
++      key: 'createdAt',
++      header: 'Ngày tạo',
++      sortKey: 'createdAt',
++      render: (row) => formatVietnamDateTime(row.createdAt),
++      csv: (row) => dateCsv(row.createdAt),
++    },
++  ];
++}
+diff --git a/apps/web/src/services/api/depot-orders.service.ts b/apps/web/src/services/api/depot-orders.service.ts
+index 3c48926..7847011 100644
+--- a/apps/web/src/services/api/depot-orders.service.ts
++++ b/apps/web/src/services/api/depot-orders.service.ts
+@@ -1,3 +1,7 @@
++import type { TableApiParams, TablePage } from '../../components/data-table/table-query';
++import { asRecord } from '../mappers/api-response.mapper';
++import { mapTablePage } from '../mappers/table-page.mapper';
++import { mapDepotOrderRow, type DepotOrderRow } from '../mappers/depot-order-row.mapper';
+ import { apiClient } from './client';
+ import type { PaginationParams } from './dto';
+ 
+@@ -72,3 +76,20 @@ export const depotOrdersService = {
+     return (res as unknown as { data: DepotOrder }).data;
+   },
+ };
++
++export type { DepotOrderRow };
++
++export function fetchDepotOrderPage(params: TableApiParams): Promise<TablePage<DepotOrderRow>> {
++  return apiClient
++    .get<unknown>('/depot-orders', { params })
++    .then((body) => mapTablePage(body, mapDepotOrderRow));
++}
++
++export function fetchDepotOrderById(id: string): Promise<Record<string, unknown>> {
++  return apiClient
++    .get<unknown>(`/depot-orders/${id}`)
++    .then((body) => {
++      const wrapper = asRecord(body);
++      return 'data' in wrapper ? asRecord(wrapper.data) : wrapper;
++    });
++}
+diff --git a/apps/web/src/services/mappers/depot-order-row.mapper.test.ts b/apps/web/src/services/mappers/depot-order-row.mapper.test.ts
+new file mode 100644
+index 0000000..5efd35f
+--- /dev/null
++++ b/apps/web/src/services/mappers/depot-order-row.mapper.test.ts
+@@ -0,0 +1,84 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { DEPOT_ORDER_STATUSES, mapDepotOrderRow } from './depot-order-row.mapper';
++
++test('ánh xạ trường cơ bản từ record đầy đủ', () => {
++  const record = {
++    id: 'abcd1234-5678-90ab-cdef-1234567890ab',
++    status: 'ACTIVE',
++    orderType: 'REPAIR',
++    quantity: 5,
++    referenceNumber: 'DEMO-DO-04',
++    dueDate: '2026-12-20T00:00:00.000Z',
++    notes: 'Ghi chú',
++    createdAt: '2026-12-13T00:00:00.000Z',
++    shippingLine: { id: 'sl-01', name: 'COSCO', scacCode: 'COSU' },
++    _count: { visits: 3 },
++  };
++  const row = mapDepotOrderRow(record);
++  assert.equal(row.id, 'abcd1234-5678-90ab-cdef-1234567890ab');
++  assert.equal(row.code, 'ABCD1234');
++  assert.equal(row.status, 'ACTIVE');
++  assert.equal(row.shippingLineName, 'COSCO');
++  assert.equal(row.shippingLineId, 'sl-01');
++  assert.equal(row.orderType, 'REPAIR');
++  assert.equal(row.quantity, 5);
++  assert.equal(row.visitCount, 3);
++  assert.equal(row.referenceNumber, 'DEMO-DO-04');
++  assert.equal(row.dueDate, '2026-12-20T00:00:00.000Z');
++  assert.equal(row.notes, 'Ghi chú');
++  assert.equal(row.createdAt, '2026-12-13T00:00:00.000Z');
++});
++
++test('shippingLineName lấy từ shippingLine.name, không phải shippingLineId', () => {
++  const record = {
++    id: 'aaaaaaaa-0000-0000-0000-000000000001',
++    shippingLine: { id: 'sl-99', name: 'Hãng A', scacCode: 'HAAA' },
++    _count: { visits: 0 },
++  };
++  const row = mapDepotOrderRow(record);
++  assert.equal(row.shippingLineName, 'Hãng A');
++  assert.notEqual(row.shippingLineName, row.shippingLineId);
++});
++
++test('referenceNumber null khi trường vắng', () => {
++  const record = {
++    id: 'bbbbbbbb-0000-0000-0000-000000000002',
++    shippingLine: {},
++    _count: { visits: 0 },
++  };
++  const row = mapDepotOrderRow(record);
++  assert.equal(row.referenceNumber, null);
++});
++
++test('visitCount lấy từ _count.visits', () => {
++  const record = {
++    id: 'cccccccc-0000-0000-0000-000000000003',
++    shippingLine: {},
++    _count: { visits: 7 },
++  };
++  const row = mapDepotOrderRow(record);
++  assert.equal(row.visitCount, 7);
++});
++
++test('dueDate null khi vắng', () => {
++  const record = {
++    id: 'dddddddd-0000-0000-0000-000000000004',
++    shippingLine: {},
++    _count: { visits: 0 },
++  };
++  const row = mapDepotOrderRow(record);
++  assert.equal(row.dueDate, null);
++});
++
++test('status không hợp lệ dùng fallback DRAFT; DEPOT_ORDER_STATUSES đủ 4 giá trị', () => {
++  const record = {
++    id: 'eeeeeeee-0000-0000-0000-000000000005',
++    status: 'UNKNOWN_X',
++    shippingLine: {},
++    _count: { visits: 0 },
++  };
++  const row = mapDepotOrderRow(record);
++  assert.equal(row.status, 'DRAFT');
++  assert.deepEqual([...DEPOT_ORDER_STATUSES], ['DRAFT', 'ACTIVE', 'COMPLETED', 'CANCELLED']);
++});
+diff --git a/apps/web/src/services/mappers/depot-order-row.mapper.ts b/apps/web/src/services/mappers/depot-order-row.mapper.ts
+new file mode 100644
+index 0000000..f0c4735
+--- /dev/null
++++ b/apps/web/src/services/mappers/depot-order-row.mapper.ts
+@@ -0,0 +1,50 @@
++import { asEnum, asNumber, asOptionalString, asRecord, asString } from './api-response.mapper';
++
++export type DepotOrderStatus = 'DRAFT' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
++export type WorkInstructionType = 'MOVE' | 'INSPECT' | 'STRIP_STUFF' | 'REPAIR' | 'WASH' | 'SURVEY';
++
++export const DEPOT_ORDER_STATUSES: readonly DepotOrderStatus[] = [
++  'DRAFT',
++  'ACTIVE',
++  'COMPLETED',
++  'CANCELLED',
++];
++
++const WORK_INSTRUCTION_TYPES: readonly WorkInstructionType[] = [
++  'MOVE', 'INSPECT', 'STRIP_STUFF', 'REPAIR', 'WASH', 'SURVEY',
++];
++
++export interface DepotOrderRow {
++  id: string;
++  code: string;             // id.slice(0,8).toUpperCase()
++  status: DepotOrderStatus;
++  referenceNumber: string | null;
++  shippingLineId: string;
++  shippingLineName: string;
++  orderType: WorkInstructionType;
++  quantity: number;
++  visitCount: number;       // từ _count.visits
++  dueDate: string | null;
++  notes: string | null;
++  createdAt: string;
++}
++
++export function mapDepotOrderRow(record: Record<string, unknown>): DepotOrderRow {
++  const shippingLine = asRecord(record.shippingLine);
++  const count = asRecord(record._count);
++  const id = asString(record.id);
++  return {
++    id,
++    code: id.slice(0, 8).toUpperCase(),
++    status: asEnum(record.status, DEPOT_ORDER_STATUSES, 'DRAFT'),
++    referenceNumber: asOptionalString(record.referenceNumber) ?? null,
++    shippingLineId: asString(shippingLine.id),
++    shippingLineName: asString(shippingLine.name),
++    orderType: asEnum(record.orderType, WORK_INSTRUCTION_TYPES, 'MOVE'),
++    quantity: asNumber(record.quantity),
++    visitCount: asNumber(count.visits),
++    dueDate: asOptionalString(record.dueDate) ?? null,
++    notes: asOptionalString(record.notes) ?? null,
++    createdAt: asString(record.createdAt),
++  };
++}
