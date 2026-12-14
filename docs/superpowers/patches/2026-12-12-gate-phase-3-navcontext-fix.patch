@@ -1,0 +1,12 @@
+diff --git a/apps/web/src/navigation.ts b/apps/web/src/navigation.ts
+--- a/apps/web/src/navigation.ts
++++ b/apps/web/src/navigation.ts
+@@ -18,6 +18,8 @@
+   stage?: string;
+   /** Free-text filter handed to the target view's `search` query state (not parsed back into context). */
+   search?: string;
++  /** Table filter handed to the target view's URL (EIR: container number); read back by `useTableQuery`, not parsed into context. */
++  containerNumber?: string;
+ }
+ /** Which query key a bare id means on each tab. */
+ function idKey(tab: NavTabId): 'handoverId' | 'containerNumber' | 'visitId' {

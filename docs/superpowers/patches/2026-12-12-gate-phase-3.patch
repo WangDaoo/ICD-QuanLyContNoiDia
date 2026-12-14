@@ -1,0 +1,4481 @@
+diff --git a/apps/api/src/modules/eir/dtos/query-eir.dto.spec.ts b/apps/api/src/modules/eir/dtos/query-eir.dto.spec.ts
+new file mode 100644
+index 0000000..1bdd97f
+--- /dev/null
++++ b/apps/api/src/modules/eir/dtos/query-eir.dto.spec.ts
+@@ -0,0 +1,35 @@
++import 'reflect-metadata';
++
++import { plainToInstance } from 'class-transformer';
++import { validateSync } from 'class-validator';
++
++import { QueryEirDto } from './query-eir.dto';
++
++function check(raw: Record<string, unknown>) {
++  const dto = plainToInstance(QueryEirDto, raw);
++  return { dto, errors: validateSync(dto).map((error) => error.property) };
++}
++
++describe('QueryEirDto', () => {
++  it('accepts a partial container number in any case', () => {
++    expect(check({ containerNumber: 'MSCU12' }).errors).toEqual([]);
++    expect(check({ containerNumber: 'mscu1234567' }).errors).toEqual([]);
++  });
++
++  it('rejects odd characters and numbers longer than 11', () => {
++    expect(check({ containerNumber: 'MSCU-123' }).errors).toEqual(['containerNumber']);
++    expect(check({ containerNumber: 'MSCU12345678' }).errors).toEqual(['containerNumber']);
++  });
++
++  it('only sorts by whitelisted fields', () => {
++    expect(check({ sortBy: 'conditionCode', sortOrder: 'asc' }).errors).toEqual([]);
++    expect(check({ sortBy: 'id' }).errors).toEqual(['sortBy']);
++  });
++
++  it('keeps the visit filter used by mobile and leaves sortBy unset by default', () => {
++    const { dto, errors } = check({ containerVisitId: '9b2f5c1e-2d4a-4c6b-8e1f-0a3b5c7d9e11', eirType: 'SURVEY' });
++    expect(errors).toEqual([]);
++    expect(dto.sortBy).toBeUndefined();
++    expect(dto.pageSize).toBe(20);
++  });
++});
+diff --git a/apps/api/src/modules/eir/dtos/query-eir.dto.ts b/apps/api/src/modules/eir/dtos/query-eir.dto.ts
+index 1c776c7..33a9d93 100644
+--- a/apps/api/src/modules/eir/dtos/query-eir.dto.ts
++++ b/apps/api/src/modules/eir/dtos/query-eir.dto.ts
+@@ -1,12 +1,18 @@
+-import { IsEnum, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
++import { IsEnum, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
+ import { ContainerConditionCode, EirType } from '../../../generated/prisma/client';
+ import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto';
+ 
++export const EIR_SORT_FIELDS = ['createdAt', 'conditionCode'] as const;
++export type EirSortField = (typeof EIR_SORT_FIELDS)[number];
++
+ export class QueryEirDto extends PaginationQueryDto {
++  /**
++   * Một phần số container (spec §7.1) — lọc `contains`, không phân biệt hoa thường.
++   */
+   @IsOptional()
+   @IsString()
+-  @MaxLength(15)
+-  @Matches(/^[A-Z]{4}[0-9]{7}$/, { message: 'Số container không hợp lệ.' })
++  @MaxLength(11)
++  @Matches(/^[A-Z0-9]*$/i, { message: 'Số container không hợp lệ.' })
+   containerNumber?: string;
+ 
+   /**
+@@ -39,4 +45,8 @@ export class QueryEirDto extends PaginationQueryDto {
+   @IsString()
+   @MaxLength(30)
+   toDate?: string;
++
++  @IsOptional()
++  @IsIn([...EIR_SORT_FIELDS])
++  override sortBy?: EirSortField = undefined;
+ }
+diff --git a/apps/api/src/modules/eir/eir-list.spec.ts b/apps/api/src/modules/eir/eir-list.spec.ts
+new file mode 100644
+index 0000000..027e9ca
+--- /dev/null
++++ b/apps/api/src/modules/eir/eir-list.spec.ts
+@@ -0,0 +1,66 @@
++import 'reflect-metadata';
++
++import type { AuthenticatedUser } from '../../common/types/authenticated-user.types';
++import type { PrismaService } from '../../database/prisma.service';
++import { EirType } from '../../generated/prisma/client';
++import { QueryEirDto } from './dtos/query-eir.dto';
++import { EirService } from './services/eir.service';
++
++const actor = { id: 'user-1', icdId: 'icd-1' } as AuthenticatedUser;
++const query = (values: Partial<QueryEirDto>) => Object.assign(new QueryEirDto(), values);
++
++function setup() {
++  const eirRecord = {
++    count: jest.fn(async () => 4),
++    findMany: jest.fn(async () => []),
++    groupBy: jest.fn(async () => [
++      { eirType: 'GATE_IN', _count: { _all: 3 } },
++      { eirType: 'SURVEY', _count: { _all: 1 } },
++    ]),
++  };
++  const service = new EirService({ eirRecord } as unknown as PrismaService);
++  return { service, eirRecord };
++}
++
++describe('EirService.findAll (table)', () => {
++  it('returns type counts computed without the type filter', async () => {
++    const { service, eirRecord } = setup();
++    const result = await service.findAll(
++      query({ eirType: EirType.SURVEY, containerNumber: 'mscu', pageSize: 50 }),
++      actor,
++    );
++
++    expect(result.meta).toEqual({
++      page: 1,
++      pageSize: 50,
++      total: 4,
++      totalPages: 1,
++      statusCounts: { ALL: 4, GATE_IN: 3, GATE_OUT: 0, SURVEY: 1 },
++    });
++    const containerFilter = { containerVisit: { container: { containerNumber: { contains: 'MSCU' } } } };
++    expect(eirRecord.count).toHaveBeenCalledWith({
++      where: { siteId: 'icd-1', eirType: 'SURVEY', ...containerFilter },
++    });
++    expect(eirRecord.groupBy).toHaveBeenCalledWith({
++      by: ['eirType'],
++      where: { siteId: 'icd-1', ...containerFilter },
++      _count: { _all: true },
++    });
++  });
++
++  it('sorts by condition with an id tiebreaker and pages', async () => {
++    const { service, eirRecord } = setup();
++    await service.findAll(query({ sortBy: 'conditionCode', sortOrder: 'asc', page: 2 }), actor);
++    expect(eirRecord.findMany).toHaveBeenCalledWith(
++      expect.objectContaining({ orderBy: [{ conditionCode: 'asc' }, { id: 'asc' }], skip: 20, take: 20 }),
++    );
++  });
++
++  it('defaults to newest first', async () => {
++    const { service, eirRecord } = setup();
++    await service.findAll(query({}), actor);
++    expect(eirRecord.findMany).toHaveBeenCalledWith(
++      expect.objectContaining({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: 0, take: 20 }),
++    );
++  });
++});
+diff --git a/apps/api/src/modules/eir/services/eir.service.spec.ts b/apps/api/src/modules/eir/services/eir.service.spec.ts
+index baa9238..a6da848 100644
+--- a/apps/api/src/modules/eir/services/eir.service.spec.ts
++++ b/apps/api/src/modules/eir/services/eir.service.spec.ts
+@@ -58,6 +58,7 @@ function buildPrisma(overrides: Partial<Record<string, unknown>> = {}) {
+       }),
+       findMany: jest.fn().mockResolvedValue([eirRecord]),
+       count: jest.fn().mockResolvedValue(1),
++      groupBy: jest.fn().mockResolvedValue([]),
+     },
+     $transaction: jest.fn(async (cb: (tx: unknown) => unknown) => cb(tx)),
+     ...overrides,
+diff --git a/apps/api/src/modules/eir/services/eir.service.ts b/apps/api/src/modules/eir/services/eir.service.ts
+index 14829dd..e6b6282 100644
+--- a/apps/api/src/modules/eir/services/eir.service.ts
++++ b/apps/api/src/modules/eir/services/eir.service.ts
+@@ -1,6 +1,6 @@
+ import { Injectable, NotFoundException } from '@nestjs/common';
+ 
+-import type { ContainerConditionCode, EirType, Prisma, SealStatus } from '../../../generated/prisma/client';
++import { EirType, type ContainerConditionCode, type Prisma, type SealStatus } from '../../../generated/prisma/client';
+ import { PrismaService } from '../../../database/prisma.service';
+ import type { AuthenticatedUser } from '../../../common/types/authenticated-user.types';
+ import {
+@@ -9,6 +9,8 @@ import {
+ import { EIR_ERROR_CODES } from '../constants/eir-error-codes.constants';
+ import { CreateContainerDamageInlineDto, CreateEirDto } from '../dtos/create-eir.dto';
+ import { QueryEirDto } from '../dtos/query-eir.dto';
++import { toStatusCounts } from '../../../common/utils/status-counts.util';
++import { buildEirListOrderBy, buildEirListWhere } from '../utils/eir-list-query.util';
+ 
+ /** Đầu vào của `createInTx`; caller tự kiểm tra visit thuộc site. */
+ export type CreateEirInTxInput = {
+@@ -101,34 +103,17 @@ export class EirService {
+   }
+ 
+   async findAll(query: QueryEirDto, actor: AuthenticatedUser) {
+-    const { page, pageSize, fromDate, toDate, containerNumber, eirType, conditionCode, containerVisitId } = query;
+-    const skip = (page - 1) * pageSize;
+-
+-    const where: Prisma.EirRecordWhereInput = {
+-      siteId: actor.icdId,
+-      ...(eirType ? { eirType } : {}),
+-      ...(conditionCode ? { conditionCode } : {}),
+-      ...(containerVisitId ? { containerVisitId } : {}),
+-      ...(fromDate || toDate
+-        ? {
+-            createdAt: {
+-              ...(fromDate ? { gte: new Date(fromDate) } : {}),
+-              ...(toDate ? { lte: new Date(toDate) } : {}),
+-            },
+-          }
+-        : {}),
+-      ...(containerNumber
+-        ? { containerVisit: { container: { containerNumber } } }
+-        : {}),
+-    };
++    const { page, pageSize } = query;
++    const where = buildEirListWhere(actor.icdId, query);
++    const countWhere = buildEirListWhere(actor.icdId, query, { includeType: false });
+ 
+-    const [total, records] = await Promise.all([
++    const [total, records, groups] = await Promise.all([
+       this.prisma.eirRecord.count({ where }),
+       this.prisma.eirRecord.findMany({
+         where,
+-        skip,
++        skip: (page - 1) * pageSize,
+         take: pageSize,
+-        orderBy: { createdAt: 'desc' },
++        orderBy: buildEirListOrderBy(query),
+         include: {
+           containerVisit: {
+             include: { container: { select: { containerNumber: true } } },
+@@ -137,6 +122,7 @@ export class EirService {
+           _count: { select: { damages: true } },
+         },
+       }),
++      this.prisma.eirRecord.groupBy({ by: ['eirType'], where: countWhere, _count: { _all: true } }),
+     ]);
+ 
+     const data = records.map((r) => ({
+@@ -154,7 +140,16 @@ export class EirService {
+       containerNumber: r.containerVisit.container?.containerNumber ?? null,
+     }));
+ 
+-    return { data, meta: getPaginationMeta(page, pageSize, total) };
++    return {
++      data,
++      meta: {
++        ...getPaginationMeta(page, pageSize, total),
++        statusCounts: toStatusCounts(
++          Object.values(EirType),
++          groups.map((group) => ({ status: group.eirType, _count: group._count })),
++        ),
++      },
++    };
+   }
+ 
+   async findById(id: string, actor: AuthenticatedUser) {
+diff --git a/apps/api/src/modules/eir/utils/eir-list-query.util.spec.ts b/apps/api/src/modules/eir/utils/eir-list-query.util.spec.ts
+new file mode 100644
+index 0000000..806eb57
+--- /dev/null
++++ b/apps/api/src/modules/eir/utils/eir-list-query.util.spec.ts
+@@ -0,0 +1,58 @@
++import 'reflect-metadata';
++
++import { ContainerConditionCode, EirType } from '../../../generated/prisma/client';
++import { QueryEirDto } from '../dtos/query-eir.dto';
++import { buildEirListOrderBy, buildEirListWhere } from './eir-list-query.util';
++
++const query = (values: Partial<QueryEirDto>) => Object.assign(new QueryEirDto(), values);
++
++describe('buildEirListWhere', () => {
++  it('maps every filter, upper-cases the container and keeps the site condition', () => {
++    expect(
++      buildEirListWhere(
++        'icd-1',
++        query({
++          eirType: EirType.SURVEY,
++          conditionCode: ContainerConditionCode.MAJOR_DAMAGE,
++          containerNumber: ' mscu12 ',
++          fromDate: '2026-11-30T17:00:00.000Z',
++          toDate: '2026-12-01T16:59:59.999Z',
++        }),
++      ),
++    ).toEqual({
++      siteId: 'icd-1',
++      eirType: 'SURVEY',
++      conditionCode: 'MAJOR_DAMAGE',
++      createdAt: { gte: new Date('2026-11-30T17:00:00.000Z'), lte: new Date('2026-12-01T16:59:59.999Z') },
++      containerVisit: { container: { containerNumber: { contains: 'MSCU12' } } },
++    });
++  });
++
++  it('drops the type for status counts and ignores dates that do not parse', () => {
++    expect(
++      buildEirListWhere('icd-1', query({ eirType: EirType.GATE_IN, fromDate: 'không phải ngày' }), {
++        includeType: false,
++      }),
++    ).toEqual({ siteId: 'icd-1' });
++  });
++
++  it('keeps the visit filter used by mobile', () => {
++    expect(buildEirListWhere('icd-1', query({ containerVisitId: 'visit-1' }))).toEqual({
++      siteId: 'icd-1',
++      containerVisitId: 'visit-1',
++    });
++  });
++});
++
++describe('buildEirListOrderBy', () => {
++  it('defaults to newest first with an id tiebreaker', () => {
++    expect(buildEirListOrderBy(query({}))).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
++  });
++
++  it('sorts by condition when asked', () => {
++    expect(buildEirListOrderBy(query({ sortBy: 'conditionCode', sortOrder: 'asc' }))).toEqual([
++      { conditionCode: 'asc' },
++      { id: 'asc' },
++    ]);
++  });
++});
+diff --git a/apps/api/src/modules/eir/utils/eir-list-query.util.ts b/apps/api/src/modules/eir/utils/eir-list-query.util.ts
+new file mode 100644
+index 0000000..d34a3f6
+--- /dev/null
++++ b/apps/api/src/modules/eir/utils/eir-list-query.util.ts
+@@ -0,0 +1,47 @@
++import type { Prisma } from '../../../generated/prisma/client';
++import type { EirSortField, QueryEirDto } from '../dtos/query-eir.dto';
++
++type SortOrder = 'asc' | 'desc';
++
++function text(value: string | undefined): string | undefined {
++  const trimmed = value?.trim();
++  return trimmed ? trimmed : undefined;
++}
++
++/** Ngày không đọc được thì bỏ qua thay vì để Prisma ném lỗi (spec §8: tham số hỏng → mặc định). */
++function dateOf(value: string | undefined): Date | undefined {
++  const raw = text(value);
++  if (!raw) return undefined;
++  const date = new Date(raw);
++  return Number.isNaN(date.getTime()) ? undefined : date;
++}
++
++/** `includeType: false` dựng `where` cho `statusCounts` (đếm mọi loại EIR, giữ các bộ lọc khác). */
++export function buildEirListWhere(
++  siteId: string,
++  query: QueryEirDto,
++  options: { includeType?: boolean } = {},
++): Prisma.EirRecordWhereInput {
++  const where: Prisma.EirRecordWhereInput = { siteId };
++  if (options.includeType !== false && query.eirType) where.eirType = query.eirType;
++  if (query.conditionCode) where.conditionCode = query.conditionCode;
++  if (query.containerVisitId) where.containerVisitId = query.containerVisitId;
++  const from = dateOf(query.fromDate);
++  const to = dateOf(query.toDate);
++  if (from || to) where.createdAt = { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) };
++  const containerNumber = text(query.containerNumber)?.toUpperCase();
++  if (containerNumber) {
++    where.containerVisit = { container: { containerNumber: { contains: containerNumber } } };
++  }
++  return where;
++}
++
++const ORDER_BY: Record<EirSortField, (order: SortOrder) => Prisma.EirRecordOrderByWithRelationInput> = {
++  createdAt: (order) => ({ createdAt: order }),
++  conditionCode: (order) => ({ conditionCode: order }),
++};
++
++export function buildEirListOrderBy(query: QueryEirDto): Prisma.EirRecordOrderByWithRelationInput[] {
++  const order: SortOrder = query.sortOrder === 'asc' ? 'asc' : 'desc';
++  return [ORDER_BY[query.sortBy ?? 'createdAt'](order), { id: order }];
++}
+diff --git a/apps/api/src/modules/trouble-gate/dtos/query-trouble-gate.dto.spec.ts b/apps/api/src/modules/trouble-gate/dtos/query-trouble-gate.dto.spec.ts
+new file mode 100644
+index 0000000..f760f04
+--- /dev/null
++++ b/apps/api/src/modules/trouble-gate/dtos/query-trouble-gate.dto.spec.ts
+@@ -0,0 +1,47 @@
++import 'reflect-metadata';
++
++import { plainToInstance } from 'class-transformer';
++import { validateSync } from 'class-validator';
++
++import { QueryTroubleGateDto } from './query-trouble-gate.dto';
++
++function check(raw: Record<string, unknown>) {
++  const dto = plainToInstance(QueryTroubleGateDto, raw);
++  return { dto, errors: validateSync(dto).map((error) => error.property) };
++}
++
++describe('QueryTroubleGateDto', () => {
++  it('accepts the tab, column filters and a whitelisted sort', () => {
++    const { dto, errors } = check({
++      status: 'READY',
++      containerNumber: 'MSCU',
++      plate: '51C',
++      checkpointCode: 'OPERATIONAL_HOLD',
++      sortBy: 'priorityFlag',
++      sortOrder: 'asc',
++      page: '2',
++      pageSize: '50',
++    });
++    expect(errors).toEqual([]);
++    expect(dto.page).toBe(2);
++    expect(dto.pageSize).toBe(50);
++  });
++
++  it('rejects unknown tabs and sort fields', () => {
++    expect(check({ status: 'RESOLVED' }).errors).toEqual(['status']);
++    expect(check({ sortBy: 'icdId' }).errors).toEqual(['sortBy']);
++  });
++
++  it('caps text filters at 50 characters', () => {
++    expect(check({ plate: 'x'.repeat(50) }).errors).toEqual([]);
++    expect(check({ plate: 'x'.repeat(51) }).errors).toEqual(['plate']);
++  });
++
++  it('defaults to page 1 of 20 rows with no tab and no sort', () => {
++    const { dto } = check({});
++    expect(dto.page).toBe(1);
++    expect(dto.pageSize).toBe(20);
++    expect(dto.status).toBeUndefined();
++    expect(dto.sortBy).toBeUndefined();
++  });
++});
+diff --git a/apps/api/src/modules/trouble-gate/dtos/query-trouble-gate.dto.ts b/apps/api/src/modules/trouble-gate/dtos/query-trouble-gate.dto.ts
+new file mode 100644
+index 0000000..fb95392
+--- /dev/null
++++ b/apps/api/src/modules/trouble-gate/dtos/query-trouble-gate.dto.ts
+@@ -0,0 +1,37 @@
++import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
++
++import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto';
++
++/** Tab: STUCK = còn Trouble Case OPEN, READY = không còn case OPEN, PRIORITY = cờ ưu tiên (spec §7.2). */
++export const TROUBLE_GATE_STATUSES = ['STUCK', 'READY', 'PRIORITY'] as const;
++export type TroubleGateStatus = (typeof TROUBLE_GATE_STATUSES)[number];
++
++export const TROUBLE_GATE_SORT_FIELDS = ['troubleGateAt', 'priorityFlag'] as const;
++export type TroubleGateSortField = (typeof TROUBLE_GATE_SORT_FIELDS)[number];
++
++export const TROUBLE_GATE_FILTER_MAX_LENGTH = 50;
++
++export class QueryTroubleGateDto extends PaginationQueryDto {
++  @IsOptional()
++  @IsIn([...TROUBLE_GATE_STATUSES])
++  status?: TroubleGateStatus;
++
++  @IsOptional()
++  @IsString()
++  @MaxLength(TROUBLE_GATE_FILTER_MAX_LENGTH)
++  containerNumber?: string;
++
++  @IsOptional()
++  @IsString()
++  @MaxLength(TROUBLE_GATE_FILTER_MAX_LENGTH)
++  plate?: string;
++
++  @IsOptional()
++  @IsString()
++  @MaxLength(TROUBLE_GATE_FILTER_MAX_LENGTH)
++  checkpointCode?: string;
++
++  @IsOptional()
++  @IsIn([...TROUBLE_GATE_SORT_FIELDS])
++  override sortBy?: TroubleGateSortField = undefined;
++}
+diff --git a/apps/api/src/modules/trouble-gate/services/trouble-gate.service.ts b/apps/api/src/modules/trouble-gate/services/trouble-gate.service.ts
+index 4e93cc2..e8f1ffd 100644
+--- a/apps/api/src/modules/trouble-gate/services/trouble-gate.service.ts
++++ b/apps/api/src/modules/trouble-gate/services/trouble-gate.service.ts
+@@ -6,11 +6,8 @@ import { PrismaService } from '../../../database/prisma.service';
+ import { Prisma, TroubleCaseStatus } from '../../../generated/prisma/client';
+ import { WORKFLOW_ERROR_CODES } from '../../workflow/constants/checkpoint-codes.constants';
+ import { TroubleCaseService } from '../../workflow/services/trouble-case.service';
+-
+-export interface QueryTroubleGateParams {
+-  page?: number;
+-  pageSize?: number;
+-}
++import { QueryTroubleGateDto, type TroubleGateStatus } from '../dtos/query-trouble-gate.dto';
++import { buildTroubleGateListOrderBy, buildTroubleGateListWhere } from '../utils/trouble-gate-list-query.util';
+ 
+ @Injectable()
+ export class TroubleGateService {
+@@ -19,23 +16,20 @@ export class TroubleGateService {
+     private readonly troubleCaseService: TroubleCaseService,
+   ) {}
+ 
+-  async findAll(actor: AuthenticatedUser, params: QueryTroubleGateParams = {}) {
+-    const page = params.page ?? 1;
+-    const pageSize = params.pageSize ?? 50;
+-    const skip = (page - 1) * pageSize;
+-
+-    const where = {
+-      icdId: actor.icdId,
+-      troubleGateAt: { not: null },
+-    };
++  async findAll(actor: AuthenticatedUser, query: QueryTroubleGateDto = new QueryTroubleGateDto()) {
++    const page = query.page || 1;
++    const pageSize = query.pageSize || 20;
++    const where = buildTroubleGateListWhere(actor.icdId, query);
++    const countTab = (status: TroubleGateStatus) =>
++      this.prisma.containerVisit.count({ where: buildTroubleGateListWhere(actor.icdId, query, status) });
+ 
+-    const [total, items] = await Promise.all([
++    const [total, items, stuck, ready, priority] = await Promise.all([
+       this.prisma.containerVisit.count({ where }),
+       this.prisma.containerVisit.findMany({
+         where,
+-        skip,
++        skip: (page - 1) * pageSize,
+         take: pageSize,
+-        orderBy: { troubleGateAt: 'desc' },
++        orderBy: buildTroubleGateListOrderBy(query),
+         include: {
+           container: true,
+           truckVisitLinks: { include: { truckVisit: { include: { transporter: true } } } },
+@@ -45,9 +39,12 @@ export class TroubleGateService {
+           },
+         },
+       }),
++      countTab('STUCK'),
++      countTab('READY'),
++      countTab('PRIORITY'),
+     ]);
+ 
+-    // Luồng ContPark: gắn Trouble Case OPEN của từng visit (một trủy vấn cho cả trang).
++    // Luồng ContPark: gắn Trouble Case OPEN của từng visit (một truy vấn cho cả trang).
+     const openCasesByVisit = await this.troubleCaseService.findOpenByVisitIds(
+       this.prisma,
+       items.map((item) => item.id),
+@@ -55,7 +52,11 @@ export class TroubleGateService {
+ 
+     return {
+       data: items.map((item) => ({ ...item, openCases: openCasesByVisit.get(item.id) ?? [] })),
+-      meta: getPaginationMeta(page, pageSize, total),
++      meta: {
++        ...getPaginationMeta(page, pageSize, total),
++        // Mỗi xe ở Trouble Gate thuộc đúng một trong STUCK/READY; PRIORITY cắt ngang cả hai.
++        statusCounts: { ALL: stuck + ready, STUCK: stuck, READY: ready, PRIORITY: priority },
++      },
+     };
+   }
+ 
+diff --git a/apps/api/src/modules/trouble-gate/trouble-gate-list.spec.ts b/apps/api/src/modules/trouble-gate/trouble-gate-list.spec.ts
+new file mode 100644
+index 0000000..caf5a39
+--- /dev/null
++++ b/apps/api/src/modules/trouble-gate/trouble-gate-list.spec.ts
+@@ -0,0 +1,81 @@
++import 'reflect-metadata';
++
++import type { AuthenticatedUser } from '../../common/types/authenticated-user.types';
++import type { PrismaService } from '../../database/prisma.service';
++import type { TroubleCaseService } from '../workflow/services/trouble-case.service';
++import { QueryTroubleGateDto } from './dtos/query-trouble-gate.dto';
++import { TroubleGateService } from './services/trouble-gate.service';
++import { TroubleGateController } from './trouble-gate.controller';
++
++const actor = { id: 'manager-1', icdId: 'icd-1' } as AuthenticatedUser;
++const query = (values: Partial<QueryTroubleGateDto>) => Object.assign(new QueryTroubleGateDto(), values);
++const base = { icdId: 'icd-1', troubleGateAt: { not: null } };
++const plateFilter = { truckVisitLinks: { some: { truckVisit: { vehiclePlate: { contains: '51C' } } } } };
++
++function setup(counts: number[] = [0, 0, 0, 0]) {
++  const count = jest.fn();
++  for (const value of counts) count.mockResolvedValueOnce(value);
++  const containerVisit = { count, findMany: jest.fn(async () => [{ id: 'visit-1' }]) };
++  const troubleCases = {
++    findOpenByVisitIds: jest.fn(async () => new Map([['visit-1', [{ id: 'case-1' }]]])),
++  };
++  const service = new TroubleGateService(
++    { containerVisit } as unknown as PrismaService,
++    troubleCases as unknown as TroubleCaseService,
++  );
++  return { service, containerVisit };
++}
++
++describe('TroubleGateService.findAll (table)', () => {
++  it('counts every tab with the column filters but without the tab filter', async () => {
++    const { service, containerVisit } = setup([4, 3, 4, 1]);
++    const result = await service.findAll(actor, query({ status: 'READY', plate: ' 51C ' }));
++
++    expect(containerVisit.count).toHaveBeenCalledTimes(4);
++    expect(containerVisit.count).toHaveBeenCalledWith({
++      where: { ...base, AND: [plateFilter, { troubleCases: { none: { status: 'OPEN' } } }] },
++    });
++    expect(containerVisit.count).toHaveBeenCalledWith({
++      where: { ...base, AND: [plateFilter, { troubleCases: { some: { status: 'OPEN' } } }] },
++    });
++    expect(containerVisit.count).toHaveBeenCalledWith({
++      where: { ...base, AND: [plateFilter, { priorityFlag: true }] },
++    });
++    expect(result.meta).toEqual({
++      page: 1,
++      pageSize: 20,
++      total: 4,
++      totalPages: 1,
++      statusCounts: { ALL: 7, STUCK: 3, READY: 4, PRIORITY: 1 },
++    });
++    expect(result.data).toEqual([{ id: 'visit-1', openCases: [{ id: 'case-1' }] }]);
++  });
++
++  it('pages and sorts with an id tiebreaker', async () => {
++    const { service, containerVisit } = setup();
++    await service.findAll(actor, query({ page: 2, pageSize: 50, sortBy: 'priorityFlag', sortOrder: 'asc' }));
++    expect(containerVisit.findMany).toHaveBeenCalledWith(
++      expect.objectContaining({
++        where: base,
++        orderBy: [{ priorityFlag: 'asc' }, { id: 'asc' }],
++        skip: 50,
++        take: 50,
++      }),
++    );
++  });
++
++  it('defaults to 20 rows, newest arrival first', async () => {
++    const { service, containerVisit } = setup();
++    await service.findAll(actor);
++    expect(containerVisit.findMany).toHaveBeenCalledWith(
++      expect.objectContaining({ orderBy: [{ troubleGateAt: 'desc' }, { id: 'desc' }], skip: 0, take: 20 }),
++    );
++  });
++});
++
++describe('TroubleGateController.findAll', () => {
++  it('declares the query as a DTO class so the ValidationPipe checks it', () => {
++    const types = Reflect.getMetadata('design:paramtypes', TroubleGateController.prototype, 'findAll') as unknown[];
++    expect(types[0]).toBe(QueryTroubleGateDto);
++  });
++});
+diff --git a/apps/api/src/modules/trouble-gate/trouble-gate.controller.ts b/apps/api/src/modules/trouble-gate/trouble-gate.controller.ts
+index f045720..0f87091 100644
+--- a/apps/api/src/modules/trouble-gate/trouble-gate.controller.ts
++++ b/apps/api/src/modules/trouble-gate/trouble-gate.controller.ts
+@@ -3,7 +3,7 @@ import { PERMISSION_CODES } from '../../common/constants/permission-codes.consta
+ import { CurrentUser } from '../../common/decorators/current-user.decorator';
+ import { Permissions } from '../../common/decorators/permissions.decorator';
+ import type { AuthenticatedUser } from '../../common/types/authenticated-user.types';
+-import type { QueryTroubleGateParams } from './services/trouble-gate.service';
++import { QueryTroubleGateDto } from './dtos/query-trouble-gate.dto';
+ import { TroubleGateService } from './services/trouble-gate.service';
+ 
+ @Controller()
+@@ -13,7 +13,7 @@ export class TroubleGateController {
+   @Permissions(PERMISSION_CODES.CONTAINER_READ)
+   @Get('trouble-gate')
+   async findAll(
+-    @Query() query: QueryTroubleGateParams,
++    @Query() query: QueryTroubleGateDto,
+     @CurrentUser() actor: AuthenticatedUser,
+   ) {
+     return this.service.findAll(actor, query);
+diff --git a/apps/api/src/modules/trouble-gate/utils/trouble-gate-list-query.util.spec.ts b/apps/api/src/modules/trouble-gate/utils/trouble-gate-list-query.util.spec.ts
+new file mode 100644
+index 0000000..2e4b8f4
+--- /dev/null
++++ b/apps/api/src/modules/trouble-gate/utils/trouble-gate-list-query.util.spec.ts
+@@ -0,0 +1,62 @@
++import 'reflect-metadata';
++
++import { QueryTroubleGateDto } from '../dtos/query-trouble-gate.dto';
++import { buildTroubleGateListOrderBy, buildTroubleGateListWhere } from './trouble-gate-list-query.util';
++
++const query = (values: Partial<QueryTroubleGateDto>) => Object.assign(new QueryTroubleGateDto(), values);
++const base = { icdId: 'icd-1', troubleGateAt: { not: null } };
++
++describe('buildTroubleGateListWhere', () => {
++  it('always scopes to the site and to visits that entered Trouble Gate', () => {
++    expect(buildTroubleGateListWhere('icd-1', query({}))).toEqual(base);
++  });
++
++  it('maps column filters and the tab, in that order', () => {
++    expect(
++      buildTroubleGateListWhere(
++        'icd-1',
++        query({ containerNumber: ' mscu ', plate: ' 51C ', checkpointCode: 'OPERATIONAL_HOLD', status: 'STUCK' }),
++      ),
++    ).toEqual({
++      ...base,
++      AND: [
++        { container: { containerNumber: { contains: 'MSCU' } } },
++        { truckVisitLinks: { some: { truckVisit: { vehiclePlate: { contains: '51C' } } } } },
++        { troubleCases: { some: { status: 'OPEN', checkpointCode: 'OPERATIONAL_HOLD' } } },
++        { troubleCases: { some: { status: 'OPEN' } } },
++      ],
++    });
++  });
++
++  it('maps READY and PRIORITY tabs', () => {
++    expect(buildTroubleGateListWhere('icd-1', query({ status: 'READY' }))).toEqual({
++      ...base,
++      AND: [{ troubleCases: { none: { status: 'OPEN' } } }],
++    });
++    expect(buildTroubleGateListWhere('icd-1', query({ status: 'PRIORITY' }))).toEqual({
++      ...base,
++      AND: [{ priorityFlag: true }],
++    });
++  });
++
++  it('lets the caller override the tab for status counts', () => {
++    expect(buildTroubleGateListWhere('icd-1', query({ status: 'READY' }), null)).toEqual(base);
++    expect(buildTroubleGateListWhere('icd-1', query({ status: 'READY' }), 'PRIORITY')).toEqual({
++      ...base,
++      AND: [{ priorityFlag: true }],
++    });
++  });
++});
++
++describe('buildTroubleGateListOrderBy', () => {
++  it('defaults to the latest arrival in Trouble Gate', () => {
++    expect(buildTroubleGateListOrderBy(query({}))).toEqual([{ troubleGateAt: 'desc' }, { id: 'desc' }]);
++  });
++
++  it('sorts by priority when asked', () => {
++    expect(buildTroubleGateListOrderBy(query({ sortBy: 'priorityFlag', sortOrder: 'asc' }))).toEqual([
++      { priorityFlag: 'asc' },
++      { id: 'asc' },
++    ]);
++  });
++});
+diff --git a/apps/api/src/modules/trouble-gate/utils/trouble-gate-list-query.util.ts b/apps/api/src/modules/trouble-gate/utils/trouble-gate-list-query.util.ts
+new file mode 100644
+index 0000000..de8ad2c
+--- /dev/null
++++ b/apps/api/src/modules/trouble-gate/utils/trouble-gate-list-query.util.ts
+@@ -0,0 +1,55 @@
++import { TroubleCaseStatus, type Prisma } from '../../../generated/prisma/client';
++import type {
++  QueryTroubleGateDto,
++  TroubleGateSortField,
++  TroubleGateStatus,
++} from '../dtos/query-trouble-gate.dto';
++
++type SortOrder = 'asc' | 'desc';
++
++function text(value: string | undefined): string | undefined {
++  const trimmed = value?.trim();
++  return trimmed ? trimmed : undefined;
++}
++
++export const TROUBLE_GATE_STATUS_WHERE: Record<TroubleGateStatus, Prisma.ContainerVisitWhereInput> = {
++  STUCK: { troubleCases: { some: { status: TroubleCaseStatus.OPEN } } },
++  READY: { troubleCases: { none: { status: TroubleCaseStatus.OPEN } } },
++  PRIORITY: { priorityFlag: true },
++};
++
++/**
++ * `status` mặc định lấy từ query; truyền `null` hoặc một tab khác để đếm `statusCounts`
++ * với cùng bộ lọc cột (spec §7.2).
++ */
++export function buildTroubleGateListWhere(
++  icdId: string,
++  query: QueryTroubleGateDto,
++  status: TroubleGateStatus | null = query.status ?? null,
++): Prisma.ContainerVisitWhereInput {
++  const and: Prisma.ContainerVisitWhereInput[] = [];
++  const containerNumber = text(query.containerNumber)?.toUpperCase();
++  if (containerNumber) and.push({ container: { containerNumber: { contains: containerNumber } } });
++  const plate = text(query.plate);
++  if (plate) and.push({ truckVisitLinks: { some: { truckVisit: { vehiclePlate: { contains: plate } } } } });
++  // Khớp đúng mã: `contains` sẽ để APPOINTMENT_MISSING khớp cả OUTBOUND_APPOINTMENT_MISSING.
++  const checkpointCode = text(query.checkpointCode);
++  if (checkpointCode) and.push({ troubleCases: { some: { status: TroubleCaseStatus.OPEN, checkpointCode } } });
++  if (status) and.push(TROUBLE_GATE_STATUS_WHERE[status]);
++
++  const where: Prisma.ContainerVisitWhereInput = { icdId, troubleGateAt: { not: null } };
++  if (and.length) where.AND = and;
++  return where;
++}
++
++const ORDER_BY: Record<TroubleGateSortField, (order: SortOrder) => Prisma.ContainerVisitOrderByWithRelationInput> = {
++  troubleGateAt: (order) => ({ troubleGateAt: order }),
++  priorityFlag: (order) => ({ priorityFlag: order }),
++};
++
++export function buildTroubleGateListOrderBy(
++  query: QueryTroubleGateDto,
++): Prisma.ContainerVisitOrderByWithRelationInput[] {
++  const order: SortOrder = query.sortOrder === 'asc' ? 'asc' : 'desc';
++  return [ORDER_BY[query.sortBy ?? 'troubleGateAt'](order), { id: order }];
++}
+diff --git a/apps/web/src/components/EirView.render.test.tsx b/apps/web/src/components/EirView.render.test.tsx
+new file mode 100644
+index 0000000..070c0c9
+--- /dev/null
++++ b/apps/web/src/components/EirView.render.test.tsx
+@@ -0,0 +1,48 @@
++// apps/web/src/components/EirView.render.test.tsx
++import React from 'react';
++import { renderToStaticMarkup } from 'react-dom/server';
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { AppContext } from '../context/app-context.shared';
++import type { AppContextType } from '../context/AppContext';
++import { EirView } from './EirView';
++
++function render(permissionCodes: string[]): string {
++  const context = {
++    currentUser: { id: 'surveyor', name: 'Giám định', role: 'SURVEYOR', permissionCodes },
++  } as unknown as AppContextType;
++  return renderToStaticMarkup(
++    <AppContext.Provider value={context}>
++      <EirView />
++    </AppContext.Provider>,
++  );
++}
++
++test('EIR page has the shared table frame', () => {
++  const html = render(['eir.read', 'eir.create', 'container.read']);
++  for (const text of [
++    'Biên bản EIR',
++    'Xuất CSV',
++    'Lập biên bản giám định',
++    'Từ ngày',
++    'Đến ngày',
++    'Gate-in',
++    'Gate-out',
++    'Giám định',
++    'Mã EIR',
++    'Tình trạng',
++    'Số hư hỏng',
++    'Người lập',
++    'Danh sách biên bản EIR',
++  ]) {
++    assert.ok(html.includes(text), text);
++  }
++  assert.equal(html.split('type="date"').length - 1, 2);
++  assert.ok(!html.includes('Biển số'));
++});
++
++test('the survey button needs both eir.create and container.read', () => {
++  assert.ok(!render(['eir.read']).includes('Lập biên bản giám định'));
++  assert.ok(!render(['eir.read', 'eir.create']).includes('Lập biên bản giám định'));
++  assert.ok(render(['eir.read']).includes('Xuất CSV'));
++});
+diff --git a/apps/web/src/components/EirView.tsx b/apps/web/src/components/EirView.tsx
+index 356cc46..571582d 100644
+--- a/apps/web/src/components/EirView.tsx
++++ b/apps/web/src/components/EirView.tsx
+@@ -1,818 +1,218 @@
+-/**
+- * EirView.tsx
+- *
+- * EIR (Equipment Interchange Receipt) list with filters, slide-in detail panel
+- * showing ContainerDiagram with damage overlays, and printable EIR layout.
+- *
+- * Owned by Stream A.
+- */
+-import React, { useCallback, useEffect, useRef, useState } from 'react';
+-import { ClipboardCheck, Search, X, Printer, ChevronLeft, ChevronRight } from 'lucide-react';
++// apps/web/src/components/EirView.tsx
++import React, { useCallback, useEffect, useState } from 'react';
++import { ClipboardCheck, Download, Plus } from 'lucide-react';
+ import { useApp } from '../context/AppContext';
++import { eirService, fetchEirPage, type EirDetail } from '../services/api/eir.service';
++import type { EirRow } from '../services/mappers/eir-row.mapper';
++import { hasWebPermission } from '../services/permissions';
+ import {
+-  eirService,
+-  type EirDetail,
+-  type EirListItem,
+-  type ContainerConditionCode,
+-  type EirType,
+-} from '../services/api/eir.service';
+-import { ContainerDiagram, buildFaceSummaries } from './yard/ContainerDiagram';
+-import type { NavTabId } from '../navigation-modules';
+-
+-// ─── Permission helper ───────────────────────────────────────────────────────
+-
+-function can(permissionCodes: string[] | undefined, code: string): boolean {
+-  return permissionCodes?.some((p) => p === '*' || p === code) ?? false;
+-}
+-
+-// ─── Status chip helpers ──────────────────────────────────────────────────────
+-
+-const CONDITION_LABELS: Record<ContainerConditionCode, string> = {
+-  SOUND: 'Tốt',
+-  MINOR_DAMAGE: 'Hư nhẹ',
+-  MAJOR_DAMAGE: 'Hư nặng',
+-  NOT_SUITABLE_FOR_USE: 'Không dùng được',
+-};
+-
+-const CONDITION_COLORS: Record<ContainerConditionCode, string> = {
+-  SOUND: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+-  MINOR_DAMAGE: 'bg-yellow-100 text-yellow-800 border-yellow-300',
+-  MAJOR_DAMAGE: 'bg-orange-100 text-orange-800 border-orange-300',
+-  NOT_SUITABLE_FOR_USE: 'bg-red-100 text-red-800 border-red-300',
+-};
+-
+-const EIR_TYPE_LABELS: Record<EirType, string> = {
+-  GATE_IN: 'Nhập cổng',
+-  GATE_OUT: 'Xuất cổng',
+-  SURVEY: 'Khảo sát',
+-};
+-
+-const SEAL_STATUS_LABELS_VI: Record<string, string> = {
+-  INTACT: 'Nguyên vẹn',
+-  BROKEN: 'Bị phá',
+-  MISSING: 'Mất chì',
+-  NOT_APPLICABLE: 'Không áp dụng',
+-};
+-
+-function ConditionChip({ code }: { code: ContainerConditionCode }) {
+-  return (
+-    <span
+-      className={`inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${CONDITION_COLORS[code]}`}
+-    >
+-      {CONDITION_LABELS[code]}
+-    </span>
+-  );
+-}
+-
+-function localDate(iso: string): string {
+-  try {
+-    return new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+-  } catch {
+-    return iso;
+-  }
+-}
+-
+-// ─── Component ───────────────────────────────────────────────────────────────
+-
+-export interface EirViewProps {
+-  active?: boolean;
+-  onNavigate?: (tab: NavTabId, id?: string) => void;
+-  targetContainerNumber?: string;
+-}
+-
+-const PAGE_SIZE = 20;
+-
+-export const EirView: React.FC<EirViewProps> = ({ active, onNavigate, targetContainerNumber }) => {
++  CSV_TRUNCATED_NOTICE,
++  csvColumnsOf,
++  csvFileName,
++  downloadCsv,
++  exportAllPages,
++  toCsv,
++} from './data-table/csv';
++import { DenseTable, type RowActionItem } from './data-table/DenseTable';
++import { StatusTabs } from './data-table/StatusTabs';
++import { TableNotice, type TableNoticeProps } from './data-table/TableNotice';
++import { TablePager } from './data-table/TablePager';
++import { toApiParams, toTableError } from './data-table/table-query';
++import { useTableQuery } from './data-table/useTableQuery';
++import { CreateSurveyEirDrawer } from './eir/CreateSurveyEirDrawer';
++import { EirDetailDrawer } from './eir/EirDetailDrawer';
++import { eirCode } from './eir/eir-labels';
++import { EirPrintLayout } from './eir/EirPrintLayout';
++import { EIR_COLUMNS, EIR_STATUS_OPTIONS, EIR_TABLE, eirRowTone, normalizeEirFilter } from './eir/eir-table';
++
++type Drawer = { kind: 'detail'; eirId: string; initialDetail?: EirDetail } | { kind: 'create' };
++type Notice = Pick<TableNoticeProps, 'tone' | 'message' | 'action'>;
++
++const DATE_INPUT = 'rounded border border-slate-300 px-2 py-1 text-sm';
++
++export function EirView() {
+   const { currentUser } = useApp();
+-  const canRead = can(currentUser.permissionCodes, 'eir.read');
+-
+-  // Filter state
+-  const [containerNumber, setContainerNumber] = useState(targetContainerNumber ?? '');
+-  const [eirType, setEirType] = useState<EirType | ''>('');
+-  const [conditionCode, setConditionCode] = useState<ContainerConditionCode | ''>('');
+-  const [fromDate, setFromDate] = useState('');
+-  const [toDate, setToDate] = useState('');
+-  const [page, setPage] = useState(1);
+-  // searchTrigger bumps when user clicks Search while page is already 1,
+-  // forcing loadEirs useCallback reference to change and triggering the useEffect
+-  const [searchTrigger, setSearchTrigger] = useState(0);
+-
+-  // Data state
+-  const [items, setItems] = useState<EirListItem[]>([]);
+-  const [total, setTotal] = useState(0);
+-  const [loading, setLoading] = useState(false);
+-  const [error, setError] = useState<string | null>(null);
+-
+-  // Slide-in panel state
+-  const [selectedId, setSelectedId] = useState<string | null>(null);
+-  const [detail, setDetail] = useState<EirDetail | null>(null);
+-  const [detailLoading, setDetailLoading] = useState(false);
+-  const [detailError, setDetailError] = useState<string | null>(null);
+-  const [showAllDamages, setShowAllDamages] = useState(false);
++  const table = useTableQuery(EIR_TABLE, fetchEirPage);
++  const { patchState, reload } = table;
++  const filters = table.state.filters;
++  // The survey form looks the visit up through `GET /containers` (container.read).
++  const canCreate = hasWebPermission(currentUser, 'eir.create') && hasWebPermission(currentUser, 'container.read');
++
++  const [drawer, setDrawer] = useState<Drawer | null>(null);
++  const [notice, setNotice] = useState<Notice | null>(null);
++  const [exporting, setExporting] = useState(false);
++  const [printingId, setPrintingId] = useState<string | null>(null);
++  // A new object per click, so printing the same record twice prints twice.
++  const [printJob, setPrintJob] = useState<{ detail: EirDetail } | null>(null);
++  const closeNotice = useCallback(() => setNotice(null), []);
++
++  // Print once the layout below has rendered.
++  useEffect(() => {
++    if (printJob) window.print();
++  }, [printJob]);
+ 
+-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
++  const print = (detail: EirDetail) => setPrintJob({ detail });
+ 
+-  const loadEirs = useCallback(async () => {
+-    if (!canRead) return;
+-    setLoading(true);
+-    setError(null);
++  const printRow = async (row: EirRow) => {
++    if (printingId) return;
++    setPrintingId(row.id);
+     try {
+-      const result = await eirService.listEir({
+-        page,
+-        pageSize: PAGE_SIZE,
+-        ...(containerNumber.trim() ? { containerNumber: containerNumber.trim().toUpperCase() } : {}),
+-        ...(eirType ? { eirType } : {}),
+-        ...(conditionCode ? { conditionCode } : {}),
+-        ...(fromDate ? { fromDate } : {}),
+-        ...(toDate ? { toDate } : {}),
+-      });
+-      setItems(result.data);
+-      setTotal(result.meta.total);
+-    } catch (e: unknown) {
+-      setError(e instanceof Error ? e.message : 'Lỗi tải dữ liệu EIR.');
++      print(await eirService.getEir(row.id));
++    } catch (reason) {
++      setNotice({ tone: 'error', message: toTableError(reason).message });
+     } finally {
+-      setLoading(false);
++      setPrintingId(null);
+     }
+-  }, [canRead, page, containerNumber, eirType, conditionCode, fromDate, toDate, searchTrigger]);
+-
+-  useEffect(() => {
+-    if (active !== false) loadEirs();
+-  }, [loadEirs, active]);
+-
+-  useEffect(() => {
+-    if (targetContainerNumber) setContainerNumber(targetContainerNumber);
+-  }, [targetContainerNumber]);
+-
+-  // Load detail when selected
+-  useEffect(() => {
+-    if (!selectedId) {
+-      setDetail(null);
+-      return;
+-    }
+-    setDetailLoading(true);
+-    setDetailError(null);
+-    setShowAllDamages(false);
+-    eirService
+-      .getEir(selectedId)
+-      .then(setDetail)
+-      .catch((e: unknown) => setDetailError(e instanceof Error ? e.message : 'Lỗi tải EIR.'))
+-      .finally(() => setDetailLoading(false));
+-  }, [selectedId]);
+-
+-  // Escape key closes panel
+-  const panelRef = useRef<HTMLDivElement>(null);
+-  useEffect(() => {
+-    const handler = (e: KeyboardEvent) => {
+-      if (e.key === 'Escape' && selectedId) setSelectedId(null);
+-    };
+-    document.addEventListener('keydown', handler);
+-    return () => document.removeEventListener('keydown', handler);
+-  }, [selectedId]);
+-
+-  const handleSearch = () => {
+-    // Only call setPage(1); the useEffect on loadEirs will trigger the fetch.
+-    // If page is already 1, bump searchTrigger to force a dependency change.
+-    setPage((prev) => {
+-      if (prev === 1) setSearchTrigger((t) => t + 1);
+-      return 1;
+-    });
+   };
+ 
+-  const handleClear = () => {
+-    setContainerNumber('');
+-    setEirType('');
+-    setConditionCode('');
+-    setFromDate('');
+-    setToDate('');
+-    setPage(1);
++  const showContainerHistory = (containerNumber: string) => {
++    setDrawer(null);
++    patchState({ status: '', filters: { containerNumber } });
+   };
+ 
+-  const handlePrint = () => {
+-    if (!detail) return;
+-    window.print();
++  const onCreated = (detail: EirDetail) => {
++    setNotice({
++      tone: 'success',
++      message: `Đã lập biên bản giám định ${eirCode(detail.id)} cho container ${detail.containerNumber ?? '—'}.`,
++    });
++    setDrawer({ kind: 'detail', eirId: detail.id, initialDetail: detail });
++    reload();
+   };
+ 
+-  if (!canRead) {
+-    return (
+-      <div className="flex flex-col items-center justify-center h-64 gap-3 text-slate-500">
+-        <ClipboardCheck className="w-10 h-10 text-slate-300" />
+-        <p className="text-base font-medium">Không có quyền truy cập</p>
+-        <p className="text-sm">Tài khoản hiện tại không có quyền xem EIR.</p>
+-      </div>
+-    );
+-  }
++  const rowActions = (row: EirRow): RowActionItem[] => [
++    { key: 'view', label: 'Xem', onSelect: () => setDrawer({ kind: 'detail', eirId: row.id }) },
++    {
++      key: 'print',
++      label: printingId === row.id ? 'Đang chuẩn bị…' : 'In',
++      onSelect: () => void printRow(row),
++      disabled: printingId !== null,
++    },
++  ];
++
++  const exportCsv = async () => {
++    if (exporting) return;
++    setExporting(true);
++    try {
++      const { rows, truncated } = await exportAllPages(fetchEirPage, toApiParams(EIR_TABLE, table.state));
++      downloadCsv(csvFileName(EIR_TABLE.view), toCsv(csvColumnsOf(EIR_COLUMNS), rows));
++      if (truncated) setNotice({ tone: 'info', message: CSV_TRUNCATED_NOTICE });
++    } catch (reason) {
++      setNotice({ tone: 'error', message: toTableError(reason).message });
++    } finally {
++      setExporting(false);
++    }
++  };
+ 
+   return (
+-    <div className={`flex h-full overflow-hidden ${selectedId ? '' : ''}`}>
+-      {/* ── Main list ── */}
+-      <div
+-        className={`flex-1 overflow-auto transition-all duration-200 ${
+-          selectedId ? 'mr-96' : ''
+-        }`}
+-      >
+-        <div className="space-y-4 p-1">
+-          {/* Header */}
+-          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+-            <div>
+-              <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+-                <ClipboardCheck className="w-5 h-5 text-blue-600" />
+-                Biên bản EIR
+-              </h2>
+-              <p className="text-xs text-slate-500 mt-1">
+-                Equipment Interchange Receipt — hồ sơ tiếp nhận container
+-              </p>
+-            </div>
+-            <div className="flex items-center gap-2 text-xs text-slate-500">
+-              <span className="bg-blue-50 border border-blue-200 text-blue-700 font-bold px-3 py-1 rounded-lg">
+-                {total} EIR
+-              </span>
+-            </div>
+-          </div>
+-
+-          {/* Filter bar */}
+-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-wrap items-end gap-3 text-sm">
+-            <div className="flex flex-col gap-1 min-w-[180px]">
+-              <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+-                Số container
+-              </label>
+-              <div className="relative">
+-                <Search className="absolute left-2 top-2.5 w-3.5 h-3.5 text-slate-400" />
+-                <input
+-                  className="pl-7 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-sm w-full focus:outline-none focus:ring-1 focus:ring-blue-500"
+-                  placeholder="ABCD1234567"
+-                  value={containerNumber}
+-                  onChange={(e) => setContainerNumber(e.target.value.toUpperCase())}
+-                  onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+-                />
+-              </div>
+-            </div>
+-
+-            <div className="flex flex-col gap-1">
+-              <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+-                Loại EIR
+-              </label>
+-              <select
+-                className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+-                value={eirType}
+-                onChange={(e) => setEirType(e.target.value as EirType | '')}
+-              >
+-                <option value="">Tất cả</option>
+-                {Object.entries(EIR_TYPE_LABELS).map(([k, v]) => (
+-                  <option key={k} value={k}>
+-                    {v}
+-                  </option>
+-                ))}
+-              </select>
+-            </div>
+-
+-            <div className="flex flex-col gap-1">
+-              <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+-                Tình trạng
+-              </label>
+-              <select
+-                className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+-                value={conditionCode}
+-                onChange={(e) => setConditionCode(e.target.value as ContainerConditionCode | '')}
+-              >
+-                <option value="">Tất cả</option>
+-                {Object.entries(CONDITION_LABELS).map(([k, v]) => (
+-                  <option key={k} value={k}>
+-                    {v}
+-                  </option>
+-                ))}
+-              </select>
+-            </div>
+-
+-            <div className="flex flex-col gap-1">
+-              <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+-                Từ ngày
+-              </label>
++    <>
++      <div className="space-y-3 print:hidden">
++        <div className="flex flex-wrap items-center justify-between gap-2">
++          <h2 className="flex items-center gap-2 text-lg font-bold text-slate-800">
++            <ClipboardCheck className="h-5 w-5 text-blue-600" aria-hidden="true" />
++            Biên bản EIR
++          </h2>
++          <div className="flex flex-wrap items-center gap-2">
++            <label className="flex items-center gap-1 text-sm text-slate-600">
++              Từ ngày
+               <input
+                 type="date"
+-                className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+-                value={fromDate}
+-                onChange={(e) => setFromDate(e.target.value)}
++                className={DATE_INPUT}
++                value={filters.fromDate ?? ''}
++                max={filters.toDate || undefined}
++                onChange={(event) => table.setFilter('fromDate', event.target.value)}
+               />
+-            </div>
+-
+-            <div className="flex flex-col gap-1">
+-              <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+-                Đến ngày
+-              </label>
++            </label>
++            <label className="flex items-center gap-1 text-sm text-slate-600">
++              Đến ngày
+               <input
+                 type="date"
+-                className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+-                value={toDate}
+-                onChange={(e) => setToDate(e.target.value)}
++                className={DATE_INPUT}
++                value={filters.toDate ?? ''}
++                min={filters.fromDate || undefined}
++                onChange={(event) => table.setFilter('toDate', event.target.value)}
+               />
+-            </div>
+-
+-            <div className="flex gap-2 items-end">
+-              <button
+-                onClick={handleSearch}
+-                className="px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors"
+-              >
+-                Tìm kiếm
+-              </button>
++            </label>
++            <button
++              type="button"
++              onClick={() => void exportCsv()}
++              disabled={exporting}
++              className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
++            >
++              <Download className="h-4 w-4" aria-hidden="true" />
++              {exporting ? 'Đang xuất…' : 'Xuất CSV'}
++            </button>
++            {canCreate && (
+               <button
+-                onClick={handleClear}
+-                className="px-3 py-2 bg-slate-100 text-slate-600 text-sm rounded-lg hover:bg-slate-200 transition-colors"
++                type="button"
++                onClick={() => setDrawer({ kind: 'create' })}
++                className="inline-flex items-center gap-1 rounded bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700"
+               >
+-                Xóa
++                <Plus className="h-4 w-4" aria-hidden="true" />
++                Lập biên bản giám định
+               </button>
+-            </div>
+-          </div>
+-
+-          {/* Table */}
+-          <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+-            {loading ? (
+-              <div className="flex items-center justify-center h-32 text-slate-400 text-sm">
+-                Đang tải...
+-              </div>
+-            ) : error ? (
+-              <div className="flex items-center justify-center h-32 text-red-500 text-sm gap-2">
+-                <X className="w-4 h-4" />
+-                {error}
+-              </div>
+-            ) : items.length === 0 ? (
+-              <div className="flex flex-col items-center justify-center h-32 text-slate-400 gap-2">
+-                <ClipboardCheck className="w-8 h-8 text-slate-200" />
+-                <p className="text-sm">Không có EIR nào.</p>
+-              </div>
+-            ) : (
+-              <table className="w-full text-sm">
+-                <thead>
+-                  <tr className="bg-slate-50 border-b border-slate-200">
+-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">
+-                      Container
+-                    </th>
+-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">
+-                      Loại EIR
+-                    </th>
+-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">
+-                      Tình trạng
+-                    </th>
+-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">
+-                      Hư hỏng
+-                    </th>
+-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">
+-                      Nhân viên
+-                    </th>
+-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-400">
+-                      Thời gian
+-                    </th>
+-                  </tr>
+-                </thead>
+-                <tbody className="divide-y divide-slate-100">
+-                  {items.map((item) => (
+-                    <tr
+-                      key={item.id}
+-                      className={`hover:bg-slate-50 cursor-pointer transition-colors ${
+-                        selectedId === item.id ? 'bg-blue-50' : ''
+-                      }`}
+-                      onClick={() =>
+-                        setSelectedId(selectedId === item.id ? null : item.id)
+-                      }
+-                    >
+-                      <td className="px-4 py-2 font-mono font-semibold text-slate-900 text-xs">
+-                        {item.containerNumber ?? '—'}
+-                      </td>
+-                      <td className="px-4 py-2">
+-                        <span className="text-xs text-slate-700">
+-                          {EIR_TYPE_LABELS[item.eirType]}
+-                        </span>
+-                      </td>
+-                      <td className="px-4 py-2">
+-                        <ConditionChip code={item.conditionCode} />
+-                      </td>
+-                      <td className="px-4 py-2">
+-                        {item.damageCount > 0 ? (
+-                          <span className="inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-300">
+-                            {item.damageCount} vị trí
+-                          </span>
+-                        ) : (
+-                          <span className="text-xs text-slate-400">Không có</span>
+-                        )}
+-                      </td>
+-                      <td className="px-4 py-2 text-xs text-slate-600">
+-                        {item.createdByName ?? '—'}
+-                      </td>
+-                      <td className="px-4 py-2 text-xs text-slate-500 whitespace-nowrap">
+-                        {localDate(item.createdAt)}
+-                      </td>
+-                    </tr>
+-                  ))}
+-                </tbody>
+-              </table>
+             )}
+           </div>
+-
+-          {/* Pagination */}
+-          {totalPages > 1 && (
+-            <div className="flex items-center justify-between text-sm text-slate-500 px-1">
+-              <span>
+-                Hiển thị {(page - 1) * PAGE_SIZE + 1}–
+-                {Math.min(page * PAGE_SIZE, total)} / {total} EIR
+-              </span>
+-              <div className="flex items-center gap-1">
+-                <button
+-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+-                  disabled={page <= 1}
+-                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+-                >
+-                  <ChevronLeft className="w-4 h-4" />
+-                </button>
+-                <span className="px-3 py-1 rounded-lg border border-slate-200 font-semibold text-xs">
+-                  {page} / {totalPages}
+-                </span>
+-                <button
+-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+-                  disabled={page >= totalPages}
+-                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+-                >
+-                  <ChevronRight className="w-4 h-4" />
+-                </button>
+-              </div>
+-            </div>
+-          )}
+-        </div>
+-      </div>
+-
+-      {/* ── Slide-in detail panel ── */}
+-      {selectedId && (
+-        <div
+-          ref={panelRef}
+-          className="fixed right-0 top-14 bottom-0 w-96 bg-white border-l border-slate-200 shadow-xl z-30 flex flex-col overflow-hidden print:static print:w-full print:shadow-none"
+-        >
+-          {/* Panel header */}
+-          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50 print:hidden">
+-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+-              <ClipboardCheck className="w-4 h-4 text-blue-600" />
+-              Chi tiết EIR
+-            </h3>
+-            <div className="flex items-center gap-1">
+-              <button
+-                onClick={handlePrint}
+-                title="In EIR"
+-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-700 transition-colors"
+-              >
+-                <Printer className="w-4 h-4" />
+-              </button>
+-              <button
+-                onClick={() => setSelectedId(null)}
+-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-700 transition-colors"
+-                aria-label="Đóng"
+-              >
+-                <X className="w-4 h-4" />
+-              </button>
+-            </div>
+-          </div>
+-
+-          {/* Panel body */}
+-          <div className="flex-1 overflow-auto px-4 py-4 space-y-4">
+-            {detailLoading ? (
+-              <div className="flex items-center justify-center h-32 text-slate-400 text-sm">
+-                Đang tải...
+-              </div>
+-            ) : detailError ? (
+-              <div className="text-red-500 text-sm flex items-center gap-2">
+-                <X className="w-4 h-4" />
+-                {detailError}
+-              </div>
+-            ) : detail ? (
+-              <EirDetailPanel
+-                detail={detail}
+-                showAllDamages={showAllDamages}
+-                onToggleAllDamages={() => setShowAllDamages((v) => !v)}
+-                onNavigate={onNavigate}
+-              />
+-            ) : null}
+-          </div>
+-        </div>
+-      )}
+-
+-      {/* Print-only layout */}
+-      {detail && (
+-        <div className="hidden print:block">
+-          <EirPrintLayout detail={detail} />
+         </div>
+-      )}
+-    </div>
+-  );
+-};
+ 
+-// ─── EirDetailPanel ───────────────────────────────────────────────────────────
+-
+-function EirDetailPanel({
+-  detail,
+-  showAllDamages,
+-  onToggleAllDamages,
+-  onNavigate,
+-}: {
+-  detail: EirDetail;
+-  showAllDamages: boolean;
+-  onToggleAllDamages: () => void;
+-  onNavigate?: EirViewProps['onNavigate'];
+-}) {
+-  const faceSummaries = buildFaceSummaries(
+-    detail.damages.map((d) => ({ face: d.face, severity: d.severity })),
+-  );
+-
+-  return (
+-    <div className="space-y-4">
+-      {/* Basic info */}
+-      <div className="space-y-2 text-sm">
+-        <div className="flex items-center justify-between">
+-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+-            Container
+-          </span>
+-          <span className="font-mono font-semibold text-slate-900">
+-            {detail.containerNumber ?? '—'}
+-          </span>
+-        </div>
+-        <div className="flex items-center justify-between">
+-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+-            Loại EIR
+-          </span>
+-          <span className="text-slate-700">{EIR_TYPE_LABELS[detail.eirType]}</span>
+-        </div>
+-        <div className="flex items-center justify-between">
+-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+-            Tình trạng
+-          </span>
+-          <ConditionChip code={detail.conditionCode} />
+-        </div>
+-        <div className="flex items-center justify-between">
+-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+-            Trạng thái chì
+-          </span>
+-          <span className="text-slate-700">
+-            {detail.sealStatus === 'INTACT'
+-              ? 'Nguyên vẹn'
+-              : detail.sealStatus === 'BROKEN'
+-              ? 'Bị phá'
+-              : detail.sealStatus === 'MISSING'
+-              ? 'Mất chì'
+-              : 'Không áp dụng'}
+-          </span>
+-        </div>
+-        {detail.sealNumber && (
+-          <div className="flex items-center justify-between">
+-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+-              Số chì
+-            </span>
+-            <span className="font-mono text-slate-700">{detail.sealNumber}</span>
+-          </div>
+-        )}
+-        <div className="flex items-center justify-between">
+-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+-            Nhân viên
+-          </span>
+-          <span className="text-slate-700">{detail.createdByName ?? '—'}</span>
+-        </div>
+-        <div className="flex items-center justify-between">
+-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+-            Thời gian
+-          </span>
+-          <span className="text-slate-700 text-xs">{localDate(detail.createdAt)}</span>
+-        </div>
+-        {detail.overallNotes && (
+-          <div className="mt-2">
+-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-400 block mb-1">
+-              Ghi chú
+-            </span>
+-            <p className="text-xs text-slate-600 bg-slate-50 rounded-lg p-2 border border-slate-200">
+-              {detail.overallNotes}
+-            </p>
+-          </div>
++        {notice && (
++          <TableNotice tone={notice.tone} message={notice.message} action={notice.action} onClose={closeNotice} />
+         )}
+-      </div>
+-
+-      {/* Container diagram */}
+-      <div>
+-        <span className="text-xs font-semibold uppercase tracking-wide text-slate-400 block mb-2">
+-          Sơ đồ 6 mặt container ({detail.damages.length} hư hỏng)
+-        </span>
+-        <div className="bg-slate-50 rounded-xl p-3 border border-slate-200">
+-          <ContainerDiagram damages={faceSummaries} width={336} />
+-        </div>
+-      </div>
+-
+-      {/* Damage list */}
+-      {detail.damages.length > 0 && (
+-        <div>
+-          <div className="flex items-center justify-between mb-2">
+-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+-              Danh sách hư hỏng
+-            </span>
+-            {detail.damages.length > 3 && (
+-              <button
+-                className="text-xs text-blue-600 hover:underline"
+-                onClick={onToggleAllDamages}
+-              >
+-                {showAllDamages ? 'Rút gọn' : `Xem tất cả ${detail.damages.length} hư hỏng`}
+-              </button>
+-            )}
+-          </div>
+-          <div className="space-y-2">
+-            {(showAllDamages ? detail.damages : detail.damages.slice(0, 3)).map((d) => (
+-              <div
+-                key={d.id}
+-                className="text-xs bg-slate-50 rounded-lg p-2.5 border border-slate-200 space-y-1"
+-              >
+-                <div className="flex items-center justify-between">
+-                  <span className="font-semibold text-slate-700">
+-                    {faceLabel(d.face)}
+-                  </span>
+-                  {d.severity != null && (
+-                    <span
+-                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${severityChipClass(d.severity)}`}
+-                    >
+-                      Mức {d.severity}
+-                    </span>
+-                  )}
+-                </div>
+-                {(d.cedexComponent || d.cedexDamageCode) && (
+-                  <div className="text-slate-500 font-mono">
+-                    CEDEX: {[d.cedexComponent, d.cedexDamageCode, d.cedexRepairCode]
+-                      .filter(Boolean)
+-                      .join(' / ')}
+-                  </div>
+-                )}
+-                {d.position && (
+-                  <div className="text-slate-500">Vị trí: {d.position}</div>
+-                )}
+-                {d.notes && <div className="text-slate-500 italic">{d.notes}</div>}
+-                {d.photoUrl && (
+-                  <a
+-                    href={d.photoUrl}
+-                    target="_blank"
+-                    rel="noopener noreferrer"
+-                    className="text-blue-600 hover:underline"
+-                  >
+-                    Xem ảnh
+-                  </a>
+-                )}
+-              </div>
+-            ))}
+-          </div>
+-        </div>
+-      )}
+-
+-      {/* PDF link */}
+-      {detail.pdfUrl && (
+-        <div>
+-          <a
+-            href={detail.pdfUrl}
+-            target="_blank"
+-            rel="noopener noreferrer"
+-            className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline"
+-          >
+-            <Printer className="w-3 h-3" />
+-            Tải PDF EIR
+-          </a>
+-        </div>
+-      )}
+ 
+-      {/* Cross-EIR damage history (plan A-5) */}
+-      {onNavigate && (
+-        <div className="pt-2 border-t border-slate-100">
+-          <button
+-            className="text-xs text-blue-600 hover:underline"
+-            onClick={() => onNavigate('eir', detail.containerVisitId)}
+-          >
+-            Xem tất cả hư hỏng của container này →
+-          </button>
+-        </div>
+-      )}
+-    </div>
+-  );
+-}
+-
+-// ─── EirPrintLayout ───────────────────────────────────────────────────────────
+-
+-function EirPrintLayout({ detail }: { detail: EirDetail }) {
+-  const faceSummaries = buildFaceSummaries(
+-    detail.damages.map((d) => ({ face: d.face, severity: d.severity })),
+-  );
+-
+-  return (
+-    <div className="p-8 max-w-2xl mx-auto font-sans text-sm">
+-      <div className="text-center mb-6">
+-        <h1 className="text-xl font-bold uppercase tracking-wide">
+-          BIÊN BẢN TIẾP NHẬN CONTAINER (EIR)
+-        </h1>
+-        <p className="text-slate-500 mt-1">Equipment Interchange Receipt</p>
+-      </div>
+-
+-      <div className="grid grid-cols-2 gap-x-8 gap-y-2 mb-6 border border-slate-300 rounded-lg p-4">
+-        <div>
+-          <span className="font-semibold">Container:</span>{' '}
+-          <span className="font-mono">{detail.containerNumber ?? '—'}</span>
+-        </div>
+-        <div>
+-          <span className="font-semibold">Loại EIR:</span>{' '}
+-          {EIR_TYPE_LABELS[detail.eirType]}
+-        </div>
+-        <div>
+-          <span className="font-semibold">Tình trạng:</span>{' '}
+-          {CONDITION_LABELS[detail.conditionCode]}
+-        </div>
+-        <div>
+-          <span className="font-semibold">Trạng thái chì:</span>{' '}
+-          {SEAL_STATUS_LABELS_VI[detail.sealStatus as keyof typeof SEAL_STATUS_LABELS_VI] ?? detail.sealStatus}
+-        </div>
+-        {detail.sealNumber && (
+-          <div>
+-            <span className="font-semibold">Số chì:</span>{' '}
+-            <span className="font-mono">{detail.sealNumber}</span>
+-          </div>
++        <StatusTabs
++          label="Loại biên bản"
++          options={EIR_STATUS_OPTIONS}
++          value={table.state.status}
++          counts={table.meta?.statusCounts}
++          onChange={table.setStatus}
++        />
++
++        <DenseTable
++          caption="Danh sách biên bản EIR"
++          columns={EIR_COLUMNS}
++          rows={table.rows}
++          rowKey={(row) => row.id}
++          rowTone={eirRowTone}
++          rowActions={rowActions}
++          sortBy={table.state.sortBy}
++          sortOrder={table.state.sortOrder}
++          onSort={table.setSort}
++          filters={filters}
++          onFilterChange={(key, value) => table.setFilter(key, normalizeEirFilter(key, value))}
++          onClearFilters={() => patchState({ filters: {} })}
++          loading={table.loading}
++          error={table.error}
++          onRetry={reload}
++          emptyText="Không có biên bản nào khớp bộ lọc."
++        />
++
++        {table.meta && (
++          <TablePager
++            page={table.state.page}
++            pageSize={table.state.pageSize}
++            total={table.meta.total}
++            onPageChange={table.setPage}
++            onPageSizeChange={table.setPageSize}
++          />
+         )}
+-        <div>
+-          <span className="font-semibold">Nhân viên:</span>{' '}
+-          {detail.createdByName ?? '—'}
+-        </div>
+-        <div>
+-          <span className="font-semibold">Thời gian:</span>{' '}
+-          {localDate(detail.createdAt)}
+-        </div>
+-      </div>
+-
+-      {detail.overallNotes && (
+-        <div className="mb-4 border border-slate-300 rounded-lg p-3">
+-          <span className="font-semibold">Ghi chú: </span>
+-          {detail.overallNotes}
+-        </div>
+-      )}
+ 
+-      <div className="mb-6">
+-        <p className="font-semibold mb-2">Sơ đồ 6 mặt container:</p>
+-        <ContainerDiagram damages={faceSummaries} width={420} />
++        {drawer?.kind === 'detail' && (
++          <EirDetailDrawer
++            key={drawer.eirId}
++            eirId={drawer.eirId}
++            initialDetail={drawer.initialDetail}
++            onClose={() => setDrawer(null)}
++            onPrint={print}
++            onShowContainerHistory={showContainerHistory}
++          />
++        )}
++        {drawer?.kind === 'create' && <CreateSurveyEirDrawer onClose={() => setDrawer(null)} onCreated={onCreated} />}
+       </div>
+ 
+-      {detail.damages.length > 0 && (
+-        <div>
+-          <p className="font-semibold mb-2">Danh sách hư hỏng ({detail.damages.length}):</p>
+-          <table className="w-full text-xs border border-slate-300">
+-            <thead className="bg-slate-100">
+-              <tr>
+-                <th className="p-2 text-left border border-slate-300">Mặt</th>
+-                <th className="p-2 text-left border border-slate-300">CEDEX</th>
+-                <th className="p-2 text-left border border-slate-300">Vị trí</th>
+-                <th className="p-2 text-left border border-slate-300">Mức độ</th>
+-                <th className="p-2 text-left border border-slate-300">Ghi chú</th>
+-              </tr>
+-            </thead>
+-            <tbody>
+-              {detail.damages.map((d) => (
+-                <tr key={d.id} className="border-t border-slate-300">
+-                  <td className="p-2 border border-slate-300">{faceLabel(d.face)}</td>
+-                  <td className="p-2 border border-slate-300 font-mono">
+-                    {[d.cedexComponent, d.cedexDamageCode, d.cedexRepairCode]
+-                      .filter(Boolean)
+-                      .join('/')}
+-                  </td>
+-                  <td className="p-2 border border-slate-300">{d.position ?? '—'}</td>
+-                  <td className="p-2 border border-slate-300">{d.severity ?? '—'}</td>
+-                  <td className="p-2 border border-slate-300">{d.notes ?? '—'}</td>
+-                </tr>
+-              ))}
+-            </tbody>
+-          </table>
++      {printJob && (
++        <div className="hidden print:block">
++          <EirPrintLayout detail={printJob.detail} />
+         </div>
+       )}
+-
+-      <div className="mt-12 grid grid-cols-2 gap-8 text-center">
+-        <div>
+-          <div className="border-t border-slate-400 pt-2 mt-8">Nhân viên tiếp nhận</div>
+-        </div>
+-        <div>
+-          <div className="border-t border-slate-400 pt-2 mt-8">Đại diện chủ hàng / hãng tàu</div>
+-        </div>
+-      </div>
+-    </div>
++    </>
+   );
+ }
+-
+-// ─── Helpers ──────────────────────────────────────────────────────────────────
+-
+-const FACE_LABELS_VI: Record<string, string> = {
+-  ROOF: 'Mái',
+-  FLOOR: 'Sàn',
+-  LEFT_SIDE: 'Bên trái',
+-  RIGHT_SIDE: 'Bên phải',
+-  FRONT_DOOR: 'Mặt trước',
+-  REAR: 'Mặt sau',
+-};
+-
+-function faceLabel(face: string): string {
+-  return FACE_LABELS_VI[face] ?? face;
+-}
+-
+-function severityChipClass(severity: number): string {
+-  if (severity <= 1) return 'bg-yellow-100 text-yellow-800 border-yellow-300';
+-  if (severity <= 2) return 'bg-yellow-100 text-yellow-800 border-yellow-300';
+-  if (severity <= 3) return 'bg-orange-100 text-orange-800 border-orange-300';
+-  if (severity <= 4) return 'bg-red-100 text-red-800 border-red-300';
+-  return 'bg-red-200 text-red-900 border-red-400';
+-}
+diff --git a/apps/web/src/components/TroubleGateView.render.test.tsx b/apps/web/src/components/TroubleGateView.render.test.tsx
+new file mode 100644
+index 0000000..168ff8d
+--- /dev/null
++++ b/apps/web/src/components/TroubleGateView.render.test.tsx
+@@ -0,0 +1,48 @@
++// apps/web/src/components/TroubleGateView.render.test.tsx
++import React from 'react';
++import { renderToStaticMarkup } from 'react-dom/server';
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { AppContext } from '../context/app-context.shared';
++import type { AppContextType } from '../context/AppContext';
++import { TroubleGateView } from './TroubleGateView';
++
++function render(permissionCodes: string[]): string {
++  const context = {
++    currentUser: { id: 'gate', name: 'Gate', role: 'GATE', permissionCodes },
++  } as unknown as AppContextType;
++  return renderToStaticMarkup(
++    <AppContext.Provider value={context}>
++      <TroubleGateView targetVisitId="cv-1" />
++    </AppContext.Provider>,
++  );
++}
++
++test('trouble gate page has the shared table frame', () => {
++  const html = render(['container.read', 'container.update']);
++  for (const text of [
++    'Cổng sự cố',
++    'Xuất CSV',
++    'Tải lại danh sách cổng sự cố',
++    'Đang vướng',
++    'Chờ giải phóng',
++    'Ưu tiên',
++    'Tất cả',
++    'Chuyến xe/Biển số',
++    'Hãng VC',
++    'Lỗi kiểm tra',
++    'Hold đang có',
++    'Vào sự cố lúc',
++    'Thời gian chờ',
++    'Chưa có lịch hẹn xe',
++    'Thao tác',
++  ]) {
++    assert.ok(html.includes(text), text);
++  }
++  assert.ok(!html.includes('type="checkbox"'));
++  assert.ok(!html.includes('Điều phối cổng'));
++});
++
++test('read-only users get no action column', () => {
++  assert.ok(!render(['container.read']).includes('Thao tác'));
++});
+diff --git a/apps/web/src/components/TroubleGateView.tsx b/apps/web/src/components/TroubleGateView.tsx
+index 1e6ac01..a70931a 100644
+--- a/apps/web/src/components/TroubleGateView.tsx
++++ b/apps/web/src/components/TroubleGateView.tsx
+@@ -1,503 +1,326 @@
+-import React, { useContext, useEffect, useRef, useState } from 'react';
+-import { AlertTriangle, CheckCircle, RefreshCw, Flag, RotateCw, ShieldCheck } from 'lucide-react';
+-import { troubleGateService } from '../services/api/trouble-gate.service';
++// apps/web/src/components/TroubleGateView.tsx
++import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import { AlertTriangle, Download, RefreshCw } from 'lucide-react';
+ import { useApp } from '../context/AppContext';
+-import { ViewQueryContext } from '../context/useViewQueryState';
+-import { hasWebPermission, canAccessWebTab, canOverrideTroubleCase } from '../services/permissions';
+-import { mapTroubleCaseDto } from '../services/mappers/workflow.mapper';
++import { containersService } from '../services/api/containers.service';
++import { fetchTroubleGatePage, troubleGateService } from '../services/api/trouble-gate.service';
++import type { TroubleGateRow } from '../services/mappers/trouble-gate-row.mapper';
++import { canOverrideTroubleCase, hasWebPermission } from '../services/permissions';
++import { apiErrorCode, checkpointLabel, workflowErrorMessage, type TroubleCaseDto } from '../services/workflow';
++import { ConfirmDialog } from './data-table/ConfirmDialog';
+ import {
+-  CHECKPOINT_STAGE_LABELS,
+-  apiErrorCode,
+-  checkpointLabel,
+-  workflowErrorMessage,
+-  type TroubleCaseDto,
+-} from '../services/workflow';
+-import { ModalOverlay } from './ModalOverlay';
++  CSV_TRUNCATED_NOTICE,
++  csvColumnsOf,
++  csvFileName,
++  downloadCsv,
++  exportAllPages,
++  toCsv,
++} from './data-table/csv';
++import { DenseTable, type RowActionItem } from './data-table/DenseTable';
++import { StatusTabs } from './data-table/StatusTabs';
++import { TableNotice, type TableNoticeProps } from './data-table/TableNotice';
++import { TablePager } from './data-table/TablePager';
++import { toApiParams, toTableError } from './data-table/table-query';
++import { useTableQuery } from './data-table/useTableQuery';
+ import { OverrideTroubleCaseDialog } from './OverrideTroubleCaseDialog';
++import {
++  OVERRIDE_FORBIDDEN_MESSAGE,
++  troubleGateActions,
++  type TroubleGateAction,
++} from './trouble-gate/trouble-gate-actions';
++import {
++  TROUBLE_GATE_STATUS_OPTIONS,
++  TROUBLE_GATE_TABLE,
++  normalizeTroubleGateFilter,
++  troubleGateColumns,
++  troubleGateRowTone,
++} from './trouble-gate/trouble-gate-table';
+ 
+-type HoldType = 'CUSTOMS' | 'SHIPPING_LINE' | 'DAMAGE' | 'SECURITY' | 'DOCUMENT' | 'OTHER';
+-
+-interface TroubleGateBase {
+-  id: string;
+-  troubleGateAt: string;
+-  priorityFlag?: boolean;
+-  dispatched?: boolean;
+-  container?: { containerNumber: string };
+-  truckVisitLinks?: { truckVisit: { plateNumber?: string; transporter?: { name?: string } } }[];
+-  operationalHolds?: { holdType: HoldType }[];
+-}
+-
+-interface RawTroubleGateRecord extends TroubleGateBase {
+-  openCases?: unknown;
+-}
+-
+-interface TroubleGateRecord extends TroubleGateBase {
+-  openCases: TroubleCaseDto[];
+-}
++type Notice = Pick<TableNoticeProps, 'tone' | 'message' | 'action'>;
+ 
+ interface OverrideTarget {
+   troubleCase: TroubleCaseDto;
+   containerNumber: string;
+ }
+ 
+-const HOLD_LABEL: Record<HoldType, string> = {
+-  CUSTOMS: 'Hải quan',
+-  SHIPPING_LINE: 'Hãng tàu',
+-  DAMAGE: 'Hư hỏng',
+-  SECURITY: 'An ninh',
+-  DOCUMENT: 'Chứng từ',
+-  OTHER: 'Khác',
+-};
+-
+-const HOLD_COLOR: Record<HoldType, string> = {
+-  CUSTOMS: 'bg-amber-100 text-amber-800 border-amber-200',
+-  SHIPPING_LINE: 'bg-blue-100 text-blue-800 border-blue-200',
+-  DAMAGE: 'bg-orange-100 text-orange-800 border-orange-200',
+-  SECURITY: 'bg-red-100 text-red-800 border-red-200',
+-  DOCUMENT: 'bg-purple-100 text-purple-800 border-purple-200',
+-  OTHER: 'bg-slate-100 text-slate-700 border-slate-200',
+-};
++/** The wait-time column is refreshed once a minute. */
++const WAIT_TICK_MS = 60_000;
++const LINK_GONE = 'Container được mở từ liên kết không còn trong Cổng sự cố (có thể đã được xử lý).';
++/** The case was closed elsewhere: say so and reload (spec §8). */
++const CASE_GONE_CODES = ['TROUBLE_CASE_CLOSED', 'TROUBLE_CASE_NOT_FOUND'];
+ 
+-const HOLD_BORDER: Record<HoldType, string> = {
+-  CUSTOMS: 'border-l-amber-500',
+-  SHIPPING_LINE: 'border-l-blue-500',
+-  DAMAGE: 'border-l-orange-500',
+-  SECURITY: 'border-l-red-500',
+-  DOCUMENT: 'border-l-purple-500',
+-  OTHER: 'border-l-slate-400',
+-};
+-
+-function getRowBorderColor(holds?: { holdType: HoldType }[]): string {
+-  if (!holds || holds.length === 0) return 'border-l-slate-200';
+-  return HOLD_BORDER[holds[0].holdType] ?? 'border-l-slate-200';
++function caseGone(error: unknown): boolean {
++  return CASE_GONE_CODES.includes(apiErrorCode(error) ?? '');
+ }
+ 
+-function toTroubleGateRecord(raw: RawTroubleGateRecord): TroubleGateRecord {
+-  const cases = Array.isArray(raw.openCases) ? raw.openCases.map((item) => mapTroubleCaseDto(item)) : [];
+-  return { ...raw, openCases: cases.filter((item) => item.status === 'OPEN') };
++export interface TroubleGateViewProps {
++  /** `?visitId=` from a work-queue link: filters the table to that container once. */
++  targetVisitId?: string;
+ }
+ 
+-function containerLabel(item: TroubleGateRecord): string {
+-  return item.container?.containerNumber ?? item.id.slice(0, 8);
+-}
+-
+-const OVERRIDE_FORBIDDEN_MESSAGE = 'Chỉ quản lý được cấp quyền duyệt vượt mới thực hiện được.';
+-
+-export const TroubleGateView: React.FC = () => {
++export function TroubleGateView({ targetVisitId }: TroubleGateViewProps) {
+   const { currentUser } = useApp();
+-  const viewQuery = useContext(ViewQueryContext);
+-  const targetVisitId =
+-    viewQuery?.view === 'trouble-gate' ? (new URLSearchParams(viewQuery.search).get('visitId') ?? '') : '';
++  const table = useTableQuery(TROUBLE_GATE_TABLE, fetchTroubleGatePage);
++  const { patchState, reload } = table;
+   const canUpdate = hasWebPermission(currentUser, 'container.update');
+   const canOverride = canOverrideTroubleCase(currentUser);
+ 
+-  const [items, setItems] = useState<TroubleGateRecord[]>([]);
+-  const [loading, setLoading] = useState(true);
+-  const [error, setError] = useState('');
+-  const [successMessage, setSuccessMessage] = useState('');
+-  const [clearing, setClearing] = useState<string | null>(null);
+-  const [escalating, setEscalating] = useState<string | null>(null);
+-  const [selected, setSelected] = useState<Set<string>>(new Set());
+-  const [confirmClearId, setConfirmClearId] = useState<string | null>(null);
++  const [nowMs, setNowMs] = useState(() => Date.now());
++  const columns = useMemo(() => troubleGateColumns(nowMs), [nowMs]);
++  const [notice, setNotice] = useState<Notice | null>(null);
++  const [exporting, setExporting] = useState(false);
++  /** `${row.id}:${action.key}` of the action in flight; one at a time. */
++  const [busyKey, setBusyKey] = useState<string | null>(null);
++  const [resolveTarget, setResolveTarget] = useState<TroubleGateRow | null>(null);
+   const [overrideTarget, setOverrideTarget] = useState<OverrideTarget | null>(null);
+-  const [overridePending, setOverridePending] = useState(false);
+   const [overrideError, setOverrideError] = useState('');
+-  const [recheckingId, setRecheckingId] = useState<string | null>(null);
+-  const scrolledTo = useRef('');
+-
+-  const load = async () => {
+-    setLoading(true);
+-    setError('');
+-    try {
+-      const res = await troubleGateService.list();
+-      const rows = ((res as { data?: RawTroubleGateRecord[] }).data ?? []).map(toTroubleGateRecord);
+-      setItems(rows);
+-      setSelected(new Set());
+-    } catch {
+-      setError('Không tải được danh sách cổng sự cố.');
+-    } finally {
+-      setLoading(false);
+-    }
+-  };
++  const [linkedNumber, setLinkedNumber] = useState<string | null>(null);
++  const consumedTarget = useRef<string | null>(null);
++  const closeNotice = useCallback(() => setNotice(null), []);
+ 
+   useEffect(() => {
+-    void load();
+-  }, [targetVisitId]);
++    const timer = window.setInterval(() => setNowMs(Date.now()), WAIT_TICK_MS);
++    return () => window.clearInterval(timer);
++  }, []);
+ 
++  // Deep link: mark it consumed only when the lookup lands, so a StrictMode re-run still applies it.
+   useEffect(() => {
+-    if (!targetVisitId || loading || scrolledTo.current === targetVisitId) return;
+-    if (!items.some((item) => item.id === targetVisitId)) return;
+-    scrolledTo.current = targetVisitId;
+-    document.getElementById(`trouble-row-${targetVisitId}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+-  }, [targetVisitId, loading, items]);
+-
+-  if (!canAccessWebTab(currentUser, 'trouble-gate')) {
+-    return <div className="flex items-center justify-center h-32 text-slate-500 text-sm">Không có quyền truy cập.</div>;
+-  }
+-
+-  const targetMissing = !!targetVisitId && !loading && !items.some((item) => item.id === targetVisitId);
+-  const allSelected = items.length > 0 && selected.size === items.length;
+-
+-  const handleClear = async (visitId: string) => {
+-    setClearing(visitId);
+-    setConfirmClearId(null);
+-    setError('');
+-    setSuccessMessage('');
++    if (!targetVisitId || consumedTarget.current === targetVisitId) return;
++    let cancelled = false;
++    containersService.findById(targetVisitId).then(
++      (visit) => {
++        if (cancelled) return;
++        consumedTarget.current = targetVisitId;
++        setLinkedNumber(visit.containerNumber);
++        patchState({ status: '', filters: { containerNumber: visit.containerNumber } });
++      },
++      () => {
++        if (cancelled) return;
++        consumedTarget.current = targetVisitId;
++        setNotice({ tone: 'info', message: LINK_GONE });
++      },
++    );
++    return () => {
++      cancelled = true;
++    };
++  }, [targetVisitId, patchState]);
++
++  const runAction = async (row: TroubleGateRow, action: TroubleGateAction) => {
++    if (busyKey) return;
++    if (action.kind === 'resolve') {
++      setResolveTarget(row);
++      return;
++    }
++    if (action.kind === 'override') {
++      setOverrideError('');
++      setOverrideTarget({ troubleCase: action.troubleCase, containerNumber: row.containerNumber });
++      return;
++    }
++    setBusyKey(`${row.id}:${action.key}`);
++    setNotice(null);
+     try {
+-      await troubleGateService.clearTroubleGate(visitId);
+-      setItems((prev) => prev.filter((item) => item.id !== visitId));
+-      setSuccessMessage('Đã giải quyết sự cố cổng.');
+-    } catch (err) {
+-      if (apiErrorCode(err) === 'TROUBLE_CASE_OPEN') await load();
+-      setError(workflowErrorMessage(err, 'Không thể giải quyết sự cố.'));
++      if (action.kind === 'priority') {
++        await troubleGateService.setPriorityFlag(row.id, action.next);
++        setNotice({
++          tone: 'success',
++          message: action.next
++            ? `Đã đặt ưu tiên cho container ${row.containerNumber}.`
++            : `Đã bỏ ưu tiên cho container ${row.containerNumber}.`,
++        });
++      } else {
++        const result = await troubleGateService.recheckCase(action.troubleCase.id);
++        if (result.status === 'RESOLVED') setNotice({ tone: 'success', message: 'Chốt chặn đã đạt, sự cố được đóng.' });
++        else if (result.status === 'OVERRIDDEN') setNotice({ tone: 'info', message: 'Sự cố đã được duyệt vượt trước đó.' });
++        else setNotice({ tone: 'error', message: `Chốt chặn vẫn chưa đạt: ${checkpointLabel(result.checkpointCode)}.` });
++      }
++      reload();
++    } catch (error) {
++      const fallback =
++        action.kind === 'priority'
++          ? action.next
++            ? 'Không thể đặt ưu tiên.'
++            : 'Không thể bỏ ưu tiên.'
++          : 'Không kiểm tra lại được chốt chặn.';
++      if (action.kind === 'recheck' && caseGone(error)) reload();
++      setNotice({ tone: 'error', message: workflowErrorMessage(error, fallback) });
+     } finally {
+-      setClearing(null);
++      setBusyKey(null);
+     }
+   };
+ 
+-  const handleEscalate = async (visitId: string) => {
+-    setEscalating(visitId);
+-    setError('');
++  const confirmResolve = async () => {
++    if (!resolveTarget || busyKey) return;
++    const row = resolveTarget;
++    setBusyKey(`${row.id}:resolve`);
++    setNotice(null);
+     try {
+-      await troubleGateService.setPriorityFlag(visitId, true);
+-      setItems((prev) => prev.map((item) => (item.id === visitId ? { ...item, priorityFlag: true } : item)));
+-    } catch (err) {
+-      setError(workflowErrorMessage(err, 'Không thể đặt ưu tiên.'));
++      await troubleGateService.clearTroubleGate(row.id);
++      setResolveTarget(null);
++      setNotice({ tone: 'success', message: 'Đã giải quyết sự cố cổng.' });
++      reload();
++    } catch (error) {
++      setResolveTarget(null);
++      // A case was opened again elsewhere: the row is no longer resolvable.
++      if (apiErrorCode(error) === 'TROUBLE_CASE_OPEN') reload();
++      setNotice({ tone: 'error', message: workflowErrorMessage(error, 'Không thể giải quyết sự cố.') });
+     } finally {
+-      setEscalating(null);
++      setBusyKey(null);
+     }
+   };
+ 
+-  const handleBulkDispatch = () => {
+-    const count = selected.size;
+-    setItems((prev) => prev.map((item) => (selected.has(item.id) ? { ...item, dispatched: true } : item)));
+-    setSelected(new Set());
+-    setSuccessMessage(`Đã điều phối nhân viên cổng cho ${count} xe.`);
+-  };
+-
+-  const toggleSelect = (id: string) => {
+-    setSelected((prev) => {
+-      const next = new Set(prev);
+-      if (next.has(id)) next.delete(id);
+-      else next.add(id);
+-      return next;
+-    });
+-  };
+-
+-  const toggleSelectAll = () => {
+-    setSelected(allSelected ? new Set() : new Set(items.map((item) => item.id)));
+-  };
+-
+-  const openOverride = (troubleCase: TroubleCaseDto, item: TroubleGateRecord) => {
+-    setOverrideError('');
+-    setOverrideTarget({ troubleCase, containerNumber: containerLabel(item) });
+-  };
+-
+-  const closeOverride = () => {
+-    setOverrideTarget(null);
+-    setOverrideError('');
+-  };
+-
+-  const handleOverride = async (reason: string) => {
+-    if (!overrideTarget) return;
++  const confirmOverride = async (reason: string) => {
++    if (!overrideTarget || busyKey) return;
+     const target = overrideTarget;
+-    setOverridePending(true);
++    setBusyKey(`override:${target.troubleCase.id}`);
+     setOverrideError('');
+-    setError('');
+-    setSuccessMessage('');
++    setNotice(null);
+     try {
+       await troubleGateService.overrideCase(target.troubleCase.id, reason);
+       setOverrideTarget(null);
+-      await load();
+-      setSuccessMessage(
+-        `Đã duyệt vượt chốt "${checkpointLabel(target.troubleCase.checkpointCode)}" cho container ${target.containerNumber}. Xe có thể thao tác lại tại cổng.`,
+-      );
+-    } catch (err) {
+-      const code = apiErrorCode(err);
+-      const message = workflowErrorMessage(err, 'Không thể duyệt vượt chốt chặn.', OVERRIDE_FORBIDDEN_MESSAGE);
+-      if (code === 'TROUBLE_CASE_CLOSED' || code === 'TROUBLE_CASE_NOT_FOUND') {
++      setNotice({
++        tone: 'success',
++        message: `Đã duyệt vượt chốt "${checkpointLabel(target.troubleCase.checkpointCode)}" cho container ${target.containerNumber}. Xe có thể thao tác lại tại cổng.`,
++      });
++      reload();
++    } catch (error) {
++      const message = workflowErrorMessage(error, 'Không thể duyệt vượt chốt chặn.', OVERRIDE_FORBIDDEN_MESSAGE);
++      if (caseGone(error)) {
+         setOverrideTarget(null);
+-        await load();
+-        setError(message);
++        setNotice({ tone: 'error', message });
++        reload();
+       } else {
+         setOverrideError(message);
+       }
+     } finally {
+-      setOverridePending(false);
++      setBusyKey(null);
+     }
+   };
+ 
+-  const handleRecheck = async (troubleCase: TroubleCaseDto) => {
+-    setRecheckingId(troubleCase.id);
+-    setError('');
+-    setSuccessMessage('');
++  const rowActions = (row: TroubleGateRow): RowActionItem[] =>
++    troubleGateActions(row, { canUpdate, canOverride }).map((action) => ({
++      key: action.key,
++      label: busyKey === `${row.id}:${action.key}` ? 'Đang xử lý…' : action.label,
++      onSelect: () => void runAction(row, action),
++      disabled: busyKey !== null,
++    }));
++
++  const exportCsv = async () => {
++    if (exporting) return;
++    setExporting(true);
+     try {
+-      const result = await troubleGateService.recheckCase(troubleCase.id);
+-      await load();
+-      if (result.status === 'RESOLVED') setSuccessMessage('Chốt chặn đã đạt, sự cố được đóng.');
+-      else if (result.status === 'OVERRIDDEN') setSuccessMessage('Sự cố đã được duyệt vượt trước đó.');
+-      else setError(`Chốt chặn vẫn chưa đạt: ${checkpointLabel(result.checkpointCode)}.`);
+-    } catch (err) {
+-      const code = apiErrorCode(err);
+-      if (code === 'TROUBLE_CASE_CLOSED' || code === 'TROUBLE_CASE_NOT_FOUND') await load();
+-      setError(workflowErrorMessage(err, 'Không kiểm tra lại được chốt chặn.'));
++      const { rows, truncated } = await exportAllPages(fetchTroubleGatePage, toApiParams(TROUBLE_GATE_TABLE, table.state));
++      downloadCsv(csvFileName(TROUBLE_GATE_TABLE.view), toCsv(csvColumnsOf(columns), rows));
++      if (truncated) setNotice({ tone: 'info', message: CSV_TRUNCATED_NOTICE });
++    } catch (error) {
++      setNotice({ tone: 'error', message: toTableError(error).message });
+     } finally {
+-      setRecheckingId(null);
++      setExporting(false);
+     }
+   };
+ 
++  const emptyText =
++    linkedNumber && table.state.filters.containerNumber === linkedNumber
++      ? LINK_GONE
++      : 'Không có container nào khớp bộ lọc.';
++
+   return (
+-    <div className="space-y-4">
+-      <div className="page-heading flex items-start justify-between gap-4">
++    <div className="space-y-3">
++      <div className="flex flex-wrap items-center justify-between gap-2">
+         <div>
+           <h2 className="flex items-center gap-2 text-lg font-bold text-slate-800">
+             <AlertTriangle className="h-5 w-5 text-amber-500" aria-hidden="true" />
+             Cổng sự cố
+           </h2>
+-          <p className="text-xs text-slate-500">
+-            Danh sách container bị giữ tại cổng do sự cố hoặc chốt chặn cần xử lý.
+-          </p>
++          <p className="text-xs text-slate-500">Container bị giữ tại cổng do sự cố hoặc chốt chặn cần xử lý.</p>
+         </div>
+         <div className="flex items-center gap-2">
+-          {selected.size > 0 && canUpdate ? (
+-            <button
+-              type="button"
+-              onClick={handleBulkDispatch}
+-              className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+-            >
+-              {`Điều phối cổng (${selected.size})`}
+-            </button>
+-          ) : null}
+           <button
+             type="button"
+-            onClick={() => void load()}
+-            disabled={loading}
++            onClick={reload}
++            disabled={table.loading}
+             aria-label="Tải lại danh sách cổng sự cố"
+-            className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 disabled:opacity-50"
++            className="rounded border border-slate-300 bg-white p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-60"
+           >
+-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
++            <RefreshCw className={`h-4 w-4 ${table.loading ? 'animate-spin' : ''}`} aria-hidden="true" />
++          </button>
++          <button
++            type="button"
++            onClick={() => void exportCsv()}
++            disabled={exporting}
++            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
++          >
++            <Download className="h-4 w-4" aria-hidden="true" />
++            {exporting ? 'Đang xuất…' : 'Xuất CSV'}
+           </button>
+         </div>
+       </div>
+ 
+-      {successMessage ? (
+-        <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-xs text-green-700">{successMessage}</div>
+-      ) : null}
+-      {error ? (
+-        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
+-          {error}
+-        </div>
+-      ) : null}
+-      {targetMissing ? (
+-        <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+-          Container được mở từ liên kết không còn trong Cổng sự cố (có thể đã được xử lý).
+-        </div>
+-      ) : null}
++      {notice && (
++        <TableNotice tone={notice.tone} message={notice.message} action={notice.action} onClose={closeNotice} />
++      )}
+ 
+-      {loading && items.length === 0 ? (
+-        <div className="py-12 text-center text-xs text-slate-400">Đang tải...</div>
+-      ) : items.length === 0 ? (
+-        <div className="flex flex-col items-center gap-2 py-12 text-xs text-slate-500">
+-          <CheckCircle className="h-8 w-8 text-green-500" aria-hidden="true" />
+-          Không có sự cố cổng nào.
+-        </div>
+-      ) : (
+-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+-          <table className="w-full text-xs">
+-            <thead className="bg-slate-50 text-left text-slate-500 uppercase">
+-              <tr>
+-                <th className="w-8 px-3 py-3">
+-                  <input
+-                    type="checkbox"
+-                    aria-label="Chọn tất cả"
+-                    checked={allSelected}
+-                    onChange={toggleSelectAll}
+-                    disabled={!canUpdate}
+-                  />
+-                </th>
+-                <th className="px-3 py-3">Container</th>
+-                <th className="px-3 py-3">Loại giữ hàng</th>
+-                <th className="px-3 py-3">Biển số xe</th>
+-                <th className="px-3 py-3">Nhà vận chuyển</th>
+-                <th className="px-3 py-3">Chốt chặn</th>
+-                <th className="px-3 py-3">Thời điểm sự cố</th>
+-                <th className="px-3 py-3 text-right">Hành động</th>
+-              </tr>
+-            </thead>
+-            <tbody className="divide-y divide-slate-100">
+-              {items.map((item) => {
+-                const truckVisit = item.truckVisitLinks?.[0]?.truckVisit;
+-                const isTarget = item.id === targetVisitId;
+-                const hasOpenCases = item.openCases.length > 0;
+-                return (
+-                  <tr
+-                    key={item.id}
+-                    id={`trouble-row-${item.id}`}
+-                    className={`hover:bg-slate-50 border-l-4 ${getRowBorderColor(item.operationalHolds)} ${
+-                      isTarget ? 'bg-amber-50 ring-2 ring-inset ring-amber-300' : ''
+-                    }`}
+-                  >
+-                    <td className="px-3 py-3 align-top">
+-                      <input
+-                        type="checkbox"
+-                        aria-label={`Chọn ${containerLabel(item)}`}
+-                        checked={selected.has(item.id)}
+-                        onChange={() => toggleSelect(item.id)}
+-                        disabled={!canUpdate}
+-                      />
+-                    </td>
+-                    <td className="px-3 py-3 align-top font-mono font-semibold text-slate-800">
+-                      <span className="inline-flex items-center gap-1">
+-                        {item.priorityFlag ? <Flag className="h-3 w-3 text-amber-500" aria-label="Ưu tiên" /> : null}
+-                        {containerLabel(item)}
+-                      </span>
+-                    </td>
+-                    <td className="px-3 py-3 align-top">
+-                      <div className="flex flex-wrap gap-1">
+-                        {(item.operationalHolds ?? []).map((hold, index) => (
+-                          <span
+-                            key={`${hold.holdType}-${index}`}
+-                            className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${HOLD_COLOR[hold.holdType] ?? HOLD_COLOR.OTHER}`}
+-                          >
+-                            {HOLD_LABEL[hold.holdType] ?? hold.holdType}
+-                          </span>
+-                        ))}
+-                        {(item.operationalHolds ?? []).length === 0 ? <span className="text-slate-400">—</span> : null}
+-                      </div>
+-                    </td>
+-                    <td className="px-3 py-3 align-top font-mono">{truckVisit?.plateNumber ?? '—'}</td>
+-                    <td className="px-3 py-3 align-top">{truckVisit?.transporter?.name ?? '—'}</td>
+-                    <td className="px-3 py-3 align-top">
+-                      {hasOpenCases ? (
+-                        <ul className="space-y-1.5">
+-                          {item.openCases.map((troubleCase) => (
+-                            <li key={troubleCase.id} className="flex flex-wrap items-center gap-1.5">
+-                              <span className="font-semibold text-slate-800">{checkpointLabel(troubleCase.checkpointCode)}</span>
+-                              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+-                                {CHECKPOINT_STAGE_LABELS[troubleCase.stage]}
+-                              </span>
+-                              {!troubleCase.overridable ? (
+-                                <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">
+-                                  Cần xử lý gốc
+-                                </span>
+-                              ) : null}
+-                              {canOverride && troubleCase.overridable ? (
+-                                <button
+-                                  type="button"
+-                                  onClick={() => openOverride(troubleCase, item)}
+-                                  className="inline-flex items-center gap-1 rounded border border-violet-200 bg-violet-50 px-2 py-0.5 font-semibold text-violet-700 hover:bg-violet-100"
+-                                >
+-                                  <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+-                                  Duyệt vượt
+-                                </button>
+-                              ) : null}
+-                              {canUpdate ? (
+-                                <button
+-                                  type="button"
+-                                  disabled={recheckingId === troubleCase.id}
+-                                  onClick={() => void handleRecheck(troubleCase)}
+-                                  className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+-                                >
+-                                  <RotateCw
+-                                    className={`h-3 w-3 ${recheckingId === troubleCase.id ? 'animate-spin' : ''}`}
+-                                    aria-hidden="true"
+-                                  />
+-                                  Kiểm tra lại
+-                                </button>
+-                              ) : null}
+-                            </li>
+-                          ))}
+-                        </ul>
+-                      ) : (
+-                        <span className="text-slate-400">—</span>
+-                      )}
+-                    </td>
+-                    <td className="px-3 py-3 align-top text-slate-600">
+-                      {new Date(item.troubleGateAt).toLocaleString('vi-VN')}
+-                    </td>
+-                    <td className="px-3 py-3 align-top text-right">
+-                      <div className="flex justify-end gap-1.5">
+-                        {!item.priorityFlag && canUpdate ? (
+-                          <button
+-                            type="button"
+-                            disabled={escalating === item.id}
+-                            onClick={() => void handleEscalate(item.id)}
+-                            className="inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-2 py-1 font-semibold text-amber-700 hover:bg-amber-100 disabled:opacity-50"
+-                          >
+-                            <Flag className="h-3 w-3" aria-hidden="true" />
+-                            Ưu tiên
+-                          </button>
+-                        ) : null}
+-                        {canUpdate ? (
+-                          <button
+-                            type="button"
+-                            disabled={clearing === item.id || hasOpenCases}
+-                            title={hasOpenCases ? 'Còn sự cố chốt chặn đang mở' : undefined}
+-                            onClick={() => setConfirmClearId(item.id)}
+-                            className="rounded border border-green-200 bg-green-50 px-2 py-1 font-semibold text-green-700 hover:bg-green-100 disabled:opacity-50"
+-                          >
+-                            {clearing === item.id ? 'Đang giải quyết...' : 'Giải quyết'}
+-                          </button>
+-                        ) : null}
+-                      </div>
+-                    </td>
+-                  </tr>
+-                );
+-              })}
+-            </tbody>
+-          </table>
+-        </div>
++      <StatusTabs
++        label="Trạng thái sự cố"
++        options={TROUBLE_GATE_STATUS_OPTIONS}
++        value={table.state.status}
++        counts={table.meta?.statusCounts}
++        onChange={table.setStatus}
++      />
++
++      <DenseTable
++        caption="Danh sách container ở Cổng sự cố"
++        columns={columns}
++        rows={table.rows}
++        rowKey={(row) => row.id}
++        rowTone={troubleGateRowTone}
++        rowActions={canUpdate || canOverride ? rowActions : undefined}
++        sortBy={table.state.sortBy}
++        sortOrder={table.state.sortOrder}
++        onSort={table.setSort}
++        filters={table.state.filters}
++        onFilterChange={(key, value) => table.setFilter(key, normalizeTroubleGateFilter(key, value))}
++        onClearFilters={() => patchState({ filters: {} })}
++        loading={table.loading}
++        error={table.error}
++        onRetry={reload}
++        emptyText={emptyText}
++      />
++
++      {table.meta && (
++        <TablePager
++          page={table.state.page}
++          pageSize={table.state.pageSize}
++          total={table.meta.total}
++          onPageChange={table.setPage}
++          onPageSizeChange={table.setPageSize}
++        />
+       )}
+ 
+-      {confirmClearId ? (
+-        <ModalOverlay
+-          aria-labelledby="trouble-gate-confirm-title"
+-          pending={clearing === confirmClearId}
+-          onClose={() => {
+-            if (!clearing) setConfirmClearId(null);
+-          }}
+-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center z-50 p-4"
+-        >
+-          <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-xl border border-slate-200 text-xs">
+-            <h3 id="trouble-gate-confirm-title" className="mb-2 text-sm font-bold text-slate-800">
+-              Giải quyết sự cố cổng
+-            </h3>
+-            <p className="mb-4 text-slate-600">
+-              Xác nhận giải quyết sự cố cho container này? Thao tác này không thể hoàn tác.
+-            </p>
+-            <div className="flex justify-end gap-2">
+-              <button
+-                type="button"
+-                disabled={!!clearing}
+-                onClick={() => setConfirmClearId(null)}
+-                className="rounded-lg border border-slate-300 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+-              >
+-                Hủy
+-              </button>
+-              <button
+-                type="button"
+-                disabled={!!clearing}
+-                onClick={() => void handleClear(confirmClearId)}
+-                className="rounded-lg bg-green-600 px-3 py-2 font-semibold text-white hover:bg-green-700 disabled:opacity-50"
+-              >
+-                {clearing === confirmClearId ? 'Đang xử lý...' : 'Xác nhận Giải quyết'}
+-              </button>
+-            </div>
+-          </div>
+-        </ModalOverlay>
+-      ) : null}
++      {resolveTarget && (
++        <ConfirmDialog
++          title="Giải quyết sự cố cổng"
++          message={`Xác nhận giải quyết sự cố cho container ${resolveTarget.containerNumber}? Thao tác này không thể hoàn tác.`}
++          confirmLabel="Xác nhận Giải quyết"
++          pending={busyKey === `${resolveTarget.id}:resolve`}
++          onConfirm={() => void confirmResolve()}
++          onCancel={() => setResolveTarget(null)}
++        />
++      )}
+ 
+-      {overrideTarget ? (
++      {overrideTarget && (
+         <OverrideTroubleCaseDialog
+           key={overrideTarget.troubleCase.id}
+           troubleCase={overrideTarget.troubleCase}
+           containerNumber={overrideTarget.containerNumber}
+-          pending={overridePending}
++          pending={busyKey === `override:${overrideTarget.troubleCase.id}`}
+           error={overrideError}
+-          onCancel={closeOverride}
+-          onConfirm={(reason) => void handleOverride(reason)}
++          onCancel={() => {
++            setOverrideTarget(null);
++            setOverrideError('');
++          }}
++          onConfirm={(reason) => void confirmOverride(reason)}
+         />
+-      ) : null}
++      )}
+     </div>
+   );
+-};
++}
+diff --git a/apps/web/src/components/eir/CreateSurveyEirDrawer.render.test.tsx b/apps/web/src/components/eir/CreateSurveyEirDrawer.render.test.tsx
+new file mode 100644
+index 0000000..0f0f251
+--- /dev/null
++++ b/apps/web/src/components/eir/CreateSurveyEirDrawer.render.test.tsx
+@@ -0,0 +1,25 @@
++import React from 'react';
++import { renderToStaticMarkup } from 'react-dom/server';
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { CreateSurveyEirDrawer } from './CreateSurveyEirDrawer';
++
++test('survey drawer asks for the container and its condition, not the damages', () => {
++  const html = renderToStaticMarkup(<CreateSurveyEirDrawer onClose={() => undefined} onCreated={() => undefined} />);
++  for (const text of [
++    'Lập biên bản giám định',
++    'Số container',
++    'Tình trạng',
++    'Trạng thái chì',
++    'Số chì',
++    'Ghi chú',
++    'Không dùng được',
++    'Nguyên vẹn',
++    'Hư hỏng chi tiết được ghi từ ứng dụng di động khi giám định.',
++    'Huỷ',
++  ]) {
++    assert.ok(html.includes(text), text);
++  }
++  assert.ok(html.includes('id="survey-eir-form"'));
++  assert.ok(html.includes('form="survey-eir-form"'));
++});
+diff --git a/apps/web/src/components/eir/CreateSurveyEirDrawer.tsx b/apps/web/src/components/eir/CreateSurveyEirDrawer.tsx
+new file mode 100644
+index 0000000..c054baf
+--- /dev/null
++++ b/apps/web/src/components/eir/CreateSurveyEirDrawer.tsx
+@@ -0,0 +1,160 @@
++import React, { useState } from 'react';
++import { containersService } from '../../services/api/containers.service';
++import { eirService, type EirDetail } from '../../services/api/eir.service';
++import { asEnum } from '../../services/mappers/api-response.mapper';
++import {
++  EIR_CONDITION_CODES,
++  EIR_SEAL_STATUSES,
++  normalizeContainerNumber,
++} from '../../services/mappers/eir-row.mapper';
++import { RowDrawer } from '../data-table/RowDrawer';
++import { toTableError } from '../data-table/table-query';
++import { CONDITION_LABELS, SEAL_STATUS_LABELS } from './eir-labels';
++import {
++  EMPTY_SURVEY_FORM,
++  NOTES_MAX,
++  SEAL_NUMBER_MAX,
++  SURVEY_VISIT_NOT_FOUND,
++  pickSurveyVisitId,
++  surveyFormError,
++  toSurveyPayload,
++  type SurveyEirForm,
++} from './survey-eir-form';
++
++const FORM_ID = 'survey-eir-form';
++const LABEL = 'block text-sm font-medium text-slate-700';
++const FIELD = 'mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm';
++/** Visits returned by one `contains` search; an exact number is almost always on the first page. */
++const LOOKUP_PAGE_SIZE = 20;
++
++export interface CreateSurveyEirDrawerProps {
++  onClose: () => void;
++  onCreated: (detail: EirDetail) => void;
++}
++
++export function CreateSurveyEirDrawer({ onClose, onCreated }: CreateSurveyEirDrawerProps) {
++  const [form, setForm] = useState<SurveyEirForm>(EMPTY_SURVEY_FORM);
++  const [error, setError] = useState<string | null>(null);
++  const [pending, setPending] = useState(false);
++
++  const update = (patch: Partial<SurveyEirForm>) => setForm((previous) => ({ ...previous, ...patch }));
++
++  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
++    event.preventDefault();
++    if (pending) return;
++    const invalid = surveyFormError(form);
++    if (invalid) {
++      setError(invalid);
++      return;
++    }
++    setPending(true);
++    setError(null);
++    try {
++      const containerNumber = normalizeContainerNumber(form.containerNumber);
++      const page = await containersService.findAll({ search: containerNumber, pageSize: LOOKUP_PAGE_SIZE });
++      const visitId = pickSurveyVisitId(page.data, containerNumber);
++      if (!visitId) {
++        setError(SURVEY_VISIT_NOT_FOUND);
++        return;
++      }
++      onCreated(await eirService.createEir(toSurveyPayload(form, visitId)));
++    } catch (reason) {
++      setError(toTableError(reason).message);
++    } finally {
++      setPending(false);
++    }
++  };
++
++  const footer = (
++    <div className="flex justify-end gap-2">
++      <button
++        type="button"
++        onClick={onClose}
++        disabled={pending}
++        className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
++      >
++        Huỷ
++      </button>
++      <button
++        type="submit"
++        form={FORM_ID}
++        disabled={pending}
++        className="rounded bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
++      >
++        {pending ? 'Đang lưu…' : 'Lập biên bản'}
++      </button>
++    </div>
++  );
++
++  return (
++    <RowDrawer title="Lập biên bản giám định" onClose={onClose} pending={pending} footer={footer}>
++      <form id={FORM_ID} className="space-y-3" noValidate onSubmit={(event) => void submit(event)}>
++        {error && (
++          <p role="alert" className="rounded border border-rose-200 bg-rose-50 p-2 text-sm text-rose-700">
++            {error}
++          </p>
++        )}
++        <label className={LABEL}>
++          Số container
++          <input
++            className={`${FIELD} font-mono uppercase`}
++            value={form.containerNumber}
++            maxLength={11}
++            autoComplete="off"
++            placeholder="VD: MSCU1234567"
++            onChange={(event) => update({ containerNumber: normalizeContainerNumber(event.target.value) })}
++          />
++        </label>
++        <label className={LABEL}>
++          Tình trạng
++          <select
++            className={FIELD}
++            value={form.conditionCode}
++            onChange={(event) => update({ conditionCode: asEnum(event.target.value, EIR_CONDITION_CODES, 'SOUND') })}
++          >
++            {EIR_CONDITION_CODES.map((code) => (
++              <option key={code} value={code}>
++                {CONDITION_LABELS[code]}
++              </option>
++            ))}
++          </select>
++        </label>
++        <label className={LABEL}>
++          Trạng thái chì
++          <select
++            className={FIELD}
++            value={form.sealStatus}
++            onChange={(event) => update({ sealStatus: asEnum(event.target.value, EIR_SEAL_STATUSES, 'INTACT') })}
++          >
++            {EIR_SEAL_STATUSES.map((status) => (
++              <option key={status} value={status}>
++                {SEAL_STATUS_LABELS[status]}
++              </option>
++            ))}
++          </select>
++        </label>
++        <label className={LABEL}>
++          Số chì
++          <input
++            className={`${FIELD} font-mono`}
++            value={form.sealNumber}
++            maxLength={SEAL_NUMBER_MAX}
++            autoComplete="off"
++            onChange={(event) => update({ sealNumber: event.target.value })}
++          />
++        </label>
++        <label className={LABEL}>
++          Ghi chú
++          <textarea
++            className={FIELD}
++            rows={4}
++            value={form.notes}
++            maxLength={NOTES_MAX}
++            onChange={(event) => update({ notes: event.target.value })}
++          />
++        </label>
++        <p className="text-xs text-slate-500">Hư hỏng chi tiết được ghi từ ứng dụng di động khi giám định.</p>
++      </form>
++    </RowDrawer>
++  );
++}
+diff --git a/apps/web/src/components/eir/EirDetailBody.tsx b/apps/web/src/components/eir/EirDetailBody.tsx
+new file mode 100644
+index 0000000..5c5e70f
+--- /dev/null
++++ b/apps/web/src/components/eir/EirDetailBody.tsx
+@@ -0,0 +1,145 @@
++// apps/web/src/components/eir/EirDetailBody.tsx
++import React, { useState } from 'react';
++import { Printer } from 'lucide-react';
++import { formatVietnamDateTime } from '../../lib/time';
++import type { EirDetail } from '../../services/api/eir.service';
++import { ContainerDiagram, buildFaceSummaries } from '../yard/ContainerDiagram';
++import { ConditionChip, EIR_TYPE_LABELS, SEAL_STATUS_LABELS, eirCode, faceLabel, severityChipClass } from './eir-labels';
++
++const LABEL = 'text-xs font-semibold uppercase tracking-wide text-slate-400';
++const COLLAPSED_DAMAGES = 3;
++
++export interface EirDetailBodyProps {
++  detail: EirDetail;
++  /** Shows every EIR of this container in the table (spec §2.3). */
++  onShowContainerHistory?: (containerNumber: string) => void;
++}
++
++function Field({ label, children }: { label: string; children: React.ReactNode }) {
++  return (
++    <div className="flex items-center justify-between gap-3">
++      <span className={LABEL}>{label}</span>
++      {children}
++    </div>
++  );
++}
++
++export function EirDetailBody({ detail, onShowContainerHistory }: EirDetailBodyProps) {
++  const [showAll, setShowAll] = useState(false);
++  const faceSummaries = buildFaceSummaries(detail.damages.map((d) => ({ face: d.face, severity: d.severity })));
++  const damages = showAll ? detail.damages : detail.damages.slice(0, COLLAPSED_DAMAGES);
++  const { containerNumber } = detail;
++
++  return (
++    <div className="space-y-4">
++      <div className="space-y-2 text-sm">
++        <Field label="Mã EIR">
++          <span className="font-mono font-semibold text-slate-900">{eirCode(detail.id)}</span>
++        </Field>
++        <Field label="Container">
++          <span className="font-mono font-semibold text-slate-900">{containerNumber ?? '—'}</span>
++        </Field>
++        <Field label="Loại EIR">
++          <span className="text-slate-700">{EIR_TYPE_LABELS[detail.eirType]}</span>
++        </Field>
++        <Field label="Tình trạng">
++          <ConditionChip code={detail.conditionCode} />
++        </Field>
++        <Field label="Trạng thái chì">
++          <span className="text-slate-700">{SEAL_STATUS_LABELS[detail.sealStatus]}</span>
++        </Field>
++        {detail.sealNumber && (
++          <Field label="Số chì">
++            <span className="font-mono text-slate-700">{detail.sealNumber}</span>
++          </Field>
++        )}
++        <Field label="Nhân viên">
++          <span className="text-slate-700">{detail.createdByName ?? '—'}</span>
++        </Field>
++        <Field label="Thời gian">
++          <span className="text-xs text-slate-700">{formatVietnamDateTime(detail.createdAt)}</span>
++        </Field>
++        {detail.overallNotes && (
++          <div className="mt-2">
++            <span className={`${LABEL} mb-1 block`}>Ghi chú</span>
++            <p className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs text-slate-600">{detail.overallNotes}</p>
++          </div>
++        )}
++      </div>
++
++      <div>
++        <span className={`${LABEL} mb-2 block`}>{`Sơ đồ 6 mặt container (${detail.damages.length} hư hỏng)`}</span>
++        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
++          <ContainerDiagram damages={faceSummaries} width={336} />
++        </div>
++      </div>
++
++      {detail.damages.length > 0 && (
++        <div>
++          <div className="mb-2 flex items-center justify-between">
++            <span className={LABEL}>Danh sách hư hỏng</span>
++            {detail.damages.length > COLLAPSED_DAMAGES && (
++              <button
++                type="button"
++                className="text-xs text-blue-600 hover:underline"
++                onClick={() => setShowAll((value) => !value)}
++              >
++                {showAll ? 'Rút gọn' : `Xem tất cả ${detail.damages.length} hư hỏng`}
++              </button>
++            )}
++          </div>
++          <ul className="space-y-2">
++            {damages.map((d) => (
++              <li key={d.id} className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
++                <div className="flex items-center justify-between">
++                  <span className="font-semibold text-slate-700">{faceLabel(d.face)}</span>
++                  {d.severity != null && (
++                    <span className={`rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${severityChipClass(d.severity)}`}>
++                      {`Mức ${d.severity}`}
++                    </span>
++                  )}
++                </div>
++                {(d.cedexComponent || d.cedexDamageCode) && (
++                  <div className="font-mono text-slate-500">
++                    {`CEDEX: ${[d.cedexComponent, d.cedexDamageCode, d.cedexRepairCode].filter(Boolean).join(' / ')}`}
++                  </div>
++                )}
++                {d.position && <div className="text-slate-500">{`Vị trí: ${d.position}`}</div>}
++                {d.notes && <div className="italic text-slate-500">{d.notes}</div>}
++                {d.photoUrl && (
++                  <a href={d.photoUrl} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
++                    Xem ảnh
++                  </a>
++                )}
++              </li>
++            ))}
++          </ul>
++        </div>
++      )}
++
++      {detail.pdfUrl && (
++        <a
++          href={detail.pdfUrl}
++          target="_blank"
++          rel="noopener noreferrer"
++          className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline"
++        >
++          <Printer className="h-3 w-3" aria-hidden="true" />
++          Tải PDF EIR
++        </a>
++      )}
++
++      {onShowContainerHistory && containerNumber && (
++        <div className="border-t border-slate-100 pt-2">
++          <button
++            type="button"
++            className="text-xs text-blue-600 hover:underline"
++            onClick={() => onShowContainerHistory(containerNumber)}
++          >
++            Xem tất cả biên bản của container này →
++          </button>
++        </div>
++      )}
++    </div>
++  );
++}
+diff --git a/apps/web/src/components/eir/EirDetailDrawer.render.test.tsx b/apps/web/src/components/eir/EirDetailDrawer.render.test.tsx
+new file mode 100644
+index 0000000..3fb1724
+--- /dev/null
++++ b/apps/web/src/components/eir/EirDetailDrawer.render.test.tsx
+@@ -0,0 +1,26 @@
++// apps/web/src/components/eir/EirDetailDrawer.render.test.tsx
++import React from 'react';
++import { renderToStaticMarkup } from 'react-dom/server';
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { EirDetailDrawer } from './EirDetailDrawer';
++import { EIR_DETAIL_FIXTURE as detail } from './eir-fixtures';
++
++const noop = () => undefined;
++
++test('drawer shows a record it was handed and offers printing', () => {
++  const html = renderToStaticMarkup(
++    <EirDetailDrawer eirId={detail.id} initialDetail={detail} onClose={noop} onPrint={noop} onShowContainerHistory={noop} />,
++  );
++  assert.ok(html.includes('Biên bản A1B2C3D4'));
++  assert.ok(html.includes('MSCU1234567'));
++  assert.ok(html.includes('In biên bản'));
++  assert.ok(html.includes('Xem tất cả biên bản của container này'));
++});
++
++test('drawer shows a loading line until the record arrives', () => {
++  const html = renderToStaticMarkup(<EirDetailDrawer eirId="e-1" onClose={noop} onPrint={noop} />);
++  assert.ok(html.includes('Biên bản EIR'));
++  assert.ok(html.includes('Đang tải…'));
++  assert.ok(!html.includes('In biên bản'));
++});
+diff --git a/apps/web/src/components/eir/EirDetailDrawer.tsx b/apps/web/src/components/eir/EirDetailDrawer.tsx
+new file mode 100644
+index 0000000..db84b6e
+--- /dev/null
++++ b/apps/web/src/components/eir/EirDetailDrawer.tsx
+@@ -0,0 +1,65 @@
++// apps/web/src/components/eir/EirDetailDrawer.tsx
++import React, { useEffect, useState } from 'react';
++import { Printer } from 'lucide-react';
++import { eirService, type EirDetail } from '../../services/api/eir.service';
++import { RowDrawer } from '../data-table/RowDrawer';
++import { toTableError } from '../data-table/table-query';
++import { EirDetailBody } from './EirDetailBody';
++import { eirCode } from './eir-labels';
++
++export interface EirDetailDrawerProps {
++  eirId: string;
++  /** Skips the fetch (e.g. right after the record was created). Mount with `key={eirId}`. */
++  initialDetail?: EirDetail;
++  onClose: () => void;
++  onPrint: (detail: EirDetail) => void;
++  onShowContainerHistory?: (containerNumber: string) => void;
++}
++
++export function EirDetailDrawer({ eirId, initialDetail, onClose, onPrint, onShowContainerHistory }: EirDetailDrawerProps) {
++  const [detail, setDetail] = useState<EirDetail | null>(initialDetail ?? null);
++  const [error, setError] = useState<string | null>(null);
++
++  useEffect(() => {
++    if (initialDetail) return;
++    let cancelled = false;
++    eirService.getEir(eirId).then(
++      (result) => {
++        if (!cancelled) setDetail(result);
++      },
++      (reason: unknown) => {
++        if (!cancelled) setError(toTableError(reason).message);
++      },
++    );
++    return () => {
++      cancelled = true;
++    };
++  }, [eirId, initialDetail]);
++
++  const footer = detail ? (
++    <div className="flex justify-end">
++      <button
++        type="button"
++        onClick={() => onPrint(detail)}
++        className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
++      >
++        <Printer className="h-4 w-4" aria-hidden="true" />
++        In biên bản
++      </button>
++    </div>
++  ) : undefined;
++
++  return (
++    <RowDrawer title={detail ? `Biên bản ${eirCode(detail.id)}` : 'Biên bản EIR'} onClose={onClose} footer={footer}>
++      {error ? (
++        <p role="alert" className="rounded border border-rose-200 bg-rose-50 p-2 text-sm text-rose-700">
++          {error}
++        </p>
++      ) : detail ? (
++        <EirDetailBody detail={detail} onShowContainerHistory={onShowContainerHistory} />
++      ) : (
++        <p className="text-sm text-slate-500">Đang tải…</p>
++      )}
++    </RowDrawer>
++  );
++}
+diff --git a/apps/web/src/components/eir/EirPrintLayout.tsx b/apps/web/src/components/eir/EirPrintLayout.tsx
+new file mode 100644
+index 0000000..2d25b83
+--- /dev/null
++++ b/apps/web/src/components/eir/EirPrintLayout.tsx
+@@ -0,0 +1,99 @@
++// apps/web/src/components/eir/EirPrintLayout.tsx
++import React from 'react';
++import { formatVietnamDateTime } from '../../lib/time';
++import type { EirDetail } from '../../services/api/eir.service';
++import { ContainerDiagram, buildFaceSummaries } from '../yard/ContainerDiagram';
++import { CONDITION_LABELS, EIR_TYPE_LABELS, SEAL_STATUS_LABELS, eirCode, faceLabel } from './eir-labels';
++
++const CELL = 'border border-slate-300 p-2';
++
++export function eirPrintTitle(eirType: EirDetail['eirType']): string {
++  return eirType === 'SURVEY' ? 'BIÊN BẢN GIÁM ĐỊNH CONTAINER' : 'BIÊN BẢN TIẾP NHẬN CONTAINER (EIR)';
++}
++
++function Item({ label, children }: { label: string; children: React.ReactNode }) {
++  return (
++    <div>
++      <span className="font-semibold">{`${label}:`}</span> {children}
++    </div>
++  );
++}
++
++export function EirPrintLayout({ detail }: { detail: EirDetail }) {
++  const faceSummaries = buildFaceSummaries(detail.damages.map((d) => ({ face: d.face, severity: d.severity })));
++
++  return (
++    <div className="mx-auto max-w-2xl p-8 font-sans text-sm">
++      <div className="mb-6 text-center">
++        <h1 className="text-xl font-bold uppercase tracking-wide">{eirPrintTitle(detail.eirType)}</h1>
++        <p className="mt-1 text-slate-500">Equipment Interchange Receipt</p>
++      </div>
++
++      <div className="mb-6 grid grid-cols-2 gap-x-8 gap-y-2 rounded-lg border border-slate-300 p-4">
++        <Item label="Mã biên bản">
++          <span className="font-mono">{eirCode(detail.id)}</span>
++        </Item>
++        <Item label="Container">
++          <span className="font-mono">{detail.containerNumber ?? '—'}</span>
++        </Item>
++        <Item label="Loại EIR">{EIR_TYPE_LABELS[detail.eirType]}</Item>
++        <Item label="Tình trạng">{CONDITION_LABELS[detail.conditionCode]}</Item>
++        <Item label="Trạng thái chì">{SEAL_STATUS_LABELS[detail.sealStatus]}</Item>
++        {detail.sealNumber && (
++          <Item label="Số chì">
++            <span className="font-mono">{detail.sealNumber}</span>
++          </Item>
++        )}
++        <Item label="Nhân viên">{detail.createdByName ?? '—'}</Item>
++        <Item label="Thời gian">{formatVietnamDateTime(detail.createdAt)}</Item>
++      </div>
++
++      {detail.overallNotes && (
++        <div className="mb-4 rounded-lg border border-slate-300 p-3">
++          <span className="font-semibold">Ghi chú: </span>
++          {detail.overallNotes}
++        </div>
++      )}
++
++      <div className="mb-6">
++        <p className="mb-2 font-semibold">Sơ đồ 6 mặt container:</p>
++        <ContainerDiagram damages={faceSummaries} width={420} />
++      </div>
++
++      {detail.damages.length > 0 && (
++        <div>
++          <p className="mb-2 font-semibold">{`Danh sách hư hỏng (${detail.damages.length}):`}</p>
++          <table className="w-full border border-slate-300 text-xs">
++            <thead className="bg-slate-100">
++              <tr>
++                <th className={`${CELL} text-left`}>Mặt</th>
++                <th className={`${CELL} text-left`}>CEDEX</th>
++                <th className={`${CELL} text-left`}>Vị trí</th>
++                <th className={`${CELL} text-left`}>Mức độ</th>
++                <th className={`${CELL} text-left`}>Ghi chú</th>
++              </tr>
++            </thead>
++            <tbody>
++              {detail.damages.map((d) => (
++                <tr key={d.id}>
++                  <td className={CELL}>{faceLabel(d.face)}</td>
++                  <td className={`${CELL} font-mono`}>
++                    {[d.cedexComponent, d.cedexDamageCode, d.cedexRepairCode].filter(Boolean).join('/')}
++                  </td>
++                  <td className={CELL}>{d.position ?? '—'}</td>
++                  <td className={CELL}>{d.severity ?? '—'}</td>
++                  <td className={CELL}>{d.notes ?? '—'}</td>
++                </tr>
++              ))}
++            </tbody>
++          </table>
++        </div>
++      )}
++
++      <div className="mt-12 grid grid-cols-2 gap-8 text-center">
++        <div className="mt-8 border-t border-slate-400 pt-2">Nhân viên tiếp nhận</div>
++        <div className="mt-8 border-t border-slate-400 pt-2">Đại diện chủ hàng / hãng tàu</div>
++      </div>
++    </div>
++  );
++}
+diff --git a/apps/web/src/components/eir/eir-detail.render.test.tsx b/apps/web/src/components/eir/eir-detail.render.test.tsx
+new file mode 100644
+index 0000000..089477b
+--- /dev/null
++++ b/apps/web/src/components/eir/eir-detail.render.test.tsx
+@@ -0,0 +1,45 @@
++// apps/web/src/components/eir/eir-detail.render.test.tsx
++import React from 'react';
++import { renderToStaticMarkup } from 'react-dom/server';
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { EirDetailBody } from './EirDetailBody';
++import { EIR_DETAIL_FIXTURE as detail } from './eir-fixtures';
++import { EirPrintLayout } from './EirPrintLayout';
++
++const count = (html: string, text: string) => html.split(text).length - 1;
++
++test('detail body shows the EIR code, the new type label and a collapsed damage list', () => {
++  const html = renderToStaticMarkup(<EirDetailBody detail={detail} />);
++  for (const text of ['A1B2C3D4', 'MSCU1234567', 'Giám định', 'Hư nặng', 'Bị phá', 'SL-01', 'Móp vách trái']) {
++    assert.ok(html.includes(text), text);
++  }
++  assert.ok(html.includes('Xem tất cả 4 hư hỏng'));
++  assert.equal(count(html, 'Vị trí: P'), 3);
++  assert.ok(!html.includes('Khảo sát'));
++  assert.ok(!html.includes('Xem tất cả biên bản của container này'));
++});
++
++test('detail body links to the container history only when asked to', () => {
++  const html = renderToStaticMarkup(<EirDetailBody detail={detail} onShowContainerHistory={() => undefined} />);
++  assert.ok(html.includes('Xem tất cả biên bản của container này'));
++  const noNumber = renderToStaticMarkup(
++    <EirDetailBody detail={{ ...detail, containerNumber: null }} onShowContainerHistory={() => undefined} />,
++  );
++  assert.ok(!noNumber.includes('Xem tất cả biên bản của container này'));
++});
++
++test('print layout titles a survey and lists every damage', () => {
++  const html = renderToStaticMarkup(<EirPrintLayout detail={detail} />);
++  assert.ok(html.includes('BIÊN BẢN GIÁM ĐỊNH CONTAINER'));
++  assert.ok(html.includes('Mã biên bản:'));
++  assert.ok(html.includes('A1B2C3D4'));
++  assert.equal(count(html, '<tr'), 5);
++  assert.ok(html.includes('Đại diện chủ hàng / hãng tàu'));
++});
++
++test('print layout keeps the EIR title for gate records', () => {
++  const html = renderToStaticMarkup(<EirPrintLayout detail={{ ...detail, eirType: 'GATE_IN', damages: [] }} />);
++  assert.ok(html.includes('BIÊN BẢN TIẾP NHẬN CONTAINER (EIR)'));
++  assert.equal(count(html, '<tr'), 0);
++});
+diff --git a/apps/web/src/components/eir/eir-fixtures.ts b/apps/web/src/components/eir/eir-fixtures.ts
+new file mode 100644
+index 0000000..c40834d
+--- /dev/null
++++ b/apps/web/src/components/eir/eir-fixtures.ts
+@@ -0,0 +1,40 @@
++// apps/web/src/components/eir/eir-fixtures.ts
++// Sample records for the EIR render tests. App code never imports this file.
++import type { ContainerDamageSummary, DamageFace, EirDetail } from '../../services/api/eir.service';
++
++export function damageFixture(index: number, face: DamageFace): ContainerDamageSummary {
++  return {
++    id: `d-${index}`,
++    containerVisitId: 'cv-1',
++    eirRecordId: 'a1b2c3d4-0000-4000-8000-000000000001',
++    face,
++    damageType: 'DENT',
++    repairMethod: null,
++    cedexComponent: 'PA',
++    cedexDamageCode: 'DT',
++    cedexRepairCode: null,
++    position: `P${index}`,
++    severity: index,
++    photoUrl: null,
++    notes: null,
++    recordedAt: '2026-12-01T03:00:00.000Z',
++    recordedByName: 'Giám định viên',
++    eirType: 'SURVEY',
++  };
++}
++
++export const EIR_DETAIL_FIXTURE: EirDetail = {
++  id: 'a1b2c3d4-0000-4000-8000-000000000001',
++  eirType: 'SURVEY',
++  conditionCode: 'MAJOR_DAMAGE',
++  sealStatus: 'BROKEN',
++  sealNumber: 'SL-01',
++  overallNotes: 'Móp vách trái',
++  pdfUrl: null,
++  createdAt: '2026-12-01T03:00:00.000Z',
++  createdByName: 'Giám định viên',
++  damageCount: 4,
++  containerVisitId: 'cv-1',
++  containerNumber: 'MSCU1234567',
++  damages: [damageFixture(1, 'LEFT_SIDE'), damageFixture(2, 'ROOF'), damageFixture(3, 'FLOOR'), damageFixture(4, 'REAR')],
++};
+diff --git a/apps/web/src/components/eir/eir-labels.tsx b/apps/web/src/components/eir/eir-labels.tsx
+new file mode 100644
+index 0000000..010735e
+--- /dev/null
++++ b/apps/web/src/components/eir/eir-labels.tsx
+@@ -0,0 +1,65 @@
++// apps/web/src/components/eir/eir-labels.tsx
++import React from 'react';
++import type { ContainerConditionCode, DamageFace, EirType, SealStatus } from '../../services/api/eir.service';
++
++export const EIR_TYPE_LABELS: Record<EirType, string> = {
++  GATE_IN: 'Gate-in',
++  GATE_OUT: 'Gate-out',
++  SURVEY: 'Giám định',
++};
++
++export const CONDITION_LABELS: Record<ContainerConditionCode, string> = {
++  SOUND: 'Tốt',
++  MINOR_DAMAGE: 'Hư nhẹ',
++  MAJOR_DAMAGE: 'Hư nặng',
++  NOT_SUITABLE_FOR_USE: 'Không dùng được',
++};
++
++const CONDITION_COLORS: Record<ContainerConditionCode, string> = {
++  SOUND: 'bg-emerald-100 text-emerald-800 border-emerald-300',
++  MINOR_DAMAGE: 'bg-yellow-100 text-yellow-800 border-yellow-300',
++  MAJOR_DAMAGE: 'bg-orange-100 text-orange-800 border-orange-300',
++  NOT_SUITABLE_FOR_USE: 'bg-red-100 text-red-800 border-red-300',
++};
++
++export const SEAL_STATUS_LABELS: Record<SealStatus, string> = {
++  INTACT: 'Nguyên vẹn',
++  BROKEN: 'Bị phá',
++  MISSING: 'Mất chì',
++  NOT_APPLICABLE: 'Không áp dụng',
++};
++
++const FACE_LABELS: Record<DamageFace, string> = {
++  ROOF: 'Mái',
++  FLOOR: 'Sàn',
++  LEFT_SIDE: 'Bên trái',
++  RIGHT_SIDE: 'Bên phải',
++  FRONT_DOOR: 'Mặt trước',
++  REAR: 'Mặt sau',
++};
++
++export function faceLabel(face: DamageFace): string {
++  return FACE_LABELS[face] ?? face;
++}
++
++export function severityChipClass(severity: number): string {
++  if (severity <= 2) return 'bg-yellow-100 text-yellow-800 border-yellow-300';
++  if (severity <= 3) return 'bg-orange-100 text-orange-800 border-orange-300';
++  if (severity <= 4) return 'bg-red-100 text-red-800 border-red-300';
++  return 'bg-red-200 text-red-900 border-red-400';
++}
++
++/** Short code shown to people for a UUID key (spec §7.1). */
++export function eirCode(id: string): string {
++  return id.slice(0, 8).toUpperCase();
++}
++
++export function ConditionChip({ code }: { code: ContainerConditionCode }) {
++  return (
++    <span
++      className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${CONDITION_COLORS[code]}`}
++    >
++      {CONDITION_LABELS[code]}
++    </span>
++  );
++}
+diff --git a/apps/web/src/components/eir/eir-table.test.tsx b/apps/web/src/components/eir/eir-table.test.tsx
+new file mode 100644
+index 0000000..aa39737
+--- /dev/null
++++ b/apps/web/src/components/eir/eir-table.test.tsx
+@@ -0,0 +1,76 @@
++// apps/web/src/components/eir/eir-table.test.tsx
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import type { EirRow } from '../../services/mappers/eir-row.mapper';
++import { csvColumnsOf } from '../data-table/csv';
++import { defaultTableState, parseTableQuery, toApiParams } from '../data-table/table-query';
++import { EIR_COLUMNS, EIR_STATUS_OPTIONS, EIR_TABLE, eirRowTone, normalizeEirFilter } from './eir-table';
++
++const row: EirRow = {
++  id: 'a1b2c3d4-0000-4000-8000-000000000001',
++  eirType: 'SURVEY',
++  conditionCode: 'MAJOR_DAMAGE',
++  sealStatus: 'BROKEN',
++  sealNumber: 'SL-01',
++  overallNotes: null,
++  pdfUrl: null,
++  createdAt: '2026-12-01T03:00:00.000Z',
++  createdByName: 'Giám định viên',
++  damageCount: 4,
++  containerVisitId: 'cv-1',
++  containerNumber: 'MSCU1234567',
++};
++
++test('tabs: Tất cả first and by default, then the three EIR types', () => {
++  assert.deepEqual(
++    EIR_STATUS_OPTIONS.map((option) => option.label),
++    ['Tất cả', 'Gate-in', 'Gate-out', 'Giám định'],
++  );
++  assert.equal(defaultTableState(EIR_TABLE).status, '');
++});
++
++test('the type tab goes to the API as eirType, never as status', () => {
++  const params = toApiParams(EIR_TABLE, { ...defaultTableState(EIR_TABLE), status: 'SURVEY' });
++  assert.equal(params.eirType, 'SURVEY');
++  assert.equal('status' in params, false);
++  assert.equal(params.sortBy, 'createdAt');
++  assert.equal(params.sortOrder, 'desc');
++  assert.equal('eirType' in toApiParams(EIR_TABLE, defaultTableState(EIR_TABLE)), false);
++});
++
++test('a deep link fills the container filter and keeps the default tab', () => {
++  const state = parseTableQuery(EIR_TABLE, '?containerNumber=MSCU1234567&fromDate=2026-12-01');
++  assert.equal(state.status, '');
++  assert.equal(state.filters.containerNumber, 'MSCU1234567');
++  assert.equal(state.filters.fromDate, '2026-12-01');
++});
++
++test('columns follow the spec, have no plate column and all export to CSV', () => {
++  assert.deepEqual(
++    EIR_COLUMNS.map((column) => column.header),
++    ['Mã EIR', 'Loại', 'Container', 'Tình trạng', 'Seal', 'Số hư hỏng', 'Người lập', 'Thời gian'],
++  );
++  assert.deepEqual(
++    EIR_COLUMNS.filter((column) => column.sortKey).map((column) => column.sortKey),
++    ['conditionCode', 'createdAt'],
++  );
++  assert.deepEqual(
++    EIR_COLUMNS.filter((column) => column.filter).map((column) => column.key),
++    ['containerNumber', 'conditionCode'],
++  );
++  assert.equal(csvColumnsOf(EIR_COLUMNS).length, EIR_COLUMNS.length);
++  assert.deepEqual(
++    EIR_COLUMNS.map((column) => column.csv?.(row)),
++    ['A1B2C3D4', 'Giám định', 'MSCU1234567', 'Hư nặng', 'SL-01 · Bị phá', '4', 'Giám định viên', '01/12/2026 10:00'],
++  );
++});
++
++test('damaged containers are highlighted', () => {
++  assert.equal(eirRowTone(row), 'alert');
++  assert.equal(eirRowTone({ ...row, conditionCode: 'SOUND' }), 'neutral');
++});
++
++test('the container filter is cleaned and upper-cased; other filters pass through', () => {
++  assert.equal(normalizeEirFilter('containerNumber', ' mscu-12 '), 'MSCU12');
++  assert.equal(normalizeEirFilter('conditionCode', 'MAJOR_DAMAGE'), 'MAJOR_DAMAGE');
++});
+diff --git a/apps/web/src/components/eir/eir-table.tsx b/apps/web/src/components/eir/eir-table.tsx
+new file mode 100644
+index 0000000..a4184ba
+--- /dev/null
++++ b/apps/web/src/components/eir/eir-table.tsx
+@@ -0,0 +1,96 @@
++// apps/web/src/components/eir/eir-table.tsx
++import React from 'react';
++import { formatVietnamDateTime } from '../../lib/time';
++import {
++  EIR_CONDITION_CODES,
++  EIR_TYPES,
++  normalizeContainerNumber,
++  type EirRow,
++} from '../../services/mappers/eir-row.mapper';
++import type { Column } from '../data-table/DenseTable';
++import type { RowTone } from '../data-table/row-tone';
++import type { StatusTabOption } from '../data-table/StatusTabs';
++import type { TableConfig } from '../data-table/table-query';
++import { CONDITION_LABELS, ConditionChip, EIR_TYPE_LABELS, SEAL_STATUS_LABELS, eirCode } from './eir-labels';
++
++export const EIR_TABLE: TableConfig = {
++  view: 'eir',
++  statuses: EIR_TYPES,
++  defaultStatus: '',
++  filterKeys: ['containerNumber', 'conditionCode', 'fromDate', 'toDate'],
++  sortKeys: ['createdAt', 'conditionCode'],
++  defaultSort: { sortBy: 'createdAt', sortOrder: 'desc' },
++  statusParam: 'eirType',
++};
++
++export const EIR_STATUS_OPTIONS: readonly StatusTabOption[] = [
++  { value: '', label: 'Tất cả' },
++  ...EIR_TYPES.map((type) => ({ value: type, label: EIR_TYPE_LABELS[type] })),
++];
++
++const CONDITION_FILTER_OPTIONS = EIR_CONDITION_CODES.map((code) => ({ value: code, label: CONDITION_LABELS[code] }));
++
++function sealText(row: EirRow): string {
++  const status = SEAL_STATUS_LABELS[row.sealStatus];
++  return row.sealNumber ? `${row.sealNumber} · ${status}` : status;
++}
++
++export const EIR_COLUMNS: readonly Column<EirRow>[] = [
++  {
++    key: 'code',
++    header: 'Mã EIR',
++    render: (row) => <span className="font-mono font-semibold text-slate-800">{eirCode(row.id)}</span>,
++    csv: (row) => eirCode(row.id),
++  },
++  {
++    key: 'eirType',
++    header: 'Loại',
++    render: (row) => EIR_TYPE_LABELS[row.eirType],
++    csv: (row) => EIR_TYPE_LABELS[row.eirType],
++  },
++  {
++    key: 'containerNumber',
++    header: 'Container',
++    render: (row) => <span className="font-mono">{row.containerNumber ?? '—'}</span>,
++    csv: (row) => row.containerNumber ?? '',
++    filter: { kind: 'text', placeholder: 'Số container' },
++  },
++  {
++    key: 'conditionCode',
++    header: 'Tình trạng',
++    render: (row) => <ConditionChip code={row.conditionCode} />,
++    csv: (row) => CONDITION_LABELS[row.conditionCode],
++    sortKey: 'conditionCode',
++    filter: { kind: 'select', options: CONDITION_FILTER_OPTIONS },
++  },
++  { key: 'seal', header: 'Seal', render: sealText, csv: sealText },
++  {
++    key: 'damageCount',
++    header: 'Số hư hỏng',
++    render: (row) => row.damageCount,
++    csv: (row) => String(row.damageCount),
++    className: 'text-right',
++  },
++  {
++    key: 'createdByName',
++    header: 'Người lập',
++    render: (row) => row.createdByName ?? '—',
++    csv: (row) => row.createdByName ?? '',
++  },
++  {
++    key: 'createdAt',
++    header: 'Thời gian',
++    render: (row) => formatVietnamDateTime(row.createdAt),
++    csv: (row) => (row.createdAt ? formatVietnamDateTime(row.createdAt) : ''),
++    sortKey: 'createdAt',
++  },
++];
++
++export function eirRowTone(row: EirRow): RowTone {
++  return row.conditionCode === 'SOUND' ? 'neutral' : 'alert';
++}
++
++/** Container numbers are stored upper-case; the API accepts only `[A-Z0-9]`, ≤ 11. */
++export function normalizeEirFilter(key: string, value: string): string {
++  return key === 'containerNumber' ? normalizeContainerNumber(value) : value;
++}
+diff --git a/apps/web/src/components/eir/survey-eir-form.test.ts b/apps/web/src/components/eir/survey-eir-form.test.ts
+new file mode 100644
+index 0000000..fae58b1
+--- /dev/null
++++ b/apps/web/src/components/eir/survey-eir-form.test.ts
+@@ -0,0 +1,47 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import type { ContainerVisit } from '../../types';
++import { EMPTY_SURVEY_FORM, pickSurveyVisitId, surveyFormError, toSurveyPayload } from './survey-eir-form';
++
++type VisitRef = Pick<ContainerVisit, 'id' | 'containerNumber' | 'state'>;
++
++test('surveyFormError checks the container number and the field lengths', () => {
++  assert.equal(surveyFormError({ ...EMPTY_SURVEY_FORM, containerNumber: 'MSCU12' }), 'Nhập đủ số container (4 chữ + 7 số).');
++  assert.equal(surveyFormError({ ...EMPTY_SURVEY_FORM, containerNumber: 'mscu1234567' }), null);
++  assert.equal(
++    surveyFormError({ ...EMPTY_SURVEY_FORM, containerNumber: 'MSCU1234567', sealNumber: 'x'.repeat(51) }),
++    'Số chì tối đa 50 ký tự.',
++  );
++  assert.equal(
++    surveyFormError({ ...EMPTY_SURVEY_FORM, containerNumber: 'MSCU1234567', notes: 'x'.repeat(2001) }),
++    'Ghi chú tối đa 2.000 ký tự.',
++  );
++});
++
++test('pickSurveyVisitId takes the live visit with exactly that number', () => {
++  const visits: VisitRef[] = [
++    { id: 'old', containerNumber: 'MSCU1234567', state: 'EXITED' },
++    { id: 'near', containerNumber: 'MSCU1234560', state: 'IN_YARD' },
++    { id: 'live', containerNumber: 'mscu1234567', state: 'IN_YARD' },
++  ];
++  assert.equal(pickSurveyVisitId(visits, 'MSCU1234567'), 'live');
++  assert.equal(pickSurveyVisitId(visits.slice(0, 2), 'MSCU1234567'), null);
++  assert.equal(pickSurveyVisitId([{ id: 'x', containerNumber: 'MSCU1234567', state: 'CANCELLED' }], 'MSCU1234567'), null);
++});
++
++test('toSurveyPayload sends a SURVEY record and drops empty optional text', () => {
++  assert.deepEqual(
++    toSurveyPayload(
++      { containerNumber: 'MSCU1234567', conditionCode: 'MINOR_DAMAGE', sealStatus: 'BROKEN', sealNumber: ' SL-9 ', notes: '  ' },
++      'cv-1',
++    ),
++    { containerVisitId: 'cv-1', eirType: 'SURVEY', conditionCode: 'MINOR_DAMAGE', sealStatus: 'BROKEN', sealNumber: 'SL-9' },
++  );
++  assert.deepEqual(toSurveyPayload({ ...EMPTY_SURVEY_FORM, notes: ' Móp nhẹ ' }, 'cv-2'), {
++    containerVisitId: 'cv-2',
++    eirType: 'SURVEY',
++    conditionCode: 'SOUND',
++    sealStatus: 'INTACT',
++    overallNotes: 'Móp nhẹ',
++  });
++});
+diff --git a/apps/web/src/components/eir/survey-eir-form.ts b/apps/web/src/components/eir/survey-eir-form.ts
+new file mode 100644
+index 0000000..594e373
+--- /dev/null
++++ b/apps/web/src/components/eir/survey-eir-form.ts
+@@ -0,0 +1,61 @@
++import type { ContainerConditionCode, CreateEirPayload, SealStatus } from '../../services/api/eir.service';
++import { normalizeContainerNumber } from '../../services/mappers/eir-row.mapper';
++import type { ContainerVisit } from '../../types';
++
++export interface SurveyEirForm {
++  containerNumber: string;
++  conditionCode: ContainerConditionCode;
++  sealStatus: SealStatus;
++  sealNumber: string;
++  notes: string;
++}
++
++export const EMPTY_SURVEY_FORM: SurveyEirForm = {
++  containerNumber: '',
++  conditionCode: 'SOUND',
++  sealStatus: 'INTACT',
++  sealNumber: '',
++  notes: '',
++};
++
++export const SURVEY_VISIT_NOT_FOUND = 'Không tìm thấy lượt container còn hiệu lực với số này.';
++/** Same limits as `CreateEirDto` (sealNumber ≤ 50, overallNotes ≤ 2000). */
++export const SEAL_NUMBER_MAX = 50;
++export const NOTES_MAX = 2000;
++
++const FULL_CONTAINER_NUMBER = /^[A-Z]{4}\d{7}$/;
++const CLOSED_STATES: readonly ContainerVisit['state'][] = ['EXITED', 'CANCELLED'];
++
++export function surveyFormError(form: SurveyEirForm): string | null {
++  if (!FULL_CONTAINER_NUMBER.test(normalizeContainerNumber(form.containerNumber))) {
++    return 'Nhập đủ số container (4 chữ + 7 số).';
++  }
++  if (form.sealNumber.trim().length > SEAL_NUMBER_MAX) return 'Số chì tối đa 50 ký tự.';
++  if (form.notes.trim().length > NOTES_MAX) return 'Ghi chú tối đa 2.000 ký tự.';
++  return null;
++}
++
++/** `GET /containers?search=` matches by `contains`; keep only the exact, still-open visit. */
++export function pickSurveyVisitId(
++  visits: readonly Pick<ContainerVisit, 'id' | 'containerNumber' | 'state'>[],
++  containerNumber: string,
++): string | null {
++  const wanted = normalizeContainerNumber(containerNumber);
++  const visit = visits.find(
++    (item) => item.containerNumber.toUpperCase() === wanted && !CLOSED_STATES.includes(item.state),
++  );
++  return visit?.id ?? null;
++}
++
++export function toSurveyPayload(form: SurveyEirForm, containerVisitId: string): CreateEirPayload {
++  const sealNumber = form.sealNumber.trim();
++  const overallNotes = form.notes.trim();
++  return {
++    containerVisitId,
++    eirType: 'SURVEY',
++    conditionCode: form.conditionCode,
++    sealStatus: form.sealStatus,
++    ...(sealNumber ? { sealNumber } : {}),
++    ...(overallNotes ? { overallNotes } : {}),
++  };
++}
+diff --git a/apps/web/src/components/trouble-gate/trouble-gate-actions.test.ts b/apps/web/src/components/trouble-gate/trouble-gate-actions.test.ts
+new file mode 100644
+index 0000000..5189bff
+--- /dev/null
++++ b/apps/web/src/components/trouble-gate/trouble-gate-actions.test.ts
+@@ -0,0 +1,76 @@
++// apps/web/src/components/trouble-gate/trouble-gate-actions.test.ts
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import type { TroubleGateRow } from '../../services/mappers/trouble-gate-row.mapper';
++import type { TroubleCaseDto } from '../../services/workflow';
++import { troubleGateActions } from './trouble-gate-actions';
++
++function troubleCase(id: string, checkpointCode: string, overridable: boolean): TroubleCaseDto {
++  return {
++    id,
++    containerVisitId: 'cv-1',
++    truckVisitId: null,
++    stage: 'GATE_IN',
++    checkpointCode,
++    overridable,
++    status: 'OPEN',
++    detailJson: null,
++    openedAt: '2026-12-01T01:00:00.000Z',
++    openedBy: null,
++    overriddenAt: null,
++    overriddenBy: null,
++    overrideReason: null,
++    resolvedAt: null,
++  };
++}
++
++const row: TroubleGateRow = {
++  id: 'cv-1',
++  containerNumber: 'MSCU1234567',
++  priorityFlag: false,
++  troubleGateAt: '2026-12-01T01:00:00.000Z',
++  truckVisitCodes: [],
++  plates: [],
++  transporterNames: [],
++  holds: [],
++  openCases: [troubleCase('tc-1', 'APPOINTMENT_MISSING', true)],
++};
++
++const ALL = { canUpdate: true, canOverride: true };
++const labels = (target: TroubleGateRow, abilities = ALL) => troubleGateActions(target, abilities).map((a) => a.label);
++
++test('a stuck container: priority, recheck, override — no resolve', () => {
++  assert.deepEqual(labels(row), ['Ưu tiên', 'Kiểm tra lại', 'Duyệt vượt']);
++});
++
++test('priority toggles both ways', () => {
++  const [action] = troubleGateActions({ ...row, priorityFlag: true }, ALL);
++  assert.equal(action.kind, 'priority');
++  assert.equal(action.label, 'Bỏ ưu tiên');
++  assert.equal(action.kind === 'priority' && action.next, false);
++});
++
++test('resolve only appears once no case is open', () => {
++  assert.deepEqual(labels({ ...row, openCases: [] }), ['Ưu tiên', 'Giải quyết']);
++});
++
++test('override needs the permission and an overridable case', () => {
++  assert.deepEqual(labels({ ...row, openCases: [troubleCase('tc-1', 'OPERATIONAL_HOLD', false)] }), [
++    'Ưu tiên',
++    'Kiểm tra lại',
++  ]);
++  assert.deepEqual(labels(row, { canUpdate: false, canOverride: true }), ['Duyệt vượt']);
++  assert.deepEqual(labels(row, { canUpdate: true, canOverride: false }), ['Ưu tiên', 'Kiểm tra lại']);
++  assert.deepEqual(labels(row, { canUpdate: false, canOverride: false }), []);
++});
++
++test('several open cases name the checkpoint in each label', () => {
++  const many = { ...row, openCases: [row.openCases[0], troubleCase('tc-2', 'REPAIR_PENDING', false)] };
++  assert.deepEqual(labels(many), [
++    'Ưu tiên',
++    'Kiểm tra lại: Chưa có lịch hẹn xe',
++    'Duyệt vượt: Chưa có lịch hẹn xe',
++    'Kiểm tra lại: Container hỏng chưa sửa xong',
++  ]);
++  assert.equal(new Set(troubleGateActions(many, ALL).map((action) => action.key)).size, 4);
++});
+diff --git a/apps/web/src/components/trouble-gate/trouble-gate-actions.ts b/apps/web/src/components/trouble-gate/trouble-gate-actions.ts
+new file mode 100644
+index 0000000..481c6c2
+--- /dev/null
++++ b/apps/web/src/components/trouble-gate/trouble-gate-actions.ts
+@@ -0,0 +1,43 @@
++// apps/web/src/components/trouble-gate/trouble-gate-actions.ts
++import type { TroubleGateRow } from '../../services/mappers/trouble-gate-row.mapper';
++import { checkpointLabel, type TroubleCaseDto } from '../../services/workflow';
++
++export const OVERRIDE_FORBIDDEN_MESSAGE = 'Chỉ quản lý được cấp quyền duyệt vượt mới thực hiện được.';
++
++export type TroubleGateAction =
++  | { kind: 'priority'; key: string; label: string; next: boolean }
++  | { kind: 'recheck'; key: string; label: string; troubleCase: TroubleCaseDto }
++  | { kind: 'override'; key: string; label: string; troubleCase: TroubleCaseDto }
++  | { kind: 'resolve'; key: string; label: string };
++
++export interface TroubleGateAbilities {
++  /** `container.update`: priority, recheck, resolve. */
++  canUpdate: boolean;
++  /** `trouble_gate.override` (`canOverrideTroubleCase`). */
++  canOverride: boolean;
++}
++
++export function troubleGateActions(row: TroubleGateRow, { canUpdate, canOverride }: TroubleGateAbilities): TroubleGateAction[] {
++  const actions: TroubleGateAction[] = [];
++  const named = row.openCases.length > 1;
++  const suffix = (item: TroubleCaseDto) => (named ? `: ${checkpointLabel(item.checkpointCode)}` : '');
++
++  if (canUpdate) {
++    actions.push({
++      kind: 'priority',
++      key: 'priority',
++      label: row.priorityFlag ? 'Bỏ ưu tiên' : 'Ưu tiên',
++      next: !row.priorityFlag,
++    });
++  }
++  for (const item of row.openCases) {
++    if (canUpdate) {
++      actions.push({ kind: 'recheck', key: `recheck-${item.id}`, label: `Kiểm tra lại${suffix(item)}`, troubleCase: item });
++    }
++    if (canOverride && item.overridable) {
++      actions.push({ kind: 'override', key: `override-${item.id}`, label: `Duyệt vượt${suffix(item)}`, troubleCase: item });
++    }
++  }
++  if (canUpdate && row.openCases.length === 0) actions.push({ kind: 'resolve', key: 'resolve', label: 'Giải quyết' });
++  return actions;
++}
+diff --git a/apps/web/src/components/trouble-gate/trouble-gate-table.test.tsx b/apps/web/src/components/trouble-gate/trouble-gate-table.test.tsx
+new file mode 100644
+index 0000000..279ee23
+--- /dev/null
++++ b/apps/web/src/components/trouble-gate/trouble-gate-table.test.tsx
+@@ -0,0 +1,118 @@
++// apps/web/src/components/trouble-gate/trouble-gate-table.test.tsx
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import type { TroubleGateRow } from '../../services/mappers/trouble-gate-row.mapper';
++import type { TroubleCaseDto } from '../../services/workflow';
++import { csvColumnsOf } from '../data-table/csv';
++import { defaultTableState, parseTableQuery, serializeTableQuery, toApiParams } from '../data-table/table-query';
++import {
++  TROUBLE_GATE_STATUS_OPTIONS,
++  TROUBLE_GATE_TABLE,
++  formatWaitDuration,
++  normalizeTroubleGateFilter,
++  troubleGateColumns,
++  troubleGateRowTone,
++} from './trouble-gate-table';
++
++const openCase: TroubleCaseDto = {
++  id: 'tc-1',
++  containerVisitId: 'cv-1',
++  truckVisitId: null,
++  stage: 'GATE_IN',
++  checkpointCode: 'APPOINTMENT_MISSING',
++  overridable: true,
++  status: 'OPEN',
++  detailJson: null,
++  openedAt: '2026-12-01T01:00:00.000Z',
++  openedBy: null,
++  overriddenAt: null,
++  overriddenBy: null,
++  overrideReason: null,
++  resolvedAt: null,
++};
++
++const row: TroubleGateRow = {
++  id: 'cv-1',
++  containerNumber: 'MSCU1234567',
++  priorityFlag: true,
++  troubleGateAt: '2026-12-01T01:00:00.000Z',
++  truckVisitCodes: ['TV-001'],
++  plates: ['51C-12345'],
++  transporterNames: ['Vận tải B'],
++  holds: ['CUSTOMS'],
++  openCases: [openCase],
++};
++
++const NOW = Date.parse('2026-12-01T03:15:30.000Z');
++
++test('tabs: Đang vướng is the default, Tất cả comes last', () => {
++  assert.deepEqual(
++    TROUBLE_GATE_STATUS_OPTIONS.map((option) => [option.value, option.label]),
++    [
++      ['STUCK', 'Đang vướng'],
++      ['READY', 'Chờ giải phóng'],
++      ['PRIORITY', 'Ưu tiên'],
++      ['', 'Tất cả'],
++    ],
++  );
++  const state = defaultTableState(TROUBLE_GATE_TABLE);
++  assert.equal(state.status, 'STUCK');
++  assert.deepEqual([state.sortBy, state.sortOrder], ['troubleGateAt', 'desc']);
++  assert.equal(toApiParams(TROUBLE_GATE_TABLE, state).status, 'STUCK');
++});
++
++test('the Tất cả tab survives the URL and sends no status', () => {
++  const all = { ...defaultTableState(TROUBLE_GATE_TABLE), status: '' };
++  const search = serializeTableQuery(TROUBLE_GATE_TABLE, all).toString();
++  assert.equal(parseTableQuery(TROUBLE_GATE_TABLE, search).status, '');
++  assert.equal('status' in toApiParams(TROUBLE_GATE_TABLE, all), false);
++});
++
++test('URL filters are read and unknown sort keys fall back', () => {
++  const state = parseTableQuery(TROUBLE_GATE_TABLE, '?status=READY&plate=51C&checkpointCode=OPERATIONAL_HOLD&sortBy=bogus');
++  assert.equal(state.status, 'READY');
++  assert.deepEqual(state.filters, { plate: '51C', checkpointCode: 'OPERATIONAL_HOLD' });
++  assert.equal(state.sortBy, 'troubleGateAt');
++});
++
++test('wait time reads as hours and minutes', () => {
++  assert.equal(formatWaitDuration('2026-12-01T01:00:00.000Z', NOW), '2 giờ 15 phút');
++  assert.equal(formatWaitDuration('2026-12-01T02:35:00.000Z', NOW), '40 phút');
++  assert.equal(formatWaitDuration('2026-11-30T00:00:00.000Z', NOW), '1 ngày 3 giờ');
++  assert.equal(formatWaitDuration('2026-12-01T04:00:00.000Z', NOW), '0 phút');
++  assert.equal(formatWaitDuration('', NOW), '—');
++});
++
++test('columns follow the spec and all export to CSV', () => {
++  const columns = troubleGateColumns(NOW);
++  assert.deepEqual(
++    columns.map((column) => column.header),
++    ['Container', 'Chuyến xe/Biển số', 'Hãng VC', 'Lỗi kiểm tra', 'Hold đang có', 'Vào sự cố lúc', 'Thời gian chờ'],
++  );
++  assert.deepEqual(
++    columns.filter((column) => column.filter).map((column) => column.key),
++    ['containerNumber', 'plate', 'checkpointCode'],
++  );
++  assert.deepEqual(
++    columns.filter((column) => column.sortKey).map((column) => column.sortKey),
++    ['priorityFlag', 'troubleGateAt'],
++  );
++  assert.equal(csvColumnsOf(columns).length, columns.length);
++  assert.deepEqual(columns.map((column) => column.csv?.(row)), [
++    'MSCU1234567',
++    'TV-001 · 51C-12345',
++    'Vận tải B',
++    'Chưa có lịch hẹn xe',
++    'Hải quan',
++    '01/12/2026 08:00',
++    '2 giờ 15 phút',
++  ]);
++});
++
++test('open cases are highlighted; filters are upper-cased', () => {
++  assert.equal(troubleGateRowTone(row), 'alert');
++  assert.equal(troubleGateRowTone({ ...row, openCases: [] }), 'neutral');
++  assert.equal(normalizeTroubleGateFilter('containerNumber', 'mscu1'), 'MSCU1');
++  assert.equal(normalizeTroubleGateFilter('plate', '51c'), '51C');
++  assert.equal(normalizeTroubleGateFilter('checkpointCode', 'OPERATIONAL_HOLD'), 'OPERATIONAL_HOLD');
++});
+diff --git a/apps/web/src/components/trouble-gate/trouble-gate-table.tsx b/apps/web/src/components/trouble-gate/trouble-gate-table.tsx
+new file mode 100644
+index 0000000..ec2dcbf
+--- /dev/null
++++ b/apps/web/src/components/trouble-gate/trouble-gate-table.tsx
+@@ -0,0 +1,175 @@
++// apps/web/src/components/trouble-gate/trouble-gate-table.tsx
++import React from 'react';
++import { Flag } from 'lucide-react';
++import { formatVietnamDateTime } from '../../lib/time';
++import type { HoldType, TroubleGateRow } from '../../services/mappers/trouble-gate-row.mapper';
++import { CHECKPOINT_LABELS, CHECKPOINT_STAGE_LABELS, checkpointLabel } from '../../services/workflow';
++import type { Column } from '../data-table/DenseTable';
++import type { RowTone } from '../data-table/row-tone';
++import type { StatusTabOption } from '../data-table/StatusTabs';
++import type { TableConfig } from '../data-table/table-query';
++
++export const TROUBLE_GATE_TABLE: TableConfig = {
++  view: 'trouble-gate',
++  statuses: ['STUCK', 'READY', 'PRIORITY'],
++  defaultStatus: 'STUCK',
++  filterKeys: ['containerNumber', 'plate', 'checkpointCode'],
++  sortKeys: ['troubleGateAt', 'priorityFlag'],
++  defaultSort: { sortBy: 'troubleGateAt', sortOrder: 'desc' },
++};
++
++export const TROUBLE_GATE_STATUS_OPTIONS: readonly StatusTabOption[] = [
++  { value: 'STUCK', label: 'Đang vướng' },
++  { value: 'READY', label: 'Chờ giải phóng' },
++  { value: 'PRIORITY', label: 'Ưu tiên' },
++  { value: '', label: 'Tất cả' },
++];
++
++export const HOLD_LABEL: Record<HoldType, string> = {
++  CUSTOMS: 'Hải quan',
++  SHIPPING_LINE: 'Hãng tàu',
++  DAMAGE: 'Hư hỏng',
++  SECURITY: 'An ninh',
++  DOCUMENT: 'Chứng từ',
++  OTHER: 'Khác',
++};
++
++const HOLD_COLOR: Record<HoldType, string> = {
++  CUSTOMS: 'bg-amber-100 text-amber-800 border-amber-200',
++  SHIPPING_LINE: 'bg-blue-100 text-blue-800 border-blue-200',
++  DAMAGE: 'bg-orange-100 text-orange-800 border-orange-200',
++  SECURITY: 'bg-red-100 text-red-800 border-red-200',
++  DOCUMENT: 'bg-purple-100 text-purple-800 border-purple-200',
++  OTHER: 'bg-slate-100 text-slate-700 border-slate-200',
++};
++
++const CHECKPOINT_FILTER_OPTIONS = Object.entries(CHECKPOINT_LABELS).map(([value, label]) => ({ value, label }));
++
++const MINUTE_MS = 60_000;
++
++/** "2 giờ 15 phút" since `fromIso`; '—' when the time is missing or invalid. */
++export function formatWaitDuration(fromIso: string, nowMs: number): string {
++  const start = Date.parse(fromIso);
++  if (Number.isNaN(start)) return '—';
++  const minutes = Math.max(0, Math.floor((nowMs - start) / MINUTE_MS));
++  const days = Math.floor(minutes / 1440);
++  const hours = Math.floor((minutes % 1440) / 60);
++  if (days > 0) return `${days} ngày ${hours} giờ`;
++  if (hours > 0) return `${hours} giờ ${minutes % 60} phút`;
++  return `${minutes} phút`;
++}
++
++function truckText(row: TroubleGateRow): string {
++  return [row.truckVisitCodes.join(', '), row.plates.join(', ')].filter(Boolean).join(' · ');
++}
++
++function holdText(row: TroubleGateRow): string {
++  return row.holds.map((hold) => HOLD_LABEL[hold]).join(', ');
++}
++
++const DASH = <span className="text-slate-400">—</span>;
++
++export function troubleGateColumns(nowMs: number): readonly Column<TroubleGateRow>[] {
++  return [
++    {
++      key: 'containerNumber',
++      header: 'Container',
++      render: (row) => (
++        <span className="inline-flex items-center gap-1 font-mono font-semibold text-slate-800">
++          {row.priorityFlag && <Flag className="h-3 w-3 text-amber-500" aria-label="Ưu tiên" />}
++          {row.containerNumber}
++        </span>
++      ),
++      csv: (row) => row.containerNumber,
++      // The only column that shows the priority flag, so it carries that sort (spec §7.2).
++      sortKey: 'priorityFlag',
++      filter: { kind: 'text', placeholder: 'Số container' },
++    },
++    {
++      key: 'plate',
++      header: 'Chuyến xe/Biển số',
++      render: (row) =>
++        row.plates.length === 0 && row.truckVisitCodes.length === 0 ? (
++          DASH
++        ) : (
++          <div className="leading-tight">
++            <div className="font-mono">{row.plates.join(', ') || '—'}</div>
++            {row.truckVisitCodes.length > 0 && (
++              <div className="text-[11px] text-slate-500">{row.truckVisitCodes.join(', ')}</div>
++            )}
++          </div>
++        ),
++      csv: truckText,
++      filter: { kind: 'text', placeholder: 'Biển số' },
++    },
++    {
++      key: 'transporter',
++      header: 'Hãng VC',
++      render: (row) => row.transporterNames.join(', ') || DASH,
++      csv: (row) => row.transporterNames.join(', '),
++    },
++    {
++      key: 'checkpointCode',
++      header: 'Lỗi kiểm tra',
++      render: (row) =>
++        row.openCases.length === 0 ? (
++          DASH
++        ) : (
++          <ul className="space-y-0.5">
++            {row.openCases.map((item) => (
++              <li key={item.id} className="flex flex-wrap items-center gap-1">
++                <span className="font-semibold text-slate-800">{checkpointLabel(item.checkpointCode)}</span>
++                <span className="rounded bg-slate-100 px-1 text-[10px] font-semibold text-slate-600">
++                  {CHECKPOINT_STAGE_LABELS[item.stage]}
++                </span>
++                {!item.overridable && (
++                  <span className="rounded bg-red-100 px-1 text-[10px] font-bold text-red-700">Cần xử lý gốc</span>
++                )}
++              </li>
++            ))}
++          </ul>
++        ),
++      csv: (row) => row.openCases.map((item) => checkpointLabel(item.checkpointCode)).join('; '),
++      filter: { kind: 'select', options: CHECKPOINT_FILTER_OPTIONS },
++    },
++    {
++      key: 'holds',
++      header: 'Hold đang có',
++      render: (row) =>
++        row.holds.length === 0 ? (
++          DASH
++        ) : (
++          <div className="flex flex-wrap gap-1">
++            {row.holds.map((hold) => (
++              <span key={hold} className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${HOLD_COLOR[hold]}`}>
++                {HOLD_LABEL[hold]}
++              </span>
++            ))}
++          </div>
++        ),
++      csv: holdText,
++    },
++    {
++      key: 'troubleGateAt',
++      header: 'Vào sự cố lúc',
++      render: (row) => formatVietnamDateTime(row.troubleGateAt),
++      csv: (row) => (row.troubleGateAt ? formatVietnamDateTime(row.troubleGateAt) : ''),
++      sortKey: 'troubleGateAt',
++    },
++    {
++      key: 'wait',
++      header: 'Thời gian chờ',
++      render: (row) => formatWaitDuration(row.troubleGateAt, nowMs),
++      csv: (row) => formatWaitDuration(row.troubleGateAt, nowMs),
++    },
++  ];
++}
++
++export function troubleGateRowTone(row: TroubleGateRow): RowTone {
++  return row.openCases.length > 0 ? 'alert' : 'neutral';
++}
++
++/** Container numbers and plates are stored upper-case. */
++export function normalizeTroubleGateFilter(key: string, value: string): string {
++  return key === 'containerNumber' || key === 'plate' ? value.toUpperCase() : value;
++}
+diff --git a/apps/web/src/services/api/eir.service.ts b/apps/web/src/services/api/eir.service.ts
+index c6534b2..d1fe443 100644
+--- a/apps/web/src/services/api/eir.service.ts
++++ b/apps/web/src/services/api/eir.service.ts
+@@ -7,6 +7,9 @@
+ import { apiClient } from './client';
+ import type { PaginationParams } from './dto';
+ import { unwrapData, unwrapPage, asRecord, asRecords } from '../mappers/api-response.mapper';
++import type { TableApiParams, TablePage } from '../../components/data-table/table-query';
++import { eirApiParams, mapEirRow, type EirRow } from '../mappers/eir-row.mapper';
++import { mapTablePage } from '../mappers/table-page.mapper';
+ 
+ // ─── Local types (spec §10 — these are not in types.ts) ─────────────────────
+ 
+@@ -69,14 +72,6 @@ export interface PaginatedResponse<T> {
+   };
+ }
+ 
+-export interface QueryEirParams extends PaginationParams {
+-  containerNumber?: string;
+-  eirType?: EirType;
+-  conditionCode?: ContainerConditionCode;
+-  fromDate?: string;
+-  toDate?: string;
+-}
+-
+ export interface QueryDamagesParams extends PaginationParams {
+   containerVisitId?: string;
+   eirRecordId?: string;
+@@ -120,21 +115,12 @@ export interface CreateDamagePayload {
+   notes?: string;
+ }
+ 
+-export const eirService = {
+-  async listEir(params?: QueryEirParams): Promise<PaginatedResponse<EirListItem>> {
+-    const resp = await apiClient.get<unknown>('/eir', { params });
+-    const page = unwrapPage(resp);
+-    return {
+-      data: asRecords(page.data) as unknown as EirListItem[],
+-      meta: {
+-        page: Number(page.meta?.page ?? 1),
+-        pageSize: Number(page.meta?.pageSize ?? 20),
+-        total: page.total ?? 0,
+-        totalPages: Number(page.meta?.totalPages ?? 1),
+-      },
+-    };
+-  },
++/** Table read path (spec §7.1): `meta.statusCounts` is keyed by `eirType`. */
++export function fetchEirPage(params: TableApiParams): Promise<TablePage<EirRow>> {
++  return apiClient.get<unknown>('/eir', { params: eirApiParams(params) }).then((body) => mapTablePage(body, mapEirRow));
++}
+ 
++export const eirService = {
+   async getEir(id: string): Promise<EirDetail> {
+     return asRecord(unwrapData(await apiClient.get<unknown>(`/eir/${id}`))) as unknown as EirDetail;
+   },
+diff --git a/apps/web/src/services/api/trouble-gate.service.ts b/apps/web/src/services/api/trouble-gate.service.ts
+index 17f88bd..dcf30d9 100644
+--- a/apps/web/src/services/api/trouble-gate.service.ts
++++ b/apps/web/src/services/api/trouble-gate.service.ts
+@@ -1,20 +1,17 @@
+ import { apiClient } from './client';
+-import { unwrapData, unwrapPage } from '../mappers/api-response.mapper';
++import { unwrapData } from '../mappers/api-response.mapper';
+ import { mapTroubleCaseDto } from '../mappers/workflow.mapper';
+ import type { TroubleCaseDto } from '../workflow';
++import type { TableApiParams, TablePage } from '../../components/data-table/table-query';
++import { mapTablePage } from '../mappers/table-page.mapper';
++import { mapTroubleGateRow, type TroubleGateRow } from '../mappers/trouble-gate-row.mapper';
+ 
+-export interface TroubleGateQueryParams {
+-  page?: number;
+-  pageSize?: number;
+-  sortBy?: string;
+-  sortOrder?: 'asc' | 'desc';
++/** Table read path (spec §7.2): `GET /trouble-gate` (container.read), `meta.statusCounts` STUCK/READY/PRIORITY/ALL. */
++export function fetchTroubleGatePage(params: TableApiParams): Promise<TablePage<TroubleGateRow>> {
++  return apiClient.get<unknown>('/trouble-gate', { params }).then((body) => mapTablePage(body, mapTroubleGateRow));
+ }
+ 
+ export const troubleGateService = {
+-  async list(params?: TroubleGateQueryParams) {
+-    return unwrapPage(await apiClient.get<unknown>('/trouble-gate', { params }));
+-  },
+-
+   async clearTroubleGate(visitId: string) {
+     const res = await apiClient.request<unknown>({ method: 'PUT', url: `/containers/${visitId}/clear-trouble-gate`, data: {} });
+     return res;
+diff --git a/apps/web/src/services/mappers/eir-row.mapper.test.ts b/apps/web/src/services/mappers/eir-row.mapper.test.ts
+new file mode 100644
+index 0000000..86f674d
+--- /dev/null
++++ b/apps/web/src/services/mappers/eir-row.mapper.test.ts
+@@ -0,0 +1,59 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { eirApiParams, mapEirRow, normalizeContainerNumber } from './eir-row.mapper';
++
++test('eirApiParams turns Vietnam business days into an inclusive UTC range', () => {
++  assert.deepEqual(eirApiParams({ fromDate: '2026-12-01', toDate: '2026-12-01', eirType: 'SURVEY', page: 2 }), {
++    eirType: 'SURVEY',
++    page: 2,
++    fromDate: '2026-11-30T17:00:00.000Z',
++    toDate: '2026-12-01T16:59:59.999Z',
++  });
++});
++
++test('eirApiParams drops values the API would reject', () => {
++  assert.deepEqual(
++    eirApiParams({ fromDate: '2026-13-45', toDate: 'hôm qua', conditionCode: 'BROKEN', containerNumber: '--', pageSize: 50 }),
++    { pageSize: 50 },
++  );
++});
++
++test('eirApiParams sends a cleaned upper-case container number and a known condition', () => {
++  assert.deepEqual(eirApiParams({ containerNumber: ' mscu-12 ', conditionCode: 'MAJOR_DAMAGE' }), {
++    containerNumber: 'MSCU12',
++    conditionCode: 'MAJOR_DAMAGE',
++  });
++});
++
++test('normalizeContainerNumber keeps at most 11 letters and digits', () => {
++  assert.equal(normalizeContainerNumber('mscu 123-4567 89'), 'MSCU1234567');
++  assert.equal(normalizeContainerNumber('  '), '');
++});
++
++test('mapEirRow reads a list item', () => {
++  const record = {
++    id: 'e-1',
++    eirType: 'SURVEY',
++    conditionCode: 'MINOR_DAMAGE',
++    sealStatus: 'BROKEN',
++    sealNumber: 'SL1',
++    overallNotes: null,
++    pdfUrl: null,
++    createdAt: '2026-12-01T03:00:00.000Z',
++    createdByName: 'An',
++    damageCount: 2,
++    containerVisitId: 'cv-1',
++    containerNumber: 'MSCU1234567',
++  };
++  assert.deepEqual(mapEirRow(record), record);
++});
++
++test('mapEirRow falls back on unknown or missing values', () => {
++  const row = mapEirRow({ id: 'e-2', eirType: 'X', conditionCode: 'Y', sealStatus: 'Z' });
++  assert.equal(row.eirType, 'GATE_IN');
++  assert.equal(row.conditionCode, 'SOUND');
++  assert.equal(row.sealStatus, 'NOT_APPLICABLE');
++  assert.equal(row.containerNumber, null);
++  assert.equal(row.createdByName, null);
++  assert.equal(row.damageCount, 0);
++});
+diff --git a/apps/web/src/services/mappers/eir-row.mapper.ts b/apps/web/src/services/mappers/eir-row.mapper.ts
+new file mode 100644
+index 0000000..f0c7e86
+--- /dev/null
++++ b/apps/web/src/services/mappers/eir-row.mapper.ts
+@@ -0,0 +1,67 @@
++import type { TableApiParams } from '../../components/data-table/table-query';
++import { vietnamBusinessDateToIso } from '../../lib/time';
++import type { ContainerConditionCode, EirListItem, EirType, SealStatus } from '../api/eir.service';
++import { asEnum, asNumber, asOptionalString, asString } from './api-response.mapper';
++
++export const EIR_TYPES = ['GATE_IN', 'GATE_OUT', 'SURVEY'] as const satisfies readonly EirType[];
++export const EIR_CONDITION_CODES = [
++  'SOUND',
++  'MINOR_DAMAGE',
++  'MAJOR_DAMAGE',
++  'NOT_SUITABLE_FOR_USE',
++] as const satisfies readonly ContainerConditionCode[];
++export const EIR_SEAL_STATUSES = ['INTACT', 'BROKEN', 'MISSING', 'NOT_APPLICABLE'] as const satisfies readonly SealStatus[];
++
++/** The API list item already has the shape the table needs. */
++export type EirRow = EirListItem;
++
++export function mapEirRow(record: Record<string, unknown>): EirRow {
++  return {
++    id: asString(record.id),
++    eirType: asEnum(record.eirType, EIR_TYPES, 'GATE_IN'),
++    conditionCode: asEnum(record.conditionCode, EIR_CONDITION_CODES, 'SOUND'),
++    sealStatus: asEnum(record.sealStatus, EIR_SEAL_STATUSES, 'NOT_APPLICABLE'),
++    sealNumber: asOptionalString(record.sealNumber) ?? null,
++    overallNotes: asOptionalString(record.overallNotes) ?? null,
++    pdfUrl: asOptionalString(record.pdfUrl) ?? null,
++    createdAt: asString(record.createdAt),
++    createdByName: asOptionalString(record.createdByName) ?? null,
++    damageCount: asNumber(record.damageCount),
++    containerVisitId: asString(record.containerVisitId),
++    containerNumber: asOptionalString(record.containerNumber) ?? null,
++  };
++}
++
++/** ISO 6346 numbers are 4 letters + 7 digits; keep only what can be part of one (API: ≤ 11, `[A-Z0-9]`). */
++export function normalizeContainerNumber(value: string): string {
++  return value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11);
++}
++
++const DAY_MS = 24 * 60 * 60 * 1000;
++const BUSINESS_DATE = /^\d{4}-\d{2}-\d{2}$/;
++
++/** Start of a Vietnam business day in epoch ms; null for anything that is not a real `YYYY-MM-DD`. */
++function dayStart(value: string | number | undefined): number | null {
++  if (typeof value !== 'string' || !BUSINESS_DATE.test(value)) return null;
++  const iso = vietnamBusinessDateToIso(value);
++  return iso ? Date.parse(iso) : null;
++}
++
++function isConditionCode(value: unknown): value is ContainerConditionCode {
++  return typeof value === 'string' && (EIR_CONDITION_CODES as readonly string[]).includes(value);
++}
++
++/** Table params → `GET /eir` params: inclusive Vietnam-day range, only values the DTO accepts. */
++export function eirApiParams(params: TableApiParams): TableApiParams {
++  const { fromDate, toDate, containerNumber, conditionCode, ...rest } = params;
++  const from = dayStart(fromDate);
++  const to = dayStart(toDate);
++  const container = typeof containerNumber === 'string' ? normalizeContainerNumber(containerNumber) : '';
++  return {
++    ...rest,
++    ...(container ? { containerNumber: container } : {}),
++    ...(isConditionCode(conditionCode) ? { conditionCode } : {}),
++    ...(from !== null ? { fromDate: new Date(from).toISOString() } : {}),
++    ...(to !== null ? { toDate: new Date(to + DAY_MS - 1).toISOString() } : {}),
++  };
++}
+diff --git a/apps/web/src/services/mappers/trouble-gate-row.mapper.test.ts b/apps/web/src/services/mappers/trouble-gate-row.mapper.test.ts
+new file mode 100644
+index 0000000..c093fc8
+--- /dev/null
++++ b/apps/web/src/services/mappers/trouble-gate-row.mapper.test.ts
+@@ -0,0 +1,46 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { mapTroubleGateRow } from './trouble-gate-row.mapper';
++
++const openCase = {
++  id: 'tc-1',
++  containerVisitId: 'cv-1',
++  stage: 'GATE_IN',
++  checkpointCode: 'OPERATIONAL_HOLD',
++  overridable: false,
++  status: 'OPEN',
++  openedAt: '2026-12-01T01:00:00.000Z',
++};
++
++test('maps a trouble-gate row from the API', () => {
++  const row = mapTroubleGateRow({
++    id: 'cv-1',
++    container: { containerNumber: 'MSCU1234567' },
++    priorityFlag: true,
++    troubleGateAt: '2026-12-01T01:00:00.000Z',
++    truckVisitLinks: [
++      { truckVisit: { visitCode: 'TV-001', vehiclePlate: '51C-12345', transporter: { name: 'Vận tải B' } } },
++      { truckVisit: { visitCode: 'TV-002', vehiclePlate: '51C-12345', transporter: { name: 'Vận tải B' } } },
++    ],
++    operationalHolds: [{ holdType: 'CUSTOMS' }, { holdType: 'CUSTOMS' }, { holdType: 'WEIRD' }],
++    openCases: [openCase, { ...openCase, id: 'tc-2', status: 'RESOLVED' }],
++  });
++  assert.equal(row.containerNumber, 'MSCU1234567');
++  assert.equal(row.priorityFlag, true);
++  assert.equal(row.troubleGateAt, '2026-12-01T01:00:00.000Z');
++  assert.deepEqual(row.truckVisitCodes, ['TV-001', 'TV-002']);
++  assert.deepEqual(row.plates, ['51C-12345']);
++  assert.deepEqual(row.transporterNames, ['Vận tải B']);
++  assert.deepEqual(row.holds, ['CUSTOMS', 'OTHER']);
++  assert.deepEqual(
++    row.openCases.map((item) => [item.id, item.checkpointCode, item.overridable]),
++    [['tc-1', 'OPERATIONAL_HOLD', false]],
++  );
++});
++
++test('fills the gaps when the API leaves fields out', () => {
++  const row = mapTroubleGateRow({ id: 'abcdef12-3456', troubleGateAt: '2026-12-01T01:00:00.000Z' });
++  assert.equal(row.containerNumber, 'abcdef12');
++  assert.equal(row.priorityFlag, false);
++  assert.deepEqual([row.truckVisitCodes, row.plates, row.transporterNames, row.holds, row.openCases], [[], [], [], [], []]);
++});
+diff --git a/apps/web/src/services/mappers/trouble-gate-row.mapper.ts b/apps/web/src/services/mappers/trouble-gate-row.mapper.ts
+new file mode 100644
+index 0000000..c423085
+--- /dev/null
++++ b/apps/web/src/services/mappers/trouble-gate-row.mapper.ts
+@@ -0,0 +1,44 @@
++import type { TroubleCaseDto } from '../workflow';
++import { asBool, asEnum, asRecord, asRecords, asString } from './api-response.mapper';
++import { mapTroubleCaseDto } from './workflow.mapper';
++
++/** `OperationalHold.holdType` (Prisma enum). */
++export const HOLD_TYPES = ['CUSTOMS', 'SHIPPING_LINE', 'DAMAGE', 'SECURITY', 'DOCUMENT', 'OTHER'] as const;
++export type HoldType = (typeof HOLD_TYPES)[number];
++
++export interface TroubleGateRow {
++  /** Container visit id. */
++  id: string;
++  containerNumber: string;
++  priorityFlag: boolean;
++  troubleGateAt: string;
++  truckVisitCodes: string[];
++  plates: string[];
++  transporterNames: string[];
++  /** Active holds, one entry per type. */
++  holds: HoldType[];
++  /** Only cases still OPEN. */
++  openCases: TroubleCaseDto[];
++}
++
++function unique<T extends string>(values: readonly T[]): T[] {
++  return [...new Set(values.filter((value) => value !== ''))];
++}
++
++export function mapTroubleGateRow(record: Record<string, unknown>): TroubleGateRow {
++  const id = asString(record.id);
++  const trucks = asRecords(record.truckVisitLinks).map((link) => asRecord(link.truckVisit));
++  return {
++    id,
++    containerNumber: asString(asRecord(record.container).containerNumber) || id.slice(0, 8),
++    priorityFlag: asBool(record.priorityFlag),
++    troubleGateAt: asString(record.troubleGateAt),
++    truckVisitCodes: unique(trucks.map((truck) => asString(truck.visitCode))),
++    plates: unique(trucks.map((truck) => asString(truck.vehiclePlate))),
++    transporterNames: unique(trucks.map((truck) => asString(asRecord(truck.transporter).name))),
++    holds: unique(asRecords(record.operationalHolds).map((hold) => asEnum(hold.holdType, HOLD_TYPES, 'OTHER'))),
++    openCases: asRecords(record.openCases)
++      .map((item) => mapTroubleCaseDto(item))
++      .filter((item) => item.status === 'OPEN'),
++  };
++}
+diff --git a/apps/web/src/App.tsx b/apps/web/src/App.tsx
+--- a/apps/web/src/App.tsx
++++ b/apps/web/src/App.tsx
+@@ -270,9 +270,9 @@
+       case 'activity':
+         return <AuditsView />;
+       case 'eir':
+-        return <EirView onNavigate={handleNavigate} active={activeTab === 'eir'} targetContainerNumber={activeContextId} />;
++        return <EirView />;
+       case 'trouble-gate':
+-        return <TroubleGateView />;
++        return <TroubleGateView targetVisitId={activeContextId} />;
+       case 'gate-scheduling':
+         return <GateSchedulingView />;
+       case 'repair':
+diff --git a/apps/web/src/navigation.ts b/apps/web/src/navigation.ts
+--- a/apps/web/src/navigation.ts
++++ b/apps/web/src/navigation.ts
+@@ -19,9 +19,15 @@
+   /** Free-text filter handed to the target view's `search` query state (not parsed back into context). */
+   search?: string;
+ }
++/** Which query key a bare id means on each tab. */
++function idKey(tab: NavTabId): 'handoverId' | 'containerNumber' | 'visitId' {
++  if (tab === 'handovers') return 'handoverId';
++  if (tab === 'eir') return 'containerNumber';
++  return 'visitId';
++}
+ export function makeDestination(tab: NavTabId, id?: string, explicit: NavigationContext = {}): string {
+   const context: NavigationContext = { ...explicit };
+-  if (id) context[tab === 'handovers' ? 'handoverId' : 'visitId'] = id;
++  if (id) context[idKey(tab)] = id;
+   if (tab === 'truck-visits' && context.visitId) context.action = 'create';
+   const params = new URLSearchParams();
+   for (const [key, value] of Object.entries(context)) if (value) params.set(key, value);
+diff --git a/apps/web/src/navigation.test.ts b/apps/web/src/navigation.test.ts
+--- a/apps/web/src/navigation.test.ts
++++ b/apps/web/src/navigation.test.ts
+@@ -55,3 +55,10 @@
+   );
+   assert.deepEqual(parseDestination('/app/gate-pass', '?search=MSCU1234567').context, {});
+ });
++
++test('EIR links carry the container number as the table filter (spec §2.3)', () => {
++  assert.equal(makeDestination('eir', 'MSCU1234567'), '/app/eir?containerNumber=MSCU1234567');
++  // The EIR table reads the filter from the URL itself; the shell context stays empty.
++  assert.deepEqual(parseDestination('/app/eir', '?containerNumber=MSCU1234567'), { tab: 'eir', context: {} });
++  assert.equal(makeDestination('trouble-gate', 'cv-1'), '/app/trouble-gate?visitId=cv-1');
++});
