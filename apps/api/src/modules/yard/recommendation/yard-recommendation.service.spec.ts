@@ -9,6 +9,7 @@ import type { AuthenticatedUser } from '../../../common/types/authenticated-user
 import type { PrismaService } from '../../../database/prisma.service';
 import { MlClient } from './ml-client.client';
 import { YardRecommendationService } from './yard-recommendation.service';
+import type { YardFootprintService } from '../services/yard-footprint.service';
 
 describe('YardRecommendationService', () => {
   let service: YardRecommendationService;
@@ -22,6 +23,7 @@ describe('YardRecommendationService', () => {
   };
   let mockMlClient: { rerankCandidates: jest.Mock };
   let mockConfigService: { get: jest.Mock };
+  let mockFootprintService: { loadSnapshot: jest.Mock };
 
   const sampleActor: AuthenticatedUser = {
     id: 'user-1',
@@ -31,6 +33,7 @@ describe('YardRecommendationService', () => {
     roleCodes: ['YARD_OPERATOR'],
     icdId: 'icd-1',
     permissionCodes: ['YARD_UPDATE', 'YARD_READ'],
+    consigneeId: null,
   };
 
   const sampleVisit = {
@@ -113,10 +116,16 @@ describe('YardRecommendationService', () => {
       }),
     };
 
+    mockFootprintService = {
+      // Mặc định: snapshot rỗng → không ô nào bị chiếm/che → các test cũ giữ nguyên kết quả.
+      loadSnapshot: jest.fn().mockResolvedValue({ slots: [], placements: [] }),
+    };
+
     service = new YardRecommendationService(
       mockPrisma as unknown as PrismaService,
       mockMlClient as unknown as MlClient,
       mockConfigService as unknown as ConfigService,
+      mockFootprintService as unknown as YardFootprintService,
     );
   });
 
@@ -214,5 +223,64 @@ describe('YardRecommendationService', () => {
         selectedAt: expect.any(Date),
       },
     });
+  });
+
+  it('combines container-type and weight filters with AND instead of overwriting OR', async () => {
+    mockPrisma.containerVisit.findFirst.mockResolvedValue(sampleVisit);
+    mockPrisma.containerLocationLog.findFirst.mockResolvedValue(null);
+    mockPrisma.yardSlot.findMany.mockResolvedValue(sampleSlots);
+    mockMlClient.rerankCandidates.mockResolvedValue(null);
+
+    await service.getRecommendations('visit-1', sampleActor);
+
+    const args = mockPrisma.yardSlot.findMany.mock.calls[0][0];
+    expect(args.where.OR).toBeUndefined();
+    expect(args.where.AND).toEqual(
+      expect.arrayContaining([
+        { OR: [{ supportedContainerType: null }, { supportedContainerType: 'DRY_40' }] },
+        { OR: [{ maxWeight: null }, { maxWeight: { gte: 24000 } }] },
+      ]),
+    );
+    expect(args.take).toBe(200);
+  });
+
+  it('drops candidates covered by a neighbouring 40ft container', async () => {
+    mockPrisma.containerVisit.findFirst.mockResolvedValue({
+      ...sampleVisit,
+      container: { ...sampleVisit.container, type: 'DRY_20', size: 'SIZE_20' },
+    });
+    mockPrisma.containerLocationLog.findFirst.mockResolvedValue(null);
+    mockMlClient.rerankCandidates.mockResolvedValue(null);
+
+    // slot-3 = bay 02 cùng block/row/tier với slot-1 → là ô thứ 2 của cont 40ft neo ở slot-1.
+    const coveredSlot = { ...sampleSlots[0]!, id: 'slot-3', slotCode: 'A-01-02-1', bayNo: '02' };
+    mockPrisma.yardSlot.findMany.mockResolvedValue([sampleSlots[1]!, coveredSlot]);
+
+    const footprintSlot = (s: typeof coveredSlot) => ({
+      id: s.id,
+      yardBlockId: 'block-1',
+      rowNo: s.rowNo,
+      bayNo: s.bayNo,
+      tierNo: s.tierNo,
+      slotCode: s.slotCode,
+      operational: true,
+      supportedContainerType: null,
+    });
+    mockFootprintService.loadSnapshot.mockResolvedValue({
+      slots: [footprintSlot(sampleSlots[0]!), footprintSlot(sampleSlots[1]!), footprintSlot(coveredSlot)],
+      placements: [
+        {
+          containerVisitId: 'visit-other',
+          containerNumber: 'MSCU7654321',
+          containerSize: 'SIZE_40',
+          yardSlotId: 'slot-1',
+        },
+      ],
+    });
+
+    const result = await service.getRecommendations('visit-1', sampleActor);
+
+    expect(mockFootprintService.loadSnapshot).toHaveBeenCalledWith(mockPrisma, 'icd-1', ['block-1']);
+    expect(result.data.map((item) => item.yardSlotId)).toEqual(['slot-2']);
   });
 });

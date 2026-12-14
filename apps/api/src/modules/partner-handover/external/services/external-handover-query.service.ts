@@ -1,10 +1,7 @@
-import {
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../../database/prisma.service';
 import { getPaginationMeta } from '../../../../common/dto/pagination-query.dto';
-import type { Prisma } from '../../../../generated/prisma/client';
+import { Prisma, TransportHandoverStatus } from '../../../../generated/prisma/client';
 import type { ExternalHandoverQueryDto } from '../dto/external-handover-query.dto';
 import {
   mapExternalHandoverDetail,
@@ -26,7 +23,7 @@ export class ExternalHandoverQueryService {
     query: ExternalHandoverQueryDto,
     principal: PartnerApiPrincipal,
   ): Promise<{
-      data: ExternalHandoverListItem[];
+    data: ExternalHandoverListItem[];
     meta: {
       page: number;
       pageSize: number;
@@ -47,6 +44,7 @@ export class ExternalHandoverQueryService {
 
     const where: Prisma.TransportHandoverWhereInput = {
       partnerApiClientId: principal.clientId,
+      AND: [{ status: { not: TransportHandoverStatus.DRAFT }, readyAt: { not: null } }],
     };
 
     if (status) {
@@ -117,6 +115,8 @@ export class ExternalHandoverQueryService {
       where: {
         id: handoverId,
         partnerApiClientId: principal.clientId,
+        status: { not: TransportHandoverStatus.DRAFT },
+        readyAt: { not: null },
       },
       include: {
         warehouse: true,
@@ -160,8 +160,6 @@ export class ExternalHandoverQueryService {
       });
     }
 
-    return mapExternalHandoverDetail(
-      record as unknown as ExternalHandoverDetailRecord,
-    );
+    return mapExternalHandoverDetail(record as unknown as ExternalHandoverDetailRecord);
   }
 }

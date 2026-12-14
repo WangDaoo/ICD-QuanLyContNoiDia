@@ -1,11 +1,13 @@
-import { Body, Controller, Get, Header, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, Post, Query } from '@nestjs/common';
 import { PERMISSION_CODES } from '../../common/constants/permission-codes.constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user.types';
 import { CancelGatePassDto } from './dto/cancel-gate-pass.dto';
 import { IssueGatePassDto } from './dto/issue-gate-pass.dto';
+import { QueryGatePassesDto } from './dto/query-gate-passes.dto';
 import { ScanGatePassDto } from './dto/scan-gate-pass.dto';
+import { GatePassListService } from './services/gate-pass-list.service';
 import { GatePassReadinessService } from './services/gate-pass-readiness.service';
 import { GatePassScanService } from './services/gate-pass-scan.service';
 import { GatePassService } from './services/gate-pass.service';
@@ -16,6 +18,7 @@ export class GatePassController {
     private readonly gatePassService: GatePassService,
     private readonly readinessService: GatePassReadinessService,
     private readonly scanService: GatePassScanService,
+    private readonly listService: GatePassListService,
   ) {}
 
   @Permissions(PERMISSION_CODES.CONTAINER_READ)
@@ -54,6 +57,13 @@ export class GatePassController {
   ) {
     const data = await this.gatePassService.issue(visitId, dto, actor);
     return { data };
+  }
+
+  /** Danh sách phiếu ra cổng của ICD người gọi; body `{ data, meta: { …, statusCounts } }`. */
+  @Permissions(PERMISSION_CODES.CONTAINER_READ)
+  @Get('gate-passes')
+  findAll(@Query() query: QueryGatePassesDto, @CurrentUser() actor: AuthenticatedUser) {
+    return this.listService.findAll(actor.icdId, query);
   }
 
   @Permissions(PERMISSION_CODES.GATE_PASS_CREATE)

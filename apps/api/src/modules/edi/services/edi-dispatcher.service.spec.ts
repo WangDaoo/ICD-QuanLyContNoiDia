@@ -75,6 +75,158 @@ describe('EdiDispatcherService', () => {
     );
   });
 
+  afterEach(() => jest.useRealTimers());
+
+  it('selects due FAILED retries and atomically claims only their observed attempt', async () => {
+    const now = new Date('2026-12-03T00:00:00Z');
+    jest.useFakeTimers().setSystemTime(now);
+    const msg = {
+      id: 'retry-1',
+      status: EdiOutboxStatus.FAILED,
+      retryCount: 1,
+      nextRetryAt: now,
+      messageType: 'CODECO_GATE_IN',
+      idempotencyKey: 'retry-key',
+      requestId: 'req',
+      routingSnapshot: { icdId: 'icd-1', transport: EdiTransport.MOCK },
+      payloadSnapshot: {},
+    };
+    mockPrisma.ediOutboxMessage.findMany.mockResolvedValue([msg]);
+    mockPrisma.ediOutboxMessage.updateMany.mockResolvedValue({ count: 1 });
+    await service.dispatchPendingBatch();
+    expect(mockPrisma.ediOutboxMessage.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          status: { in: [EdiOutboxStatus.PENDING, EdiOutboxStatus.FAILED] },
+          OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: now } }],
+        },
+      }),
+    );
+    expect(mockPrisma.ediOutboxMessage.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: msg.id,
+          status: EdiOutboxStatus.FAILED,
+          retryCount: 1,
+          OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: now } }],
+        },
+      }),
+    );
+    expect(mockMockTransport.deliver).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not send a due retry after another worker claims it', async () => {
+    mockPrisma.ediOutboxMessage.findMany.mockResolvedValue([
+      {
+        id: 'retry-1',
+        status: EdiOutboxStatus.FAILED,
+        retryCount: 1,
+      },
+    ]);
+    mockPrisma.ediOutboxMessage.updateMany.mockResolvedValue({ count: 0 });
+    await service.dispatchPendingBatch();
+    expect(mockMockTransport.deliver).not.toHaveBeenCalled();
+    expect(mockPrisma.ediOutboxMessage.update).not.toHaveBeenCalled();
+  });
+
+  it('allows only one of two dispatchers to deliver the same due retry', async () => {
+    const msg = {
+      id: 'concurrent-retry',
+      status: EdiOutboxStatus.FAILED,
+      retryCount: 1,
+      nextRetryAt: new Date(0),
+      messageType: 'CODECO_GATE_IN',
+      idempotencyKey: 'retry-key',
+      requestId: 'req',
+      routingSnapshot: { icdId: 'icd-1', transport: EdiTransport.MOCK },
+      payloadSnapshot: {},
+    };
+    mockPrisma.ediOutboxMessage.findMany.mockImplementation(async () => [{ ...msg }]);
+    mockPrisma.ediOutboxMessage.updateMany.mockImplementation(async ({ where, data }) => {
+      if (where.status !== msg.status || (where.retryCount !== undefined && where.retryCount !== msg.retryCount)) return { count: 0 };
+      Object.assign(msg, data);
+      return { count: 1 };
+    });
+    const secondWorker = new EdiDispatcherService(
+      mockPrisma as unknown as PrismaService,
+      mockConfigService as unknown as EdiConfigService,
+      mockAlertService as unknown as EdiAlertService,
+      mockMockTransport as unknown as EdiMockTransport,
+      mockHttpsTransport as unknown as EdiHttpsTransport,
+      mockSftpTransport as unknown as EdiSftpTransport,
+    );
+    await Promise.all([service.dispatchPendingBatch(), secondWorker.dispatchPendingBatch()]);
+    expect(mockMockTransport.deliver).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.ediOutboxMessage.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: EdiOutboxStatus.SENT }) }),
+    );
+  });
+
+  it('retries on schedule with capped backoff and stops at the retry limit', async () => {
+    const now = new Date('2026-12-03T00:00:00Z');
+    jest.useFakeTimers().setSystemTime(now);
+    const msg = {
+      id: 'retry-loop',
+      status: EdiOutboxStatus.PENDING,
+      retryCount: 0,
+      nextRetryAt: null as Date | null,
+      messageType: 'CODECO_GATE_IN',
+      idempotencyKey: 'retry-key',
+      requestId: 'req',
+      routingSnapshot: { icdId: 'icd-1', transport: EdiTransport.MOCK },
+      payloadSnapshot: {},
+    };
+    const matches = (where: {
+      status: string | { in: string[] };
+      OR: { nextRetryAt: null | { lte: Date } }[];
+    }) => {
+      const statusMatches =
+        typeof where.status === 'string'
+          ? where.status === msg.status
+          : where.status.in.includes(msg.status);
+      return (
+        statusMatches &&
+        where.OR.some(({ nextRetryAt }) =>
+          nextRetryAt === null
+            ? msg.nextRetryAt === null
+            : msg.nextRetryAt !== null && msg.nextRetryAt <= nextRetryAt.lte,
+        )
+      );
+    };
+    mockPrisma.ediOutboxMessage.findMany.mockImplementation(async ({ where }) =>
+      matches(where) ? [{ ...msg }] : [],
+    );
+    mockPrisma.ediOutboxMessage.updateMany.mockImplementation(async ({ where, data }) => {
+      if (where.status !== msg.status) return { count: 0 };
+      Object.assign(msg, data);
+      return { count: 1 };
+    });
+    mockPrisma.ediOutboxMessage.update.mockImplementation(async ({ data }) =>
+      Object.assign(msg, data),
+    );
+    mockConfigService.getConfig.mockResolvedValue({
+      maxRetries: 3,
+      baseBackoffSeconds: 30,
+      maxBackoffSeconds: 45,
+    });
+    mockMockTransport.deliver.mockRejectedValue(new Error('timeout'));
+    await service.dispatchPendingBatch();
+    expect(msg.nextRetryAt).toEqual(new Date(now.getTime() + 30_000));
+    jest.setSystemTime(now.getTime() + 29_999);
+    await service.dispatchPendingBatch();
+    expect(mockMockTransport.deliver).toHaveBeenCalledTimes(1);
+    jest.setSystemTime(now.getTime() + 30_000);
+    await service.dispatchPendingBatch();
+    expect(msg.retryCount).toBe(2);
+    expect(msg.nextRetryAt).toEqual(new Date(now.getTime() + 75_000));
+    jest.setSystemTime(now.getTime() + 75_000);
+    await service.dispatchPendingBatch();
+    expect(msg.status).toBe(EdiOutboxStatus.DEAD);
+    expect(msg.nextRetryAt).toBeNull();
+    await service.dispatchPendingBatch();
+    expect(mockMockTransport.deliver).toHaveBeenCalledTimes(3);
+  });
+
   it('should recover stale processing messages', async () => {
     mockPrisma.ediOutboxMessage.updateMany.mockResolvedValue({ count: 2 });
 
@@ -87,6 +239,7 @@ describe('EdiDispatcherService', () => {
         }),
         data: {
           status: EdiOutboxStatus.PENDING,
+          processingStartedAt: null,
         },
       }),
     );
@@ -114,7 +267,10 @@ describe('EdiDispatcherService', () => {
 
     mockPrisma.ediOutboxMessage.findMany.mockResolvedValue([mockMsg]);
     mockPrisma.ediOutboxMessage.updateMany.mockResolvedValue({ count: 1 });
-    mockPrisma.ediOutboxMessage.update.mockResolvedValue({ ...mockMsg, status: EdiOutboxStatus.SENT });
+    mockPrisma.ediOutboxMessage.update.mockResolvedValue({
+      ...mockMsg,
+      status: EdiOutboxStatus.SENT,
+    });
 
     const result = await service.dispatchPendingBatch(10);
 
@@ -122,8 +278,8 @@ describe('EdiDispatcherService', () => {
     expect(result.sent).toBe(1);
     expect(result.failed).toBe(0);
     expect(mockMockTransport.deliver).toHaveBeenCalled();
-    expect(mockPrisma.ediOutboxMessage.update).toHaveBeenCalledWith({
-      where: { id: 'msg-1' },
+    expect(mockPrisma.ediOutboxMessage.updateMany).toHaveBeenCalledWith({
+      where: { id: 'msg-1', status: EdiOutboxStatus.PROCESSING, processingStartedAt: expect.any(Date) },
       data: expect.objectContaining({
         status: EdiOutboxStatus.SENT,
         externalReference: 'MOCK-123',
@@ -158,8 +314,8 @@ describe('EdiDispatcherService', () => {
     expect(result.processed).toBe(1);
     expect(result.sent).toBe(0);
     expect(result.failed).toBe(1);
-    expect(mockPrisma.ediOutboxMessage.update).toHaveBeenCalledWith({
-      where: { id: 'msg-2' },
+    expect(mockPrisma.ediOutboxMessage.updateMany).toHaveBeenCalledWith({
+      where: { id: 'msg-2', status: EdiOutboxStatus.PROCESSING, processingStartedAt: expect.any(Date) },
       data: expect.objectContaining({
         status: EdiOutboxStatus.FAILED,
         retryCount: 1,
@@ -195,8 +351,8 @@ describe('EdiDispatcherService', () => {
     expect(result.processed).toBe(1);
     expect(result.sent).toBe(0);
     expect(result.failed).toBe(1);
-    expect(mockPrisma.ediOutboxMessage.update).toHaveBeenCalledWith({
-      where: { id: 'msg-3' },
+    expect(mockPrisma.ediOutboxMessage.updateMany).toHaveBeenCalledWith({
+      where: { id: 'msg-3', status: EdiOutboxStatus.PROCESSING, processingStartedAt: expect.any(Date) },
       data: expect.objectContaining({
         status: EdiOutboxStatus.DEAD,
         retryCount: 3,

@@ -17,6 +17,8 @@ import {
   type BillingSourceType,
 } from '../constants/billing-source-types.constants';
 
+import { countStorageDays } from '../policies/storage-billing.policy';
+
 export interface BillableItemComputation {
   serviceCode: BillingServiceCode;
   sourceType: BillingSourceType;
@@ -39,6 +41,9 @@ export interface ContainerVisitBillingContext {
   };
   asOfDate: Date;
   excludeOrderId?: string;
+  freeStorageDays?: number;
+  storageDayBasis?: 'WORKING' | 'CALENDAR';
+  storagePaidAt?: Date | null;
 }
 
 @Injectable()
@@ -86,14 +91,19 @@ export class BillableQuantityCalculator {
     // 2. Storage Days
     const startDate = visit.gateInAt ?? visit.reception?.receivedAt;
     if (startDate) {
-      const effectiveEndDate = visit.gateOutAt
-        ? new Date(Math.min(visit.gateOutAt.getTime(), asOfDate.getTime()))
-        : asOfDate;
+      const effectiveEndDate = new Date(
+        Math.min(
+          asOfDate.getTime(),
+          visit.gateOutAt?.getTime() ?? Infinity,
+          context.storagePaidAt?.getTime() ?? Infinity,
+        ),
+      );
 
       const diffMs = effectiveEndDate.getTime() - startDate.getTime();
       if (diffMs >= 0) {
-        const totalElapsedDays = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
-        const unbilledStorageDays = Math.max(0, totalElapsedDays - previouslyBilledStorageDays);
+        const totalElapsedDays = countStorageDays(startDate, effectiveEndDate, context.storageDayBasis ?? 'WORKING');
+        const chargeableDays = Math.max(0, totalElapsedDays - (context.freeStorageDays ?? 0));
+        const unbilledStorageDays = Math.max(0, chargeableDays - previouslyBilledStorageDays);
 
         if (unbilledStorageDays > 0) {
           items.push({

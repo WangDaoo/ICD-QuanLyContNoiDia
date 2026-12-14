@@ -15,6 +15,8 @@ import type { AuthenticatedUser } from '../../../common/types/authenticated-user
 import { PrismaService } from '../../../database/prisma.service';
 import { YARD_ERROR_CODES } from '../constants/yard-error-codes.constants';
 import { MlClient, type MlCandidateInput } from './ml-client.client';
+import { YardFootprintService } from '../services/yard-footprint.service';
+import { buildOccupancyMap, checkFootprint, type FootprintContainerSize } from '../utils/yard-footprint.util';
 
 export interface RecommendationItemDto {
   rank: number;
@@ -56,6 +58,7 @@ export class YardRecommendationService {
     private readonly prisma: PrismaService,
     private readonly mlClient: MlClient,
     private readonly configService: ConfigService,
+    private readonly footprintService: YardFootprintService,
   ) {}
 
   private get secret(): string {
@@ -118,33 +121,23 @@ export class YardRecommendationService {
           icdId: actor.icdId,
           operational: true,
         },
-        OR: [
+        ...(isReeferContainer ? { reeferPower: true } : {}),
+        AND: [
           {
-            supportedContainerType: null,
+            OR: [
+              { supportedContainerType: null },
+              { supportedContainerType: containerTypeStr },
+            ],
           },
-          {
-            supportedContainerType: containerTypeStr,
-          },
+          ...(effectiveWeight !== null
+            ? [{
+                OR: [
+                  { maxWeight: null },
+                  { maxWeight: { gte: effectiveWeight } },
+                ],
+              }]
+            : []),
         ],
-        ...(isReeferContainer
-          ? {
-              reeferPower: true,
-            }
-          : {}),
-        ...(effectiveWeight !== null
-          ? {
-              OR: [
-                {
-                  maxWeight: null,
-                },
-                {
-                  maxWeight: {
-                    gte: effectiveWeight,
-                  },
-                },
-              ],
-            }
-          : {}),
         locationLogs: {
           none: {
             endedAt: null,
@@ -170,10 +163,49 @@ export class YardRecommendationService {
           tierNo: 'asc',
         },
       ],
-      take: 50,
+      take: 200,
     });
 
-    const candidateInputs: MlCandidateInput[] = slots.map((slot, index) => ({
+    // Lọc footprint: chỉ giữ ô mà cont này đặt được trọn dấu chân (không bị chiếm, không bị cont 40ft bên cạnh che, đủ ô bay kế tiếp nếu là 40/45ft)
+    const containerSize = (context.container.size ?? 'SIZE_20') as FootprintContainerSize;
+    let filteredSlots: typeof slots = [];
+    if (slots.length > 0) {
+      const blockIds = [...new Set(slots.map((slot) => slot.yardBlock.id))];
+      const { slots: fpSlots, placements } = await this.footprintService.loadSnapshot(
+        this.prisma,
+        actor.icdId,
+        blockIds,
+      );
+      const occupancy = buildOccupancyMap(fpSlots, placements);
+      filteredSlots = slots
+        .filter((slot) => {
+          const fp = checkFootprint({
+            target: {
+              id: slot.id,
+              yardBlockId: slot.yardBlock.id,
+              rowNo: slot.rowNo,
+              bayNo: slot.bayNo,
+              tierNo: slot.tierNo,
+              slotCode: slot.slotCode,
+              operational: slot.operational,
+              supportedContainerType: slot.supportedContainerType ?? null,
+            },
+            containerSize,
+            containerType: containerTypeStr,
+            slots: fpSlots,
+            occupancy,
+            ignoreVisitId: context.id,
+          });
+          return (
+            fp.occupiedBy === null &&
+            fp.coveredBy === null &&
+            (fp.partnerStatus === 'NOT_NEEDED' || fp.partnerStatus === 'OK')
+          );
+        })
+        .slice(0, 50);
+    }
+
+    const candidateInputs: MlCandidateInput[] = filteredSlots.map((slot, index) => ({
       yardSlotId: slot.id,
       slotCode: slot.slotCode,
       blockCode: slot.yardBlock.blockCode,
@@ -363,6 +395,7 @@ export class YardRecommendationService {
           select: {
             containerNumber: true,
             type: true,
+            size: true,
           },
         },
         reception: {

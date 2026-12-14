@@ -67,6 +67,162 @@ enum FullEmptyStatus {
   FULL
   EMPTY
   UNKNOWN
+  BOTH
+}
+
+enum ContainerConditionCode {
+  SOUND
+  MINOR_DAMAGE
+  MAJOR_DAMAGE
+  NOT_SUITABLE_FOR_USE
+}
+
+enum SealStatus {
+  INTACT
+  BROKEN
+  MISSING
+  NOT_APPLICABLE
+}
+
+enum DamageFace {
+  ROOF
+  FLOOR
+  LEFT_SIDE
+  RIGHT_SIDE
+  FRONT_DOOR
+  REAR
+}
+
+enum EirType {
+  GATE_IN
+  GATE_OUT
+  SURVEY
+}
+
+enum YardZoneType {
+  IMPORT
+  EXPORT
+  EMPTY
+  DANGEROUS_GOODS
+  REEFER
+  STRIPPING_STUFFING
+}
+
+enum WorkInstructionType {
+  MOVE
+  INSPECT
+  STRIP_STUFF
+  REPAIR
+  WASH
+  SURVEY
+}
+
+enum WorkInstructionStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum RepairEstimateStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum ContainerRepairStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum RepairStandard {
+  IICL
+  CARRIER
+  DEPOT
+}
+
+enum DamageType {
+  DENT
+  HOLE
+  CUT
+  BEND
+  CORROSION
+  OTHER
+}
+
+enum RepairMethod {
+  WELD
+  PATCH
+  SEAL
+  REPLACE
+}
+
+enum AppointmentStatus {
+  BOOKED
+  CONFIRMED
+  CHECKED_IN
+  COMPLETED
+  CANCELLED
+}
+
+
+enum AppointmentDirection {
+  IN
+  OUT
+}
+
+enum CheckpointStage {
+  GATE_IN
+  GATE_PASS
+  GATE_OUT
+}
+
+enum TroubleCaseStatus {
+  OPEN
+  OVERRIDDEN
+  RESOLVED
+}
+
+enum TariffDirection {
+  IMPORT
+  EXPORT
+  BOTH
+}
+
+enum EdiTemplateEventType {
+  GATE_IN
+  GATE_OUT
+  SHIFT
+}
+
+enum ReleaseOrderStatus {
+  PENDING
+  AUTHORIZED
+  FULFILLED
+  CANCELLED
+}
+
+enum ReleaseOrderItemStatus {
+  PENDING
+  MATCHED
+  CANCELLED
+}
+
+enum DepotOrderStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum SessionType {
+  STANDARD
+  PRIORITY
+  STRIPPING
+  STUFFING
 }
 
 enum MovementOrderStatus {
@@ -328,6 +484,15 @@ model IcdSite {
   ediAlerts          EdiAlert[]
   customerWarehouses CustomerWarehouse[]
   notifications      Notification[]
+  eirRecords         EirRecord[]
+  truckAppointments  TruckAppointment[]
+  yardZones          YardZone[]
+  workInstructions   WorkInstruction[]
+  repairEstimates    RepairEstimate[]
+  releaseOrders      ReleaseOrder[]
+  depotOrders        DepotOrder[]
+  ediTemplates       EdiTemplate[]
+  troubleCases       TroubleCase[]
 
   @@map("icd_site")
 }
@@ -385,6 +550,26 @@ model User {
   transportConfirmations         TransportConfirmation[] @relation("TransportConfirmationCreatedByUser")
   notifications                  Notification[]          @relation("NotificationRecipient")
   notificationDevices            NotificationDevice[]
+  consigneeId                    String?                 @map("consignee_id") @db.Char(36)
+  shippingLineId                 String?                 @map("shipping_line_id") @db.Char(36)
+  consignee                      Consignee?              @relation(fields: [consigneeId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  shippingLine                   ShippingLine?           @relation(fields: [shippingLineId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  displayDensity                 String?                 @default("comfortable") @map("display_density") @db.VarChar(30)
+  recordedDamages                ContainerDamage[]
+  createdEirRecords              EirRecord[]
+  assignedWorkInstructions       WorkInstruction[]       @relation("WIAssignee")
+  createdWorkInstructions        WorkInstruction[]       @relation("WICreator")
+  approvedRepairEstimates        RepairEstimate[]        @relation("EstimateApprover")
+  createdRepairEstimates         RepairEstimate[]        @relation("EstimateCreator")
+  assignedRepairWorkOrders       RepairWorkOrder[]
+  createdEdiTemplateVersions     EdiTemplateVersion[]
+  authorizedReleaseOrders        ReleaseOrder[]
+  createdTruckAppointments       TruckAppointment[]
+  savedFilters                   UserSavedFilter[]
+  voidedInvoices                 Invoice[]              @relation("InvoiceVoidedBy")
+  openedTroubleCases             TroubleCase[]          @relation("TroubleCaseOpenedBy")
+  overriddenTroubleCases         TroubleCase[]          @relation("TroubleCaseOverriddenBy")
+  resolvedTroubleCases           TroubleCase[]          @relation("TroubleCaseResolvedBy")
 
   @@index([icdId])
   @@index([active])
@@ -565,6 +750,9 @@ model ShippingLine {
   ediRoutes           EdiRoute[]
   ediOutboxMessages   EdiOutboxMessage[]
   ediAcknowledgements EdiAcknowledgement[]
+  containerVisits     ContainerVisit[]    @relation("CVShippingLine")
+  depotOrders         DepotOrder[]
+  users               User[]
 
   @@index([active])
   @@index([name])
@@ -599,6 +787,8 @@ model Consignee {
   serviceOrders      ServiceOrder[]
   payments           Payment[]
   customerWarehouses CustomerWarehouse[]
+  releaseOrders      ReleaseOrder[]
+  users              User[]
 
   @@index([active])
   @@index([name])
@@ -615,6 +805,8 @@ model ClearingAgent {
   name String @db.VarChar(150)
 
   licenseNo String @unique @map("license_no") @db.VarChar(100)
+
+  email String? @db.VarChar(191)
 
   active Boolean @default(true)
 
@@ -646,7 +838,8 @@ model Transporter {
 
   updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(3)
 
-  truckVisits TruckVisit[]
+  truckVisits       TruckVisit[]
+  truckAppointments TruckAppointment[]
 
   @@index([active])
   @@index([name])
@@ -838,12 +1031,23 @@ model ContainerVisit {
   houseBl   HouseBl?   @relation(fields: [houseBlId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   consignee Consignee? @relation(fields: [consigneeId], references: [id], onDelete: SetNull, onUpdate: Cascade)
 
+  sessionType    SessionType?         @map("session_type")
+  priorityFlag   Boolean              @default(false) @map("priority_flag")
+  shippingLineId String?              @map("shipping_line_id") @db.Char(36)
+  depotOrderId   String?              @map("depot_order_id") @db.Char(36)
+  repairStatus   ContainerRepairStatus? @map("repair_status")
+  washStatus     WorkInstructionStatus? @map("wash_status")
+  troubleGateAt  DateTime?            @map("trouble_gate_at") @db.DateTime(3)
+  shippingLine   ShippingLine?        @relation("CVShippingLine", fields: [shippingLineId], references: [id])
+  depotOrder     DepotOrder?          @relation(fields: [depotOrderId], references: [id])
+
   events             ContainerEvent[]
   movementOrders     MovementOrder[]
   truckVisitLinks    TruckVisitContainer[]
   reception          ContainerReception?
   locationLogs       ContainerLocationLog[]
   yardMovements      YardMovement[]
+  fieldEvidence      FieldEvidence[]
   inspections        ContainerInspection[]
   inYardBookings     InYardBooking[]
   serviceOrders      ServiceOrder[]
@@ -852,6 +1056,12 @@ model ContainerVisit {
   ediOutboxMessages  EdiOutboxMessage[]
   recommendations    YardRecommendation[]
   transportHandovers TransportHandover[]
+  damages            ContainerDamage[]
+  eirRecords         EirRecord[]
+  workInstructions   WorkInstruction[]
+  repairEstimates    RepairEstimate[]
+  releaseOrderItems  ReleaseOrderItem[]
+  troubleCases       TroubleCase[]
 
   @@index([icdId, state])
   @@index([icdId, gateInAt])
@@ -863,13 +1073,31 @@ model ContainerVisit {
   @@index([consigneeId])
   @@index([category])
   @@index([containerId, state])
+  @@index([shippingLineId])
+  @@index([depotOrderId])
   @@map("container_visit")
 }
 
 // ============================================================
-// CONTAINER EVENT (Timeline log)
+// FIELD EVIDENCE
 // ============================================================
 
+model FieldEvidence {
+  id        String   @id @default(uuid()) @db.Char(36)
+  visitId   String   @map("visit_id") @db.Char(36)
+  kind      String   @db.VarChar(16)
+  targetId  String   @map("target_id") @db.Char(36)
+  digest    String   @db.Char(64)
+  jpeg      Bytes    @db.MediumBlob
+  actorId   String   @map("actor_id") @db.Char(36)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  visit     ContainerVisit @relation(fields: [visitId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([visitId, kind, targetId])
+  @@map("field_evidence")
+}
+
+// Container timeline log
 model ContainerEvent {
   id String @id @default(uuid()) @db.Char(36)
 
@@ -974,8 +1202,10 @@ model TruckVisit {
 
   transporter Transporter? @relation(fields: [transporterId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
-  containers TruckVisitContainer[]
-  receptions ContainerReception[]
+  containers        TruckVisitContainer[]
+  receptions        ContainerReception[]
+  truckAppointment  TruckAppointment?
+  troubleCases      TroubleCase[]
 
   @@index([icdId, status, appointmentAt])
   @@index([transporterId])
@@ -1026,9 +1256,13 @@ model ContainerReception {
 
   actualWeight Decimal? @map("actual_weight") @db.Decimal(14, 3)
 
-  conditionCode String? @map("condition_code") @db.VarChar(80)
+  conditionCode ContainerConditionCode? @map("condition_code")
 
   conditionNotes String? @map("condition_notes") @db.Text
+
+  sealStatus  SealStatus? @default(NOT_APPLICABLE) @map("seal_status")
+
+  eirRecordId String? @map("eir_record_id") @db.Char(36)
 
   /**
    * Reference tới ảnh đã upload.
@@ -1049,9 +1283,12 @@ model ContainerReception {
 
   receivedByUser User @relation("ContainerReceptionReceivedBy", fields: [receivedById], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
+  eir EirRecord? @relation(fields: [eirRecordId], references: [id])
+
   @@index([truckVisitId])
   @@index([receivedById])
   @@index([receivedAt])
+  @@index([eirRecordId])
   @@map("container_reception")
 }
 
@@ -1070,12 +1307,17 @@ model YardBlock {
 
   operational Boolean @default(true)
 
+  zoneId String? @map("zone_id") @db.Char(36)
+
   icd IcdSite @relation(fields: [icdId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  zone YardZone? @relation(fields: [zoneId], references: [id])
 
   slots YardSlot[]
 
   @@unique([icdId, blockCode])
   @@index([icdId, operational])
+  @@index([zoneId])
   @@map("yard_block")
 }
 
@@ -1110,6 +1352,7 @@ model YardSlot {
   movementsFrom            YardMovement[]                @relation("YardMovementFromSlot")
   movementsTo              YardMovement[]                @relation("YardMovementToSlot")
   recommendationCandidates YardRecommendationCandidate[]
+  workInstructions         WorkInstruction[]
 
   @@unique([yardBlockId, rowNo, bayNo, tierNo])
   @@index([yardBlockId, operational])
@@ -1334,15 +1577,18 @@ model Tariff {
 // ============================================================
 
 model TariffRule {
-  id            String         @id @default(uuid()) @db.Char(36)
-  tariffId      String         @map("tariff_id") @db.Char(36)
-  serviceTypeId String         @map("service_type_id") @db.Char(36)
-  containerSize ContainerSize? @map("container_size")
-  containerType ContainerType? @map("container_type")
-  unitPrice     Decimal        @map("unit_price") @db.Decimal(14, 2)
-  currency      String         @default("VND") @db.VarChar(10)
-  createdAt     DateTime       @default(now()) @map("created_at") @db.DateTime(3)
-  updatedAt     DateTime       @updatedAt @map("updated_at") @db.DateTime(3)
+  id            String          @id @default(uuid()) @db.Char(36)
+  tariffId      String          @map("tariff_id") @db.Char(36)
+  serviceTypeId String          @map("service_type_id") @db.Char(36)
+  containerSize ContainerSize?  @map("container_size")
+  containerType ContainerType?  @map("container_type")
+  unitPrice     Decimal         @map("unit_price") @db.Decimal(14, 2)
+  currency      String          @default("VND") @db.VarChar(10)
+  freeDays      Int             @default(0) @map("free_days")
+  direction     TariffDirection @default(BOTH)
+  consigneeId   String?         @map("consignee_id") @db.Char(36)
+  createdAt     DateTime        @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.DateTime(3)
 
   tariff      Tariff             @relation(fields: [tariffId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   serviceType ServiceType        @relation(fields: [serviceTypeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
@@ -1350,6 +1596,7 @@ model TariffRule {
 
   @@index([tariffId])
   @@index([serviceTypeId])
+  @@index([consigneeId])
   @@map("tariff_rule")
 }
 
@@ -1389,7 +1636,7 @@ model ServiceOrder {
   confirmedByUser User?              @relation("ServiceOrderConfirmedBy", fields: [confirmedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
   cancelledByUser User?              @relation("ServiceOrderCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull, onUpdate: Cascade)
   items           ServiceOrderItem[]
-  invoice         Invoice?
+  invoices        Invoice[]
 
   @@index([icdId, status])
   @@index([containerVisitId, status])
@@ -1435,17 +1682,22 @@ model ServiceOrderItem {
 model Invoice {
   id String @id @default(uuid()) @db.Char(36)
 
-  serviceOrderId String        @unique @map("service_order_id") @db.Char(36)
+  serviceOrderId String        @map("service_order_id") @db.Char(36)
   invoiceNo      String        @unique @map("invoice_no") @db.VarChar(120)
   issuedAt       DateTime      @default(now()) @map("issued_at") @db.DateTime(3)
   dueAt          DateTime?     @map("due_at") @db.DateTime(3)
   totalAmount    Decimal       @map("total_amount") @db.Decimal(18, 2)
   paidAmount     Decimal       @default(0) @map("paid_amount") @db.Decimal(18, 2)
   status         InvoiceStatus @default(UNPAID)
+  voidedAt       DateTime?     @map("voided_at") @db.DateTime(3)
+  voidReason     String?       @map("void_reason") @db.Text
+  voidedById     String?       @map("voided_by_id") @db.Char(36)
 
   serviceOrder ServiceOrder        @relation(fields: [serviceOrderId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  voidedBy     User?               @relation("InvoiceVoidedBy", fields: [voidedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
   allocations  PaymentAllocation[]
 
+  @@index([serviceOrderId])
   @@index([status, dueAt])
   @@map("invoice")
 }
@@ -1628,9 +1880,14 @@ model EdiRoute {
 
   updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(3)
 
-  icd IcdSite @relation(fields: [icdId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  sandboxEnabled    Boolean     @default(false) @map("sandbox_enabled")
+  templateGateInId  String?     @map("template_gate_in_id") @db.Char(36)
+  templateGateOutId String?     @map("template_gate_out_id") @db.Char(36)
 
-  shippingLine ShippingLine @relation(fields: [shippingLineId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  icd             IcdSite      @relation(fields: [icdId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  shippingLine    ShippingLine @relation(fields: [shippingLineId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  templateGateIn  EdiTemplate? @relation("TemplateGateIn", fields: [templateGateInId], references: [id])
+  templateGateOut EdiTemplate? @relation("TemplateGateOut", fields: [templateGateOutId], references: [id])
 
   outboxMessages EdiOutboxMessage[]
 
@@ -2252,4 +2509,370 @@ model NotificationDelivery {
   @@index([notificationId])
   @@index([deviceId])
   @@map("notification_delivery")
+}
+
+model CommandReceipt {
+  scopeKey String @id @map("scope_key") @db.Char(64)
+  requestHash String @map("request_hash") @db.Char(64)
+  responseBody String? @map("response_body") @db.LongText
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  @@map("command_receipt")
+}
+
+// ============================================================
+// EIR RECORD
+// ============================================================
+
+model EirRecord {
+  id               String                 @id @default(uuid()) @db.Char(36)
+  siteId           String                 @map("site_id") @db.Char(36)
+  containerVisitId String                 @map("container_visit_id") @db.Char(36)
+  eirType          EirType                @map("eir_type")
+  conditionCode    ContainerConditionCode @default(SOUND) @map("condition_code")
+  sealStatus       SealStatus             @default(NOT_APPLICABLE) @map("seal_status")
+  sealNumber       String?                @map("seal_number") @db.VarChar(50)
+  overallNotes     String?                @map("overall_notes") @db.Text
+  pdfUrl           String?                @map("pdf_url") @db.VarChar(500)
+  createdAt        DateTime               @default(now()) @map("created_at") @db.DateTime(3)
+  createdById      String?                @map("created_by_id") @db.Char(36)
+
+  site           IcdSite          @relation(fields: [siteId], references: [id])
+  containerVisit ContainerVisit   @relation(fields: [containerVisitId], references: [id])
+  createdBy      User?            @relation(fields: [createdById], references: [id])
+  damages        ContainerDamage[]
+  receptions     ContainerReception[]
+
+  @@index([siteId, containerVisitId])
+  @@map("eir_record")
+}
+
+// ============================================================
+// CONTAINER DAMAGE
+// ============================================================
+
+model ContainerDamage {
+  id               String        @id @default(uuid()) @db.Char(36)
+  containerVisitId String        @map("container_visit_id") @db.Char(36)
+  eirRecordId      String?       @map("eir_record_id") @db.Char(36)
+  face             DamageFace
+  damageType       DamageType?   @map("damage_type")
+  repairMethod     RepairMethod? @map("repair_method")
+  cedexComponent   String?       @map("cedex_component") @db.Char(2)
+  cedexDamageCode  String?       @map("cedex_damage_code") @db.Char(2)
+  cedexRepairCode  String?       @map("cedex_repair_code") @db.Char(2)
+  position         String?       @db.VarChar(50)
+  severity         Int?
+  photoUrl         String?       @map("photo_url") @db.VarChar(500)
+  notes            String?       @db.Text
+  recordedAt       DateTime      @default(now()) @map("recorded_at") @db.DateTime(3)
+  recordedById     String?       @map("recorded_by_id") @db.Char(36)
+
+  containerVisit ContainerVisit      @relation(fields: [containerVisitId], references: [id])
+  eir            EirRecord?          @relation(fields: [eirRecordId], references: [id])
+  recordedBy     User?               @relation(fields: [recordedById], references: [id])
+  repairItems    RepairEstimateItem[]
+
+  @@index([containerVisitId])
+  @@index([eirRecordId])
+  @@map("container_damage")
+}
+
+// ============================================================
+// YARD ZONE
+// ============================================================
+
+model YardZone {
+  id        String       @id @default(uuid()) @db.Char(36)
+  siteId    String       @map("site_id") @db.Char(36)
+  name      String       @db.VarChar(100)
+  code      String       @db.VarChar(20)
+  zoneType  YardZoneType @map("zone_type")
+  colorHex  String?      @map("color_hex") @db.Char(7)
+  notes     String?      @db.Text
+  createdAt DateTime     @default(now()) @map("created_at") @db.DateTime(3)
+
+  site   IcdSite    @relation(fields: [siteId], references: [id])
+  blocks YardBlock[]
+
+  @@unique([siteId, code])
+  @@map("yard_zone")
+}
+
+// ============================================================
+// TRUCK APPOINTMENT
+// ============================================================
+
+model TruckAppointment {
+  id              String               @id @default(uuid()) @db.Char(36)
+  siteId          String               @map("site_id") @db.Char(36)
+  direction       AppointmentDirection @default(IN)
+  slotStart       DateTime             @map("slot_start") @db.DateTime(3)
+  slotEnd         DateTime             @map("slot_end") @db.DateTime(3)
+  transporterId   String?              @map("transporter_id") @db.Char(36)
+  plateNumber     String?              @map("plate_number") @db.VarChar(20)
+  containerNumber String?              @map("container_number") @db.VarChar(15)
+  releaseOrderId  String?              @map("release_order_id") @db.Char(36)
+  truckVisitId    String?              @unique @map("truck_visit_id") @db.Char(36)
+  notes           String?              @db.Text
+  status          AppointmentStatus    @default(BOOKED)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.DateTime(3)
+  createdById     String               @map("created_by_id") @db.Char(36)
+
+  site         IcdSite       @relation(fields: [siteId], references: [id])
+  transporter  Transporter?  @relation(fields: [transporterId], references: [id])
+  truckVisit   TruckVisit?   @relation(fields: [truckVisitId], references: [id])
+  releaseOrder ReleaseOrder? @relation(fields: [releaseOrderId], references: [id])
+  createdBy    User          @relation(fields: [createdById], references: [id])
+
+  @@index([siteId, slotStart, status])
+  @@index([siteId, direction, status, slotStart])
+  @@map("truck_appointment")
+}
+
+model TroubleCase {
+  id               String            @id @default(uuid()) @db.Char(36)
+  siteId           String            @map("site_id") @db.Char(36)
+  containerVisitId String            @map("container_visit_id") @db.Char(36)
+  truckVisitId     String?           @map("truck_visit_id") @db.Char(36)
+  stage            CheckpointStage
+  checkpointCode   String            @map("checkpoint_code") @db.VarChar(64)
+  overridable      Boolean
+  detailJson       Json?             @map("detail_json")
+  status           TroubleCaseStatus @default(OPEN)
+  openedAt         DateTime          @default(now()) @map("opened_at") @db.DateTime(3)
+  openedById       String            @map("opened_by_id") @db.Char(36)
+  overriddenAt     DateTime?         @map("overridden_at") @db.DateTime(3)
+  overriddenById   String?           @map("overridden_by_id") @db.Char(36)
+  overrideReason   String?           @map("override_reason") @db.Text
+  resolvedAt       DateTime?         @map("resolved_at") @db.DateTime(3)
+  resolvedById     String?           @map("resolved_by_id") @db.Char(36)
+
+  site           IcdSite        @relation(fields: [siteId], references: [id])
+  containerVisit ContainerVisit @relation(fields: [containerVisitId], references: [id])
+  truckVisit     TruckVisit?    @relation(fields: [truckVisitId], references: [id])
+  openedBy       User           @relation("TroubleCaseOpenedBy", fields: [openedById], references: [id])
+  overriddenBy   User?          @relation("TroubleCaseOverriddenBy", fields: [overriddenById], references: [id])
+  resolvedBy     User?          @relation("TroubleCaseResolvedBy", fields: [resolvedById], references: [id])
+
+  @@index([containerVisitId, status])
+  @@index([siteId, status, openedAt])
+  @@map("trouble_case")
+}
+
+// ============================================================
+// WORK INSTRUCTION
+// ============================================================
+
+model WorkInstruction {
+  id               String                @id @default(uuid()) @db.Char(36)
+  siteId           String                @map("site_id") @db.Char(36)
+  containerVisitId String                @map("container_visit_id") @db.Char(36)
+  wiType           WorkInstructionType   @map("wi_type")
+  status           WorkInstructionStatus @default(PENDING)
+  priority         Int                   @default(0)
+  assignedToId     String?               @map("assigned_to_id") @db.Char(36)
+  targetSlotId     String?               @map("target_slot_id") @db.Char(36)
+  notes            String?               @db.Text
+  startedAt        DateTime?             @map("started_at") @db.DateTime(3)
+  completedAt      DateTime?             @map("completed_at") @db.DateTime(3)
+  createdAt        DateTime              @default(now()) @map("created_at") @db.DateTime(3)
+  createdById      String                @map("created_by_id") @db.Char(36)
+
+  site           IcdSite        @relation(fields: [siteId], references: [id])
+  containerVisit ContainerVisit @relation(fields: [containerVisitId], references: [id])
+  assignedTo     User?          @relation("WIAssignee", fields: [assignedToId], references: [id])
+  targetSlot     YardSlot?      @relation(fields: [targetSlotId], references: [id])
+  createdBy      User           @relation("WICreator", fields: [createdById], references: [id])
+
+  @@index([siteId, status])
+  @@index([containerVisitId])
+  @@map("work_instruction")
+}
+
+// ============================================================
+// REPAIR ESTIMATE
+// ============================================================
+
+model RepairEstimate {
+  id               String               @id @default(uuid()) @db.Char(36)
+  siteId           String               @map("site_id") @db.Char(36)
+  containerVisitId String               @map("container_visit_id") @db.Char(36)
+  status           RepairEstimateStatus @default(DRAFT)
+  repairStandard   RepairStandard       @default(IICL) @map("repair_standard")
+  totalCost        Decimal              @default(0) @map("total_cost") @db.Decimal(15, 2)
+  currency         String               @default("VND") @db.Char(3)
+  submittedAt      DateTime?            @map("submitted_at") @db.DateTime(3)
+  approvedAt       DateTime?            @map("approved_at") @db.DateTime(3)
+  approvedById     String?              @map("approved_by_id") @db.Char(36)
+  rejectionReason  String?              @map("rejection_reason") @db.Text
+  createdAt        DateTime             @default(now()) @map("created_at") @db.DateTime(3)
+  createdById      String               @map("created_by_id") @db.Char(36)
+
+  site           IcdSite            @relation(fields: [siteId], references: [id])
+  containerVisit ContainerVisit     @relation(fields: [containerVisitId], references: [id])
+  approvedBy     User?              @relation("EstimateApprover", fields: [approvedById], references: [id])
+  createdBy      User               @relation("EstimateCreator", fields: [createdById], references: [id])
+  items          RepairEstimateItem[]
+  workOrder      RepairWorkOrder?
+
+  @@index([siteId, status])
+  @@map("repair_estimate")
+}
+
+model RepairEstimateItem {
+  id                String        @id @default(uuid()) @db.Char(36)
+  estimateId        String        @map("estimate_id") @db.Char(36)
+  containerDamageId String?       @map("container_damage_id") @db.Char(36)
+  face              DamageFace
+  damageType        DamageType?   @map("damage_type")
+  repairMethod      RepairMethod? @map("repair_method")
+  cedexComponent    String?       @map("cedex_component") @db.Char(2)
+  cedexDamageCode   String?       @map("cedex_damage_code") @db.Char(2)
+  cedexRepairCode   String?       @map("cedex_repair_code") @db.Char(2)
+  quantity          Int           @default(1)
+  unitCost          Decimal       @map("unit_cost") @db.Decimal(15, 2)
+  totalCost         Decimal       @map("total_cost") @db.Decimal(15, 2)
+  notes             String?       @db.Text
+
+  estimate        RepairEstimate   @relation(fields: [estimateId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  containerDamage ContainerDamage? @relation(fields: [containerDamageId], references: [id])
+
+  @@index([estimateId])
+  @@index([containerDamageId])
+  @@map("repair_estimate_item")
+}
+
+model RepairWorkOrder {
+  id              String                @id @default(uuid()) @db.Char(36)
+  estimateId      String                @unique @map("estimate_id") @db.Char(36)
+  status          ContainerRepairStatus @default(PENDING)
+  assignedToId    String?               @map("assigned_to_id") @db.Char(36)
+  startedAt       DateTime?             @map("started_at") @db.DateTime(3)
+  completedAt     DateTime?             @map("completed_at") @db.DateTime(3)
+  technicianNotes String?               @map("technician_notes") @db.Text
+  createdAt       DateTime              @default(now()) @map("created_at") @db.DateTime(3)
+
+  estimate   RepairEstimate @relation(fields: [estimateId], references: [id])
+  assignedTo User?          @relation(fields: [assignedToId], references: [id])
+
+  @@map("repair_work_order")
+}
+
+// ============================================================
+// EDI TEMPLATE
+// ============================================================
+
+model EdiTemplate {
+  id          String               @id @default(uuid()) @db.Char(36)
+  siteId      String               @map("site_id") @db.Char(36)
+  name        String               @db.VarChar(100)
+  eventType   EdiTemplateEventType @map("event_type")
+  description String?              @db.Text
+  createdAt   DateTime             @default(now()) @map("created_at") @db.DateTime(3)
+
+  site          IcdSite              @relation(fields: [siteId], references: [id])
+  versions      EdiTemplateVersion[]
+  gateInRoutes  EdiRoute[]           @relation("TemplateGateIn")
+  gateOutRoutes EdiRoute[]           @relation("TemplateGateOut")
+
+  @@unique([siteId, name])
+  @@map("edi_template")
+}
+
+model EdiTemplateVersion {
+  id          String   @id @default(uuid()) @db.Char(36)
+  templateId  String   @map("template_id") @db.Char(36)
+  version     Int
+  content     Json
+  createdAt   DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  createdById String   @map("created_by_id") @db.Char(36)
+
+  template  EdiTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  createdBy User        @relation(fields: [createdById], references: [id])
+
+  @@unique([templateId, version])
+  @@map("edi_template_version")
+}
+
+// ============================================================
+// RELEASE ORDER
+// ============================================================
+
+model ReleaseOrder {
+  id              String             @id @default(uuid()) @db.Char(36)
+  siteId          String             @map("site_id") @db.Char(36)
+  consigneeId     String             @map("consignee_id") @db.Char(36)
+  status          ReleaseOrderStatus @default(PENDING)
+  referenceNumber String?            @map("reference_number") @db.VarChar(50)
+  validUntil      DateTime?          @map("valid_until") @db.DateTime(3)
+  notes           String?            @db.Text
+  createdAt       DateTime           @default(now()) @map("created_at") @db.DateTime(3)
+  authorizedAt    DateTime?          @map("authorized_at") @db.DateTime(3)
+  authorizedById  String?            @map("authorized_by_id") @db.Char(36)
+  createdByPortal Boolean            @default(false) @map("created_by_portal")
+
+  site         IcdSite           @relation(fields: [siteId], references: [id])
+  consignee    Consignee         @relation(fields: [consigneeId], references: [id])
+  authorizedBy User?             @relation(fields: [authorizedById], references: [id])
+  items        ReleaseOrderItem[]
+  truckAppointments TruckAppointment[]
+
+  @@index([siteId, status])
+  @@map("release_order")
+}
+
+model ReleaseOrderItem {
+  id               String                 @id @default(uuid()) @db.Char(36)
+  releaseOrderId   String                 @map("release_order_id") @db.Char(36)
+  containerNumber  String?                @map("container_number") @db.VarChar(15)
+  containerVisitId String?                @map("container_visit_id") @db.Char(36)
+  status           ReleaseOrderItemStatus @default(PENDING)
+
+  releaseOrder   ReleaseOrder    @relation(fields: [releaseOrderId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  containerVisit ContainerVisit? @relation(fields: [containerVisitId], references: [id])
+
+  @@index([releaseOrderId])
+  @@map("release_order_item")
+}
+
+// ============================================================
+// DEPOT ORDER
+// ============================================================
+
+model DepotOrder {
+  id              String              @id @default(uuid()) @db.Char(36)
+  siteId          String              @map("site_id") @db.Char(36)
+  shippingLineId  String              @map("shipping_line_id") @db.Char(36)
+  status          DepotOrderStatus    @default(DRAFT)
+  referenceNumber String?             @map("reference_number") @db.VarChar(50)
+  orderType       WorkInstructionType @map("order_type")
+  quantity        Int                 @default(0)
+  notes           String?             @db.Text
+  createdAt       DateTime            @default(now()) @map("created_at") @db.DateTime(3)
+  dueDate         DateTime?           @map("due_date") @db.DateTime(3)
+
+  site         IcdSite         @relation(fields: [siteId], references: [id])
+  shippingLine ShippingLine    @relation(fields: [shippingLineId], references: [id])
+  visits       ContainerVisit[]
+
+  @@index([siteId, status])
+  @@map("depot_order")
+}
+
+// ============================================================
+// USER SAVED FILTER
+// ============================================================
+
+model UserSavedFilter {
+  id         String   @id @default(uuid()) @db.Char(36)
+  userId     String   @map("user_id") @db.Char(36)
+  view       String   @db.VarChar(50)
+  name       String   @db.VarChar(100)
+  filterJson Json     @map("filter_json")
+  createdAt  DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([userId, view])
+  @@map("user_saved_filter")
 }

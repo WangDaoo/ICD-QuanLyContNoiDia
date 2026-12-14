@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 
-import { ContainerVisitStatus, ManifestStatus, Prisma } from '../../../generated/prisma/client';
+import { ContainerConditionCode, ContainerVisitStatus, ManifestStatus, Prisma } from '../../../generated/prisma/client';
 
 import { CONTAINER_ERROR_CODES } from '../constants/container-error-codes.constants';
 import { CONTAINER_EVENT_TYPES } from '../constants/container-event-types.constants';
@@ -233,7 +233,7 @@ export class ContainerVisitTransitionService {
       actorUserId: string;
       actualSeal: string;
       actualWeight?: number;
-      conditionCode?: string;
+      conditionCode?: ContainerConditionCode;
       sealComparison: 'MATCH' | 'MISMATCH' | 'NO_REFERENCE';
     },
   ): Promise<void> {
@@ -356,6 +356,11 @@ export class ContainerVisitTransitionService {
       },
       include: {
         container: true,
+        consignee: { select: { email: true } },
+        houseBl: { select: {
+          consigneeId: true, consignee: { select: { email: true } },
+          clearingAgent: { select: { email: true, active: true } },
+        } },
       },
     });
 

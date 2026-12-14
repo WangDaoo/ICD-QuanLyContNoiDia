@@ -12,6 +12,9 @@ export interface AuthenticatedUser {
   roleCodes: string[];
 
   permissionCodes: string[];
+
+  /** FK to Consignee; populated for CONSIGNEE/AGENT users, null for all other roles. */
+  consigneeId: string | null;
 }
 
 export interface AuthenticatedRequest {

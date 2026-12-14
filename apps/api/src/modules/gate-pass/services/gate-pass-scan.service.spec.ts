@@ -17,6 +17,7 @@ describe('GatePassScanService', () => {
       email: 'gate@icd.local',
       roleCodes: ['GATE_STAFF'],
       permissionCodes: ['gate_pass.use'],
+      consigneeId: null,
     };
     const expiresAt = new Date(Date.now() + 60_000);
     const tokenService = new GatePassTokenService({

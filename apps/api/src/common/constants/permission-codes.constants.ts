@@ -110,6 +110,38 @@ export const PERMISSION_CODES = {
   NOTIFICATION_READ: 'notification.read',
 
   NOTIFICATION_MANAGE: 'notification.manage',
+
+  WORK_INSTRUCTION_EXECUTE: 'work_instruction.execute',
+
+  REPAIR_READ: 'repair.read',
+
+  REPAIR_CREATE: 'repair.create',
+
+  REPAIR_APPROVE: 'repair.approve',
+
+  REPAIR_EXECUTE: 'repair.execute',
+
+  RELEASE_ORDER_READ: 'release_order.read',
+
+  RELEASE_ORDER_CREATE: 'release_order.create',
+
+  RELEASE_ORDER_AUTHORIZE: 'release_order.authorize',
+
+  DEPOT_ORDER_READ: 'depot_order.read',
+
+  DEPOT_ORDER_MANAGE: 'depot_order.manage',
+
+  EIR_READ: 'eir.read',
+
+  EIR_CREATE: 'eir.create',
+
+  PORTAL_READ: 'portal.read',
+
+  TRUCK_APPOINTMENT_MANAGE: 'truck_appointment.manage',
+
+  EDI_TEMPLATE_MANAGE: 'edi_template.manage',
+
+  TROUBLE_GATE_OVERRIDE: 'trouble_gate.override',
 } as const;
 
 export type PermissionCode = (typeof PERMISSION_CODES)[keyof typeof PERMISSION_CODES];

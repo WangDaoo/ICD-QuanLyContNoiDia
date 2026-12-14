@@ -6,6 +6,12 @@ import { BillableQuantityCalculator } from '../calculator/billable-quantity.calc
 import { TariffPolicy } from '../policies/tariff.policy';
 import { ServiceOrderPolicy } from '../policies/service-order.policy';
 import { TariffService } from './tariff.service';
+import { ContainerCategory, Prisma, TariffDirection } from '../../../generated/prisma/client';
+import {
+  findStorageSettlementAt,
+  resolveStoragePolicy,
+  STORAGE_SETTING_KEYS,
+} from '../policies/storage-billing.policy';
 
 export interface CalculatedBillingItem {
   serviceTypeId: string;
@@ -55,10 +61,11 @@ export class BillingCalculationService {
     tariffIdInput: string | undefined,
     actor: AuthenticatedUser,
     excludeOrderId?: string,
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<BillingCalculationResult> {
     const asOfDate = asOfDateInput ? new Date(asOfDateInput) : new Date();
 
-    const visit = await this.prisma.containerVisit.findFirst({
+    const visit = await db.containerVisit.findFirst({
       where: {
         id: containerVisitId,
         icdId: actor.icdId,
@@ -77,6 +84,7 @@ export class BillingCalculationService {
         serviceOrders: {
           include: {
             items: true,
+            invoices: { include: { allocations: { include: { payment: true } } } },
           },
         },
       },
@@ -96,17 +104,53 @@ export class BillingCalculationService {
       actor.icdId,
       asOfDate,
       tariffIdInput,
+      db,
     );
 
-    const serviceTypes = await this.prisma.serviceType.findMany({
+    const serviceTypes = await db.serviceType.findMany({
       where: { active: true },
     });
     const serviceTypeMap = new Map(serviceTypes.map((st) => [st.code, st]));
+    const settings = await db.icdSetting.findMany({
+      where: { icdId: actor.icdId, key: { in: STORAGE_SETTING_KEYS } },
+      select: { key: true, value: true },
+    });
+    const storagePolicy = resolveStoragePolicy(settings, visit.category, visit.container.type);
+    const storagePaidAt = findStorageSettlementAt(
+      visit.serviceOrders.flatMap((order) =>
+        (order.invoices ?? []).filter((inv: { status: string }) => inv.status !== 'VOID'),
+      ),
+      visit.gateInAt ?? visit.reception?.receivedAt ?? null,
+    );
+
+    // Derive TariffDirection from container visit category
+    const visitDirection: TariffDirection =
+      visit.category === ContainerCategory.EXPORT ? TariffDirection.EXPORT : TariffDirection.IMPORT;
+
+    // Defect 3: resolve effective free storage days by taking the max of ICD-level and
+    // per-tariff-rule freeDays (look up the STORAGE rule before calculating quantities).
+    const storageServiceType = serviceTypeMap.get('STORAGE');
+    const storageRule = storageServiceType
+      ? this.tariffPolicy.findMatchingRule(
+          tariff.rules,
+          storageServiceType.id,
+          visit.container.size,
+          visit.container.type,
+          visitDirection,
+        )
+      : null;
+    const effectiveFreeStorageDays = Math.max(
+      storagePolicy.freeStorageDays ?? 0,
+      Number(storageRule?.freeDays ?? 0),
+    );
 
     const billableItems = this.quantityCalculator.calculateBillableItems({
       visit,
       asOfDate,
       excludeOrderId,
+      ...storagePolicy,
+      freeStorageDays: effectiveFreeStorageDays,
+      storagePaidAt,
     });
 
     const calculatedItems: CalculatedBillingItem[] = [];
@@ -126,9 +170,17 @@ export class BillingCalculationService {
         serviceType.id,
         visit.container.size,
         visit.container.type,
+        visitDirection,
       );
 
-      const unitPrice = matchingRule ? Number(matchingRule.unitPrice) : 0;
+      if (!matchingRule) {
+        throw new BadRequestException({
+          code: BILLING_ERROR_CODES.TARIFF_RULE_NOT_FOUND,
+          message: `Chưa cấu hình biểu phí phù hợp cho dịch vụ ${billable.serviceCode}.`,
+        });
+      }
+
+      const unitPrice = Number(matchingRule.unitPrice);
       const amount = billable.quantity * unitPrice;
       subtotalAmount += amount;
 

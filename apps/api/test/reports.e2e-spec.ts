@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { config } from 'dotenv';
@@ -39,7 +40,7 @@ describe('Reports Integration E2E', () => {
       .send({ email, password })
       .expect(200);
 
-    return res.body as AuthResult;
+    return res.body.data as AuthResult;
   }
 
   beforeAll(async () => {
@@ -327,16 +328,18 @@ describe('Reports Integration E2E', () => {
     const partialPaid = Math.floor(amount2 * 0.4);
     const expectedOutstanding = amount2 - partialPaid;
 
-    const payRes2 = await request(app.getHttpServer())
+    const partialKey = randomUUID();
+    const partialBody = { amount: partialPaid, method: 'BANK_TRANSFER', paidAt: new Date().toISOString() };
+    const postPartial = () => request(app.getHttpServer())
       .post(`/api/invoices/${scenario2.invoiceId}/payments`)
       .set('Authorization', `Bearer ${adminAccessToken}`)
-      .send({
-        amount: partialPaid,
-        method: 'BANK_TRANSFER',
-        paidAt: new Date().toISOString(),
-      })
+      .set('Idempotency-Key', partialKey)
+      .send(partialBody)
       .expect(201);
-
+    const payRes2 = await postPartial();
+    const replay = await postPartial();
+    expect(replay.body.data).toEqual(payRes2.body.data);
+    expect(await prisma.paymentAllocation.count({ where: { invoiceId: scenario2.invoiceId } })).toBe(1);
     expect(payRes2.body.data?.id).toBeDefined();
 
     // 3. Query Revenue Report: Revenue by consignee should reflect payment allocations, not invoice totals

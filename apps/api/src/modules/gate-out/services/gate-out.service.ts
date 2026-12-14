@@ -1,10 +1,19 @@
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { AuthenticatedUser } from '../../../common/types/authenticated-user.types';
 import { PrismaService } from '../../../database/prisma.service';
-import { ContainerVisitStatus, GatePassStatus } from '../../../generated/prisma/client';
+import {
+  CheckpointStage,
+  ContainerVisitStatus,
+  EirType,
+  GatePassStatus,
+  ReleaseOrderItemStatus,
+  ReleaseOrderStatus,
+  WorkInstructionType,
+} from '../../../generated/prisma/client';
 import { CONTAINER_EVENT_TYPES } from '../../containers/constants/container-event-types.constants';
 import { ContainerEventService } from '../../containers/services/container-event.service';
 import { ContainerVisitTransitionService } from '../../containers/services/container-visit-transition.service';
+import { EirService } from '../../eir/services/eir.service';
 import { GATE_PASS_ERROR_CODES } from '../../gate-pass/constants/gate-pass-error-codes.constants';
 import { GatePassLookupService } from '../../gate-pass/services/gate-pass-lookup.service';
 import { GatePassReadinessService } from '../../gate-pass/services/gate-pass-readiness.service';
@@ -12,13 +21,16 @@ import { GatePassTransitionService } from '../../gate-pass/services/gate-pass-tr
 import { YardLocationService } from '../../yard/services/yard-location.service';
 import { EdiOutboxService } from '../../edi/services/edi-outbox.service';
 import { NotificationTriggerService } from '../../notifications/services/notification-trigger.service';
+import { ReleaseOrderService } from '../../release-orders/services/release-order.service';
+import { TruckAppointmentService } from '../../truck-appointments/services/truck-appointment.service';
+import { CheckpointService } from '../../workflow/services/checkpoint.service';
+import type { CheckpointContext } from '../../workflow/types/checkpoint.types';
+import { WorkInstructionService } from '../../work-instructions/services/work-instruction.service';
 import { GATE_OUT_ERROR_CODES } from '../constants/gate-out-error-codes.constants';
 import { ConfirmGateOutDto } from '../dto/confirm-gate-out.dto';
 
 @Injectable()
 export class GateOutService {
-  private readonly logger = new Logger(GateOutService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly lookupService: GatePassLookupService,
@@ -29,6 +41,11 @@ export class GateOutService {
     private readonly eventService: ContainerEventService,
     private readonly ediOutboxService: EdiOutboxService,
     private readonly notificationTriggerService: NotificationTriggerService,
+    private readonly releaseOrderService: ReleaseOrderService,
+    private readonly checkpointService: CheckpointService,
+    private readonly eirService: EirService,
+    private readonly truckAppointmentService: TruckAppointmentService,
+    private readonly workInstructionService: WorkInstructionService,
   ) {}
 
   async confirmGateOut(dto: ConfirmGateOutDto, actor: AuthenticatedUser) {
@@ -41,7 +58,16 @@ export class GateOutService {
       });
     }
 
-    const result = await this.prisma.$transaction(async (tx) => {
+    // Chốt GATE_OUT pha 1: mở Trouble Case (commit riêng) rồi 409 nếu không đạt.
+    const checkpointCtx: CheckpointContext = {
+      icdId: actor.icdId,
+      containerVisitId: target.containerVisitId,
+      gatePassId: target.id,
+      now: new Date(),
+    };
+    await this.checkpointService.assertPassable(CheckpointStage.GATE_OUT, checkpointCtx, actor);
+
+    return this.prisma.$transaction(async (tx) => {
       // 1. Lock ContainerVisit first
       const visit = await this.containerTransitionService.lockForGateOut(
         tx,
@@ -91,6 +117,14 @@ export class GateOutService {
         });
       }
 
+      // 4b. Chốt GATE_OUT pha 2: kiểm tra lại dưới khoá, tiêu thụ override, đóng case của stage.
+      const checkpointEvaluation = await this.checkpointService.verifyInTx(
+        tx,
+        CheckpointStage.GATE_OUT,
+        checkpointCtx,
+        actor,
+      );
+
       // 5. Re-check readiness blockers at point of gate-out
       const readiness = await this.readinessService.checkWithDb(
         tx,
@@ -115,6 +149,42 @@ export class GateOutService {
         gateOutAt: now,
       });
 
+      // 6b. Match release order items for this container
+      const matchingItems = await tx.releaseOrderItem.findMany({
+        where: {
+          // Only authorized release orders can be fulfilled by a gate-out.
+          releaseOrder: { siteId: actor.icdId, status: ReleaseOrderStatus.AUTHORIZED },
+          status: ReleaseOrderItemStatus.PENDING,
+          containerNumber: visit.container.containerNumber,
+        },
+        select: { releaseOrderId: true },
+      });
+      for (const releaseOrderId of new Set(matchingItems.map((i) => i.releaseOrderId))) {
+        await this.releaseOrderService.matchContainerToItem(
+          releaseOrderId,
+          visit.id,
+          tx,
+          visit.container.containerNumber,
+        );
+      }
+
+      // 6c. EIR GATE_OUT (luồng ContPark) — cùng transaction với việc ra cổng
+      const eir = await this.eirService.createInTx(tx, {
+        siteId: actor.icdId,
+        containerVisitId: visit.id,
+        eirType: EirType.GATE_OUT,
+        actorId: actor.id,
+        conditionCode: dto.conditionCode,
+        sealStatus: dto.sealStatus,
+        sealNumber: dto.sealNumber ?? null,
+        overallNotes: dto.overallNotes ?? null,
+      });
+
+      // 6d. Lịch hẹn OUT đã khớp ở chốt → COMPLETED
+      if (checkpointEvaluation.matchedAppointmentId) {
+        await this.truckAppointmentService.completeInTx(tx, checkpointEvaluation.matchedAppointmentId);
+      }
+
       // 7. Close active Yard Location Log; current location is derived from this log.
       await this.yardLocationService.closeCurrentLocation(tx, visit.id, now);
 
@@ -136,8 +206,27 @@ export class GateOutService {
         note: `Container ${visit.container.containerNumber} đã Gate-out với phiếu ${gatePass.code}`,
       });
 
+      // 8b. Spec §8.1: container đã ra cổng → WI MOVE (ra cổng) hoàn tất
+      await this.workInstructionService.closeOpenInstructions(
+        tx,
+        visit.id,
+        WorkInstructionType.MOVE,
+        actor.id,
+      );
+
       // 9. Enqueue CODECO Gate-out message in outbox
       await this.ediOutboxService.enqueueCodecoGateOut(visit.id, actor.icdId, tx);
+
+      await this.notificationTriggerService.triggerGateOutNotification({
+        icdId: actor.icdId,
+        containerVisitId: visit.id,
+        containerNo: visit.container.containerNumber,
+        userId: actor.id,
+        consigneeEmail: (visit.consignee ?? visit.houseBl?.consignee)?.email?.trim() || undefined,
+        agentEmail: visit.houseBl?.clearingAgent?.active &&
+          (!visit.consigneeId || visit.consigneeId === visit.houseBl.consigneeId)
+          ? visit.houseBl.clearingAgent.email ?? undefined : undefined,
+      }, tx);
 
       return {
         containerVisitId: visit.id,
@@ -146,21 +235,9 @@ export class GateOutService {
         gatePassCode: gatePass.code,
         gateOutAt: now.toISOString(),
         status: ContainerVisitStatus.EXITED,
+        eirRecordId: eir.id,
       };
     });
 
-    // 10. Fire Gate-Out notification asynchronously (isolated from core transaction)
-    this.notificationTriggerService
-      .triggerGateOutNotification({
-        icdId: actor.icdId,
-        containerVisitId: result.containerVisitId,
-        containerNo: result.containerNumber,
-        userId: actor.id,
-      })
-      .catch((err) => {
-        this.logger.error(`Error triggering gate-out notification: ${err.message}`);
-      });
-
-    return result;
   }
 }

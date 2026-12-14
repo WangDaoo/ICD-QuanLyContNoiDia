@@ -4,17 +4,20 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
   Query,
+  forwardRef,
 } from '@nestjs/common';
 
 import { PERMISSION_CODES } from '../../common/constants/permission-codes.constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user.types';
+import { WorkflowStageService } from '../workflow/services/workflow-stage.service';
 import { ContainersService } from './containers.service';
 import { CancelContainerVisitDto } from './dtos/cancel-container-visit.dto';
 import { CreateContainerVisitDto } from './dtos/create-container-visit.dto';
@@ -23,12 +26,18 @@ import { UpdateContainerVisitDto } from './dtos/update-container-visit.dto';
 
 @Controller('containers')
 export class ContainersController {
-  constructor(private readonly containersService: ContainersService) {}
+  constructor(
+    private readonly containersService: ContainersService,
+    @Inject(forwardRef(() => WorkflowStageService))
+    private readonly workflowStageService: WorkflowStageService,
+  ) {}
 
   @Get()
   @Permissions(PERMISSION_CODES.CONTAINER_READ)
   async findAll(@CurrentUser() user: AuthenticatedUser, @Query() query: QueryContainerVisitsDto) {
-    return this.containersService.findAll(user.icdId, query);
+    const result = await this.containersService.findAll(user.icdId, query);
+    const annotated = await this.workflowStageService.annotateVisits(user.icdId, result.data);
+    return { data: annotated, meta: result.meta };
   }
 
   @Get(':visitId')

@@ -17,6 +17,8 @@ import { CreateMovementOrderDto } from './dto/create-movement-order.dto';
 import { QueryMovementOrdersDto } from './dto/query-movement-orders.dto';
 import { UpdateMovementOrderDto } from './dto/update-movement-order.dto';
 import { MovementOrderStatePolicy } from './policies/movement-order-state.policy';
+import { buildMovementOrderListOrderBy, buildMovementOrderListWhere } from './utils/movement-order-list-query.util';
+import { toStatusCounts } from '../../common/utils/status-counts.util';
 
 @Injectable()
 export class MovementOrdersService {
@@ -31,51 +33,8 @@ export class MovementOrdersService {
     const page = query.page || 1;
     const pageSize = query.pageSize;
     const skip = (page - 1) * pageSize;
-
-    const where: Prisma.MovementOrderWhereInput = {
-      containerVisit: {
-        icdId,
-      },
-      ...(query.status && { status: query.status }),
-      ...(query.containerVisitId && {
-        containerVisitId: query.containerVisitId,
-      }),
-      ...(query.search && {
-        OR: [
-          {
-            containerVisit: {
-              container: {
-                containerNumber: {
-                  contains: query.search.trim(),
-                },
-              },
-            },
-          },
-          {
-            containerVisit: {
-              houseBl: {
-                hblNumber: {
-                  contains: query.search.trim(),
-                },
-              },
-            },
-          },
-          {
-            containerVisit: {
-              houseBl: {
-                masterBl: {
-                  manifest: {
-                    manifestNo: {
-                      contains: query.search.trim(),
-                    },
-                  },
-                },
-              },
-            },
-          },
-        ],
-      }),
-    };
+    const where = buildMovementOrderListWhere(icdId, query);
+    const countWhere = buildMovementOrderListWhere(icdId, query, { includeStatus: false });
 
     const [total, items] = await Promise.all([
       this.prisma.movementOrder.count({ where }),
@@ -83,14 +42,22 @@ export class MovementOrdersService {
         where,
         skip,
         take: pageSize,
-        orderBy: { createdAt: 'desc' },
+        orderBy: buildMovementOrderListOrderBy(query),
         include: MOVEMENT_ORDER_LIST_INCLUDE,
       }),
     ]);
+    const groups = await this.prisma.movementOrder.groupBy({
+      by: ['status'],
+      where: countWhere,
+      _count: { _all: true },
+    });
 
     return {
       data: items,
-      meta: getPaginationMeta(page, pageSize, total),
+      meta: {
+        ...getPaginationMeta(page, pageSize, total),
+        statusCounts: toStatusCounts(Object.values(MovementOrderStatus), groups),
+      },
     };
   }
 

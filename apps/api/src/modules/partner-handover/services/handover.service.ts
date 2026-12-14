@@ -10,11 +10,13 @@ import { PrismaService } from '../../../database/prisma.service';
 import {
   ContainerVisitStatus,
   PartnerApiClientStatus,
+  Prisma,
   TransportConfirmationType,
   TransportHandoverStatus,
 } from '../../../generated/prisma/client';
 import { CreateTransportHandoverDto } from '../dto/create-transport-handover.dto';
 import { DisputeHandoverDto } from '../dto/handover/dispute-handover.dto';
+import { RecoverHandoverDto } from '../dto/handover/recover-handover.dto';
 import { IcdConfirmHandoverDto } from '../dto/handover/icd-confirm-handover.dto';
 import { TransportHandoverStatePolicy } from '../policies/handover-state.policy';
 import { TransportHandoverReviewService } from './transport-handover-review.service';
@@ -34,6 +36,9 @@ export class HandoverService {
     icdId: string,
   ) {
     return this.prisma.$transaction(async (tx) => {
+      // Serialize replacement creation for the same exited visit.
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM container_visit
+        WHERE id = ${dto.containerVisitId} AND icd_id = ${icdId} FOR UPDATE`);
       const containerVisit = await tx.containerVisit.findFirst({
         where: { id: dto.containerVisitId, icdId },
         include: { container: true },
@@ -133,6 +138,7 @@ export class HandoverService {
 
   async publish(id: string, _actorId: string, icdId: string) {
     return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM transport_handover WHERE id = ${id} FOR UPDATE`);
       const handover = await tx.transportHandover.findUnique({
         where: { id },
         include: {
@@ -275,6 +281,41 @@ export class HandoverService {
         tx,
       );
 
+      return updated;
+    });
+  }
+
+  async recover(id: string, dto: RecoverHandoverDto, actor: AuthenticatedUser) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(Prisma.sql`SELECT h.id FROM transport_handover h
+        JOIN container_visit v ON v.id = h.container_visit_id
+        WHERE h.id = ${id} AND v.icd_id = ${actor.icdId} FOR UPDATE`);
+      const previous = await tx.transportHandover.findFirst({
+        where: { id, containerVisit: { icdId: actor.icdId } },
+        select: { status: true, version: true },
+      });
+      if (!previous) throw new NotFoundException('Không tìm thấy bàn giao tại ICD hiện tại.');
+      const retry = dto.action === 'RETRY';
+      const allowedFailure = previous.status === 'DELIVERY_FAILED' ||
+        (!retry && (previous.status === 'DISPUTED' || previous.status === 'PARTNER_REJECTED'));
+      if (!allowedFailure) throw new ConflictException('Trạng thái bàn giao đã thay đổi hoặc không phù hợp.');
+      const status = retry ? TransportHandoverStatus.IN_TRANSIT : TransportHandoverStatus.CANCELLED;
+      TransportHandoverStatePolicy.assertTransition(previous.status, status);
+      if (retry) await this.reviewService.assertWithTx(tx, id, actor.icdId);
+      const updated = await tx.transportHandover.update({
+        where: { id },
+        data: { status, version: { increment: 1 } },
+      });
+      await this.auditService.record({
+        icdId: actor.icdId,
+        actorUserId: actor.id,
+        action: retry ? 'TRANSPORT_HANDOVER_RETRIED' : 'TRANSPORT_HANDOVER_CANCELLED',
+        entityType: 'TRANSPORT_HANDOVER',
+        entityId: id,
+        oldData: previous,
+        newData: { status, version: updated.version },
+        reason: dto.note,
+      }, tx);
       return updated;
     });
   }

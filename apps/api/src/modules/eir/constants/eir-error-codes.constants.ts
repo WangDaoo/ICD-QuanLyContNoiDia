@@ -1,0 +1,8 @@
+export const EIR_ERROR_CODES = {
+  NOT_FOUND: 'EIR_NOT_FOUND',
+  VISIT_NOT_FOUND: 'EIR_VISIT_NOT_FOUND',
+  ALREADY_EXISTS: 'EIR_ALREADY_EXISTS',
+  INVALID_STATE: 'EIR_INVALID_STATE',
+} as const;
+
+export type EirErrorCode = (typeof EIR_ERROR_CODES)[keyof typeof EIR_ERROR_CODES];

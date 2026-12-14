@@ -25,8 +25,11 @@ import { ContainerInspectionService } from './services/container-inspection.serv
 import { InYardBookingService } from './services/in-yard-booking.service';
 import { YardAssignmentService } from './services/yard-assignment.service';
 import { YardCatalogService } from './services/yard-catalog.service';
+import { YardInventoryQueryService } from './services/yard-inventory-query.service';
 import { YardMovementService } from './services/yard-movement.service';
 import { YardOperationReadService } from './services/yard-operation-read.service';
+import { QueryYardInventoryDto } from './dto/query-yard-inventory.dto';
+import type { YardInventoryResponse } from './inventory/yard-inventory.types';
 
 @Controller()
 export class YardController {
@@ -37,7 +40,21 @@ export class YardController {
     private readonly inspectionService: ContainerInspectionService,
     private readonly bookingService: InYardBookingService,
     private readonly operationReadService: YardOperationReadService,
+    private readonly yardInventoryQueryService: YardInventoryQueryService,
   ) {}
+
+  // =========================================================
+  // YARD INVENTORY
+  // =========================================================
+
+  @Permissions(PERMISSION_CODES.YARD_READ)
+  @Get('yard/inventory')
+  getInventory(
+    @Query() query: QueryYardInventoryDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<YardInventoryResponse> {
+    return this.yardInventoryQueryService.listInventory(query, actor);
+  }
 
   // =========================================================
   // YARD CATALOG
@@ -342,9 +359,9 @@ export class YardController {
 
   @Permissions(PERMISSION_CODES.YARD_READ)
   @Get('containers/:visitId/yard/operations/active-summary')
-  async getActiveSummary(@Param('visitId') visitId: string) {
+  async getActiveSummary(@Param('visitId') visitId: string, @CurrentUser() actor: AuthenticatedUser) {
     return {
-      data: await this.operationReadService.getActiveSummary(visitId),
+      data: await this.operationReadService.getActiveSummary(visitId, actor),
     };
   }
 }

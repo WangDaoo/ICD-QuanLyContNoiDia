@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { NotificationDispatcherService } from './notification-dispatcher.service';
+import { InvoicePdfService } from './invoice-pdf.service';
 import { PrismaService } from '../../../database/prisma.service';
 import { TokenCipherService } from '../crypto/token-cipher.service';
 import { SmtpEmailProvider } from '../providers/smtp-email.provider';
@@ -18,6 +19,7 @@ describe('NotificationDispatcherService', () => {
     notificationDelivery: {
       findMany: jest.Mock;
       update: jest.Mock;
+      updateMany: jest.Mock;
     };
     notificationDevice: {
       update: jest.Mock;
@@ -41,6 +43,7 @@ describe('NotificationDispatcherService', () => {
       notificationDelivery: {
         findMany: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       notificationDevice: {
         update: jest.fn(),
@@ -66,6 +69,7 @@ describe('NotificationDispatcherService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         NotificationDispatcherService,
+        InvoicePdfService,
         { provide: PrismaService, useValue: prisma },
         { provide: TokenCipherService, useValue: tokenCipher },
         { provide: SmtpEmailProvider, useValue: smtpEmailProvider },
@@ -112,6 +116,24 @@ describe('NotificationDispatcherService', () => {
         }),
       }),
     );
+  });
+
+  it('attaches the original invoice PDF on a retried email', async () => {
+    prisma.notificationDelivery.findMany.mockResolvedValue([{
+      id: 'del', channel: 'EMAIL', status: 'FAILED', retryCount: 1,
+      notification: { type: 'INVOICE_EMAIL', recipientEmail: 'customer@example.com',
+        title: 'Invoice', body: 'Invoice', dataJson: { invoice: {
+          invoiceNumber: 'INV-1', issueDate: '2026-12-03', customerName: 'Customer',
+          status: 'UNPAID', currency: 'VND', items: [], subtotalAmount: '100',
+          vatAmount: '10', totalAmount: '110',
+        } } },
+    }]);
+    await service.processPendingDeliveries();
+    expect(smtpEmailProvider.sendEmail).toHaveBeenCalledWith(expect.objectContaining({
+      attachments: [{ filename: 'Invoice_INV-1.pdf', contentType: 'application/pdf', content: expect.any(Buffer) }],
+    }));
+    const pdf = smtpEmailProvider.sendEmail.mock.calls[0][0].attachments[0].content as Buffer;
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
   });
 
   it('should process pending push delivery and decrypt token', async () => {

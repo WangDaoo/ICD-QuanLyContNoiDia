@@ -30,6 +30,8 @@ import { CreateTruckVisitDto } from './dto/create-truck-visit.dto';
 import { QueryTruckVisitsDto } from './dto/query-truck-visits.dto';
 import { TruckVisitStatePolicy } from './policies/truck-visit-state.policy';
 import { generateTruckVisitCode } from './utils/truck-visit-code.util';
+import { buildTruckVisitListOrderBy, buildTruckVisitListWhere } from './utils/truck-visit-list-query.util';
+import { toStatusCounts } from '../../common/utils/status-counts.util';
 import { NotificationTriggerService } from '../notifications/services/notification-trigger.service';
 
 @Injectable()
@@ -47,37 +49,27 @@ export class TruckVisitService {
     const page = query.page || 1;
     const pageSize = query.pageSize;
     const skip = (page - 1) * pageSize;
+    const where = buildTruckVisitListWhere(icdId, query);
+    const countWhere = buildTruckVisitListWhere(icdId, query, { includeStatus: false });
 
-    const where: Prisma.TruckVisitWhereInput = {
-      icdId,
-      ...(query.status && { status: query.status }),
-      ...(query.visitType && { visitType: query.visitType }),
-      ...(query.transporterId && { transporterId: query.transporterId }),
-      ...(query.search && {
-        OR: [
-          { visitCode: { contains: query.search.trim() } },
-          { vehiclePlate: { contains: query.search.trim() } },
-          { trailerPlate: { contains: query.search.trim() } },
-          { driverName: { contains: query.search.trim() } },
-          { driverPhone: { contains: query.search.trim() } },
-        ],
-      }),
-    };
-
-    const [total, items] = await Promise.all([
+    const [total, items, groups] = await Promise.all([
       this.prisma.truckVisit.count({ where }),
       this.prisma.truckVisit.findMany({
         where,
         skip,
         take: pageSize,
-        orderBy: { createdAt: 'desc' },
+        orderBy: buildTruckVisitListOrderBy(query),
         include: TRUCK_VISIT_LIST_INCLUDE,
       }),
+      this.prisma.truckVisit.groupBy({ by: ['status'], where: countWhere, _count: { _all: true } }),
     ]);
 
     return {
       data: items,
-      meta: getPaginationMeta(page, pageSize, total),
+      meta: {
+        ...getPaginationMeta(page, pageSize, total),
+        statusCounts: toStatusCounts(Object.values(TruckVisitStatus), groups),
+      },
     };
   }
 

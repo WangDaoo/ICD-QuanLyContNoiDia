@@ -49,7 +49,8 @@ export class EdiCodecoSnapshotService {
           },
         },
         gatePasses: {
-          orderBy: { issuedAt: 'desc' },
+          where: { status: 'USED' },
+          orderBy: { usedAt: 'desc' },
           take: 1,
         },
         locationLogs: {
@@ -114,7 +115,9 @@ export class EdiCodecoSnapshotService {
     const gatePass = visit.gatePasses[0];
 
     const vehiclePlate =
-      reception?.truckVisit?.vehiclePlate ?? gatePass?.vehiclePlate ?? null;
+      messageType === 'CODECO_GATE_IN'
+        ? reception?.truckVisit?.vehiclePlate ?? null
+        : gatePass?.vehiclePlate ?? null;
 
     const eventAt = (
       messageType === 'CODECO_GATE_IN'

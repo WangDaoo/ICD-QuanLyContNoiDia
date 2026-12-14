@@ -90,6 +90,7 @@ export class ClearingAgentService {
           name: dto.name,
 
           licenseNo: dto.licenseNo,
+          email: dto.email,
 
           active: true,
         },
@@ -104,7 +105,7 @@ export class ClearingAgentService {
   }
 
   async update(id: string, dto: UpdateClearingAgentDto) {
-    if (dto.name === undefined && dto.licenseNo === undefined) {
+    if (dto.name === undefined && dto.licenseNo === undefined && dto.email === undefined) {
       throw this.updateEmpty();
     }
 
@@ -122,6 +123,7 @@ export class ClearingAgentService {
                 name: dto.name,
               }
             : {}),
+          ...(dto.email !== undefined && { email: dto.email }),
 
           ...(dto.licenseNo !== undefined
             ? {

@@ -12,7 +12,9 @@ import { TariffPolicy } from './policies/tariff.policy';
 import { BillingCalculationService } from './services/billing-calculation.service';
 import { BillingReadinessService } from './services/billing-readiness.service';
 import { InvoiceService } from './services/invoice.service';
+import { InvoiceVoidService } from './services/invoice-void.service';
 import { PaymentService } from './services/payment.service';
+import { ProformaService } from './services/proforma.service';
 import { ServiceOrderService } from './services/service-order.service';
 import { TariffService } from './services/tariff.service';
 
@@ -33,7 +35,9 @@ import { TariffService } from './services/tariff.service';
     BillingCalculationService,
     ServiceOrderService,
     InvoiceService,
+    InvoiceVoidService,
     PaymentService,
+    ProformaService,
     BillingReadinessService,
   ],
   exports: [
@@ -41,7 +45,9 @@ import { TariffService } from './services/tariff.service';
     BillingCalculationService,
     ServiceOrderService,
     InvoiceService,
+    InvoiceVoidService,
     PaymentService,
+    ProformaService,
     BillingReadinessService,
     BillableQuantityCalculator,
   ],

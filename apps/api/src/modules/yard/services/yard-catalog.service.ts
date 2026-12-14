@@ -15,10 +15,15 @@ import type { QueryYardSlotsDto } from '../dto/query-yard-slots.dto';
 import type { UpdateYardBlockDto } from '../dto/update-yard-block.dto';
 import type { UpdateYardSlotDto } from '../dto/update-yard-slot.dto';
 import { buildYardSlotCode } from '../utils/yard-slot-code.util';
+import { YardFootprintService } from './yard-footprint.service';
+import { buildOccupancyMap, type SpanIssue } from '../utils/yard-footprint.util';
 
 @Injectable()
 export class YardCatalogService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly footprintService: YardFootprintService,
+  ) {}
 
   async findBlocks(actor: AuthenticatedUser) {
     return this.prisma.yardBlock.findMany({
@@ -182,9 +187,42 @@ export class YardCatalogService {
       }),
     ]);
 
+    // Tính occupancy trên toàn bộ block có trong trang (không chỉ trang)
+    const pageBlockIds = [...new Set(slots.map((s) => s.yardBlockId))];
+    const { slots: fpSlots, placements } = pageBlockIds.length > 0
+      ? await this.footprintService.loadSnapshot(this.prisma, actor.icdId, pageBlockIds)
+      : { slots: [], placements: [] };
+    const occupancy = buildOccupancyMap(fpSlots, placements);
+
     return {
       data: slots.map((slot) => {
-        const currentLocation = slot.locationLogs[0] ?? null;
+        const occupants = occupancy.occupantsBySlotId.get(slot.id) ?? [];
+        const coveredOccupant = occupants.find((o) => o.role === 'COVERED') ?? null;
+        const spanIssue = occupancy.spanIssueBySlotId.get(slot.id) ?? null;
+
+        const currentLog = slot.locationLogs[0] ?? null;
+        // currentContainer lấy từ log đang hoạt động của chính ô này (ô neo). Ô bị phủ không có log → null.
+        const currentContainer = currentLog
+          ? {
+              containerVisitId: currentLog.containerVisitId,
+              containerNumber: currentLog.containerVisit.container.containerNumber,
+              containerSize: currentLog.containerVisit.container.size,
+              startedAt: currentLog.startedAt,
+            }
+          : null;
+
+        // coveredBy: thông tin về container ở anchor bay trước
+        const coveredBy = coveredOccupant
+          ? {
+              containerVisitId: coveredOccupant.containerVisitId,
+              containerNumber: coveredOccupant.containerNumber,
+              containerSize: coveredOccupant.containerSize,
+              anchorSlotId: coveredOccupant.anchorSlotId,
+              anchorSlotCode: fpSlots.find((s) => s.id === coveredOccupant.anchorSlotId)?.slotCode ?? null,
+            }
+          : null;
+
+        const isOccupied = currentLog !== null || occupants.length > 0;
 
         return {
           id: slot.id,
@@ -197,19 +235,14 @@ export class YardCatalogService {
           reeferPower: slot.reeferPower,
           maxWeight: slot.maxWeight?.toString() ?? null,
           operational: slot.operational,
-          status:
-            !slot.yardBlock.operational || !slot.operational
-              ? 'MAINTENANCE'
-              : currentLocation
-                ? 'OCCUPIED'
-                : 'AVAILABLE',
-          currentContainer: currentLocation
-            ? {
-                containerVisitId: currentLocation.containerVisitId,
-                containerNumber: currentLocation.containerVisit.container.containerNumber,
-                startedAt: currentLocation.startedAt,
-              }
-            : null,
+          status: (!slot.yardBlock.operational || !slot.operational)
+            ? 'MAINTENANCE'
+            : isOccupied
+              ? 'OCCUPIED'
+              : 'AVAILABLE',
+          currentContainer,
+          coveredBy,
+          spanIssue: spanIssue as SpanIssue | null,
         };
       }),
       meta: {

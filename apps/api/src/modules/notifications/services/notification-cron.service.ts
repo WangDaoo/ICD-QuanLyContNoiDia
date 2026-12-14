@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { ROLE_CODES } from '../../../common/constants/role-codes.constants';
+import { countStorageDays, resolveStoragePolicy, STORAGE_SETTING_KEYS } from '../../billing/policies/storage-billing.policy';
 import { PrismaService } from '../../../database/prisma.service';
 import {
   ContainerVisitStatus,
@@ -95,45 +97,51 @@ export class NotificationCronService {
   async handleFreeStorageExpiringCheck() {
     try {
       const now = new Date();
-      const today = now.toISOString().slice(0, 10);
-
-      // Look for containers in yard for > 5 days without billing
-      const thresholdDate = new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000);
-
-      const candidateVisits = await this.prisma.containerVisit.findMany({
-        where: {
-          state: {
-            in: [ContainerVisitStatus.IN_YARD, ContainerVisitStatus.GATE_PASS_ISSUED],
-          },
-          gateInAt: {
-            lte: thresholdDate,
-          },
-        },
-        include: {
-          container: true,
-        },
-        take: 100,
+      const sites = await this.prisma.icdSite.findMany({
+        where: { active: true },
+        select: { id: true, settings: { where: { key: { in: STORAGE_SETTING_KEYS } }, select: { key: true, value: true } } },
       });
-
-      for (const visit of candidateVisits) {
-        const dedupeKey = `FREE_STORAGE_EXPIRING:${visit.id}:${today}`;
-        const containerNo = visit.container?.containerNumber || 'Unknown';
-
-        await this.triggerService.emitNotification({
-          type: NotificationType.FREE_STORAGE_EXPIRING,
-          icdId: visit.icdId,
-          title: `Free Storage Expiring Warning: ${containerNo}`,
-          body: `Container ${containerNo} has been in yard since ${visit.gateInAt?.toISOString().slice(0, 10)}. Free storage period is nearing expiry.`,
-          deepLink: `/containers/${visit.id}`,
-          sourceType: 'ContainerVisit',
-          sourceId: visit.id,
-          dedupeKey,
-          dataJson: {
-            containerVisitId: visit.id,
-            containerNo,
-            gateInAt: visit.gateInAt,
-          },
+      for (const site of sites) {
+        const recipients = await this.prisma.user.findMany({
+          where: { icdId: site.id, active: true, roles: { some: {
+            role: { active: true, code: { in: [ROLE_CODES.OPERATOR, ROLE_CODES.MANAGER] } },
+          } } },
+          select: { id: true },
         });
+        if (!recipients.length) continue;
+        let afterId: string | undefined;
+        while (true) {
+          const visits = await this.prisma.containerVisit.findMany({
+            where: {
+              icdId: site.id,
+              state: { in: [ContainerVisitStatus.IN_YARD, ContainerVisitStatus.GATE_PASS_ISSUED] },
+              gateInAt: { lte: now },
+              ...(afterId && { id: { gt: afterId } }),
+            },
+            select: { id: true, gateInAt: true, category: true, container: { select: { type: true, containerNumber: true } } },
+            orderBy: { id: 'asc' }, take: 100,
+          });
+          for (const visit of visits) {
+            if (!visit.gateInAt) continue;
+            const policy = resolveStoragePolicy(site.settings, visit.category, visit.container.type);
+            const elapsed = countStorageDays(visit.gateInAt, now, policy.storageDayBasis);
+            const daysRemaining = policy.freeStorageDays - elapsed;
+            if (policy.freeStorageDays === 0 || daysRemaining < 0 || daysRemaining > 1) continue;
+            const containerNo = visit.container.containerNumber;
+            for (const recipient of recipients) {
+              await this.triggerService.emitNotification({
+                type: NotificationType.FREE_STORAGE_EXPIRING, icdId: site.id, recipientUserId: recipient.id,
+                title: `Sắp hết hạn miễn lưu bãi: ${containerNo}`,
+                body: daysRemaining ? `Container ${containerNo} còn 1 ngày miễn lưu bãi.` : `Container ${containerNo} đã đến ngày miễn lưu bãi cuối cùng.`,
+                deepLink: `/containers/${visit.id}`, sourceType: 'ContainerVisit', sourceId: visit.id,
+                dedupeKey: `FREE_STORAGE_EXPIRING:${visit.id}:${policy.freeStorageDays}:${daysRemaining}:USER:${recipient.id}`,
+                dataJson: { containerVisitId: visit.id, containerNo, daysRemaining },
+              });
+            }
+          }
+          if (visits.length < 100) break;
+          afterId = visits[visits.length - 1]!.id;
+        }
       }
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);

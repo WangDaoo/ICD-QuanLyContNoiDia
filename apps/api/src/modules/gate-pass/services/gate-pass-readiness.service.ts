@@ -1,10 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PERMISSION_CODES } from '../../../common/constants/permission-codes.constants';
-import { ContainerVisitStatus, Prisma } from '../../../generated/prisma/client';
+import { CheckpointStage, ContainerVisitStatus, Prisma } from '../../../generated/prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import { AuthenticatedUser } from '../../../common/types/authenticated-user.types';
 import { BillingReadinessService } from '../../billing/services/billing-readiness.service';
 import { OperationalHoldReadService } from '../../operational-holds/services/operational-hold-read.service';
+import { CHECKPOINT_CODES } from '../../workflow/constants/checkpoint-codes.constants';
+import { CheckpointService } from '../../workflow/services/checkpoint.service';
+import type { CheckpointEvaluation, CheckpointResult } from '../../workflow/types/checkpoint.types';
 import { YardReadinessService } from '../../yard/services/yard-readiness.service';
 import {
   GATE_PASS_BLOCKER_CODES,
@@ -13,6 +16,18 @@ import {
 import { GATE_PASS_ERROR_CODES } from '../constants/gate-pass-error-codes.constants';
 
 export type GatePassReadinessMode = 'ISSUE' | 'GATE_OUT';
+
+export interface GatePassReadinessOptions {
+  /** Kết quả chốt GATE_PASS mà caller đã có (vd. từ `verifyInTx`); có thì không đánh giá lại. */
+  checkpointEvaluation?: CheckpointEvaluation;
+}
+
+/** Chốt GATE_PASS không đạt → blocker tương ứng của readiness. */
+const CHECKPOINT_BLOCKERS: Partial<Record<string, GatePassBlockerCode>> = {
+  [CHECKPOINT_CODES.REPAIR_PENDING]: GATE_PASS_BLOCKER_CODES.REPAIR_PENDING,
+  [CHECKPOINT_CODES.RELEASE_ORDER_MISSING]: GATE_PASS_BLOCKER_CODES.RELEASE_ORDER_MISSING,
+  [CHECKPOINT_CODES.OUTBOUND_APPOINTMENT_MISSING]: GATE_PASS_BLOCKER_CODES.OUTBOUND_APPOINTMENT_MISSING,
+};
 
 export interface GatePassReadinessResult {
   containerVisitId: string;
@@ -53,6 +68,8 @@ export interface GatePassReadinessResult {
       unbilledServicesCount: number;
       billingConfigMissing: boolean;
     };
+    /** Kết quả chốt GATE_PASS (chỉ mode ISSUE); rỗng nếu không đánh giá. */
+    checkpoints: CheckpointResult[];
   };
 }
 
@@ -63,6 +80,7 @@ export class GatePassReadinessService {
     private readonly yardReadinessService: YardReadinessService,
     private readonly operationalHoldReadService: OperationalHoldReadService,
     private readonly billingReadinessService: BillingReadinessService,
+    @Optional() private readonly checkpointService?: CheckpointService,
   ) {}
 
   async checkWithDb(
@@ -79,6 +97,7 @@ export class GatePassReadinessService {
       email: 'system@icd.local',
       roleCodes: [],
       permissionCodes: [],
+      consigneeId: null,
     };
     return this.evaluateReadiness(visitId, actor, mode, tx);
   }
@@ -88,6 +107,7 @@ export class GatePassReadinessService {
     actor: AuthenticatedUser,
     mode: GatePassReadinessMode = 'ISSUE',
     clientTx?: Prisma.TransactionClient,
+    options: GatePassReadinessOptions = {},
   ): Promise<GatePassReadinessResult> {
     const db = clientTx ?? this.prisma;
 
@@ -165,6 +185,16 @@ export class GatePassReadinessService {
       blockers.push(GATE_PASS_BLOCKER_CODES.UNBILLED_SERVICES);
     }
 
+    // 7. Chốt kiểm soát GATE_PASS (luồng ContPark) — chỉ khi phát hành
+    const checkpoints =
+      mode === 'ISSUE'
+        ? await this.evaluateCheckpoints(db as Prisma.TransactionClient, visit.id, actor, options)
+        : [];
+    for (const result of checkpoints) {
+      const blocker = result.status === 'FAIL' ? CHECKPOINT_BLOCKERS[result.code] : undefined;
+      if (blocker) blockers.push(blocker);
+    }
+
     const uniqueBlockers = Array.from(new Set(blockers));
     const isReady = uniqueBlockers.length === 0;
     const canReadBilling = actor.permissionCodes.some(permission =>
@@ -191,7 +221,24 @@ export class GatePassReadinessService {
         inspectionHoldCount: yardData.inspectionHoldCount,
         activeHolds,
         billing: billingDetails,
+        checkpoints,
       },
     };
+  }
+
+  private async evaluateCheckpoints(
+    db: Prisma.TransactionClient,
+    visitId: string,
+    actor: AuthenticatedUser,
+    options: GatePassReadinessOptions,
+  ): Promise<CheckpointResult[]> {
+    if (options.checkpointEvaluation) return options.checkpointEvaluation.results;
+    if (!this.checkpointService) return [];
+    const evaluation = await this.checkpointService.evaluate(db, CheckpointStage.GATE_PASS, {
+      icdId: actor.icdId,
+      containerVisitId: visitId,
+      now: new Date(),
+    });
+    return evaluation.results;
   }
 }

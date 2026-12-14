@@ -1,6 +1,12 @@
 import { Injectable } from '@nestjs/common';
 
 import { PrismaService } from '../../../database/prisma.service';
+import {
+  buildOccupancyMap,
+  countOccupiedSlots,
+  type ActivePlacement,
+  type FootprintContainerSize,
+} from '../../yard/utils/yard-footprint.util';
 import type { YardInventoryEodDto } from '../dto/yard-inventory-eod.dto';
 import { ReportTimeService } from './report-time.service';
 
@@ -71,10 +77,10 @@ export class YardInventoryReportService {
       const blockCode = location.yardSlot.yardBlock.blockCode;
       const containerType = String(location.containerVisit.container.type);
 
-      byBlock.set(blockCode, (byBlock.get(blockCode) ?? 0) + 1);
+      byBlock.set(blockCode, (byBlock.get(blockCode) ?? 0) + 1); // số container, không phải số ô
       byContainerType.set(
         containerType,
-        (byContainerType.get(containerType) ?? 0) + 1,
+        (byContainerType.get(containerType) ?? 0) + 1, // số container, không phải số ô
       );
     }
 
@@ -88,15 +94,41 @@ export class YardInventoryReportService {
       },
     });
 
+    // Giới hạn truy vấn vào các block đang có container — partner bay luôn trong cùng block với anchor.
+    const blockIds = [...new Set(locations.map((loc) => loc.yardSlot.yardBlockId))];
+    const footprintSlots = blockIds.length > 0
+      ? await this.prisma.yardSlot.findMany({
+          where: { yardBlockId: { in: blockIds } },
+          select: {
+            id: true,
+            yardBlockId: true,
+            rowNo: true,
+            bayNo: true,
+            tierNo: true,
+            slotCode: true,
+            operational: true,
+            supportedContainerType: true,
+          },
+        })
+      : [];
+    const placements: ActivePlacement[] = locations.map((location) => ({
+      containerVisitId: location.containerVisitId,
+      containerNumber: location.containerVisit.container.containerNumber,
+      containerSize: location.containerVisit.container.size as FootprintContainerSize,
+      yardSlotId: location.yardSlot.id,
+    }));
+    // Số Ô đang bị chiếm (ô neo + ô bị 40/45ft phủ), không phải số container.
+    const occupiedSlotCount = countOccupiedSlots(buildOccupancyMap(footprintSlots, placements));
+
     return {
       generatedAt: new Date(),
       summary: {
-        occupiedSlots: locations.length,
+        occupiedSlots: occupiedSlotCount,
         operationalSlots: operationalSlotCount,
-        availableSlots: Math.max(0, operationalSlotCount - locations.length),
+        availableSlots: Math.max(0, operationalSlotCount - occupiedSlotCount),
         occupancyRate:
           operationalSlotCount > 0
-            ? Number((locations.length / operationalSlotCount).toFixed(4))
+            ? Number((occupiedSlotCount / operationalSlotCount).toFixed(4))
             : 0,
       },
       byBlock: [...byBlock.entries()].map(([blockCode, count]) => ({

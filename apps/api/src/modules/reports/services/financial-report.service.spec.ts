@@ -13,6 +13,7 @@ describe('FinancialReportService', () => {
     paymentAllocation: {
       findMany: jest.fn(),
     },
+    icdSetting: {findUnique: jest.fn().mockResolvedValue(null)},
     invoice: {
       findMany: jest.fn(),
     },

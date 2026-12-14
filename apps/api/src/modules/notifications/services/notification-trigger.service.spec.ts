@@ -1,8 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { NotificationTriggerService } from './notification-trigger.service';
 import { PrismaService } from '../../../database/prisma.service';
-import { InvoicePdfService } from './invoice-pdf.service';
-import { SmtpEmailProvider } from '../providers/smtp-email.provider';
 import {
   NotificationDevicePlatform,
   NotificationType,
@@ -11,6 +9,7 @@ import {
 describe('NotificationTriggerService', () => {
   let service: NotificationTriggerService;
   let prisma: {
+    $transaction: jest.Mock;
     notification: {
       findUnique: jest.Mock;
       create: jest.Mock;
@@ -22,15 +21,9 @@ describe('NotificationTriggerService', () => {
       findMany: jest.Mock;
     };
   };
-  let invoicePdfService: {
-    generateInvoicePdf: jest.Mock;
-  };
-  let smtpEmailProvider: {
-    sendEmail: jest.Mock;
-  };
-
   beforeEach(async () => {
     prisma = {
+      $transaction: jest.fn(cb => cb(prisma)),
       notification: {
         findUnique: jest.fn(),
         create: jest.fn(),
@@ -43,20 +36,10 @@ describe('NotificationTriggerService', () => {
       },
     };
 
-    invoicePdfService = {
-      generateInvoicePdf: jest.fn(),
-    };
-
-    smtpEmailProvider = {
-      sendEmail: jest.fn(),
-    };
-
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         NotificationTriggerService,
         { provide: PrismaService, useValue: prisma },
-        { provide: InvoicePdfService, useValue: invoicePdfService },
-        { provide: SmtpEmailProvider, useValue: smtpEmailProvider },
       ],
     }).compile();
 

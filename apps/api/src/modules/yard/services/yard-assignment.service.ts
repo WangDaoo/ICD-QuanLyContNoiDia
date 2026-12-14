@@ -1,14 +1,17 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, YardLocationSource } from '../../../generated/prisma/client';
+import { Prisma, WorkInstructionType, YardLocationSource } from '../../../generated/prisma/client';
 import type { AuthenticatedUser } from '../../../common/types/authenticated-user.types';
 import { PrismaService } from '../../../database/prisma.service';
 import { CONTAINER_EVENT_TYPES } from '../../containers/constants/container-event-types.constants';
 import { ContainerEventService } from '../../containers/services/container-event.service';
+import { WorkInstructionService } from '../../work-instructions/services/work-instruction.service';
 import { YARD_ERROR_CODES } from '../constants/yard-error-codes.constants';
 import type { AssignYardSlotDto } from '../dto/assign-yard-slot.dto';
 import { YardAssignmentPolicy } from '../policies/yard-assignment.policy';
 import { YardLocationService } from './yard-location.service';
 import { YardRecommendationService } from '../recommendation/yard-recommendation.service';
+import { YardFootprintService } from './yard-footprint.service';
+import { buildOccupancyMap, checkFootprint, footprintLockSlotIds, type FootprintContainerSize, type FootprintSlot } from '../utils/yard-footprint.util';
 
 type YardDatabaseClient = Pick<
   Prisma.TransactionClient,
@@ -23,6 +26,8 @@ export class YardAssignmentService {
     private readonly locationService: YardLocationService,
     private readonly containerEventService: ContainerEventService,
     private readonly recommendationService: YardRecommendationService,
+    private readonly workInstructionService: WorkInstructionService,
+    private readonly footprintService: YardFootprintService,
   ) {}
 
   /**
@@ -45,39 +50,33 @@ export class YardAssignmentService {
     ]);
 
     const activeLocation = await this.prisma.containerLocationLog.findFirst({
-      where: {
-        containerVisitId: visitId,
-        endedAt: null,
-      },
-      select: {
-        id: true,
-      },
+      where: { containerVisitId: visitId, endedAt: null },
+      select: { id: true },
     });
 
-    const slotOccupancy = await this.prisma.containerLocationLog.findFirst({
-      where: {
-        yardSlotId,
-        endedAt: null,
-      },
-      select: {
-        id: true,
-        containerVisitId: true,
-      },
+    const { slots, placements } = await this.footprintService.loadSnapshot(this.prisma, actor.icdId, [slot.yardBlockId]);
+    const occupancy = buildOccupancyMap(slots, placements);
+    const footprintResult = checkFootprint({
+      target: slot,
+      containerSize: context.container.size as FootprintContainerSize,
+      containerType: String(context.container.type),
+      slots,
+      occupancy,
+      ignoreVisitId: visitId,
     });
-
-    const containerTypeStr = String(context.container.type);
 
     const result = this.assignmentPolicy.checkAssignment({
       visitState: context.state,
-      containerType: containerTypeStr,
+      containerType: String(context.container.type),
       grossWeight: this.getEffectiveWeight(context),
       hasActiveLocation: activeLocation !== null,
       blockOperational: slot.yardBlock.operational,
       slotOperational: slot.operational,
-      slotOccupied: slotOccupancy !== null,
+      slotOccupied: false, // footprint sẽ đảm nhiệm kiểm tra occupied
       supportedContainerType: slot.supportedContainerType,
       reeferPower: slot.reeferPower,
       maxWeight: slot.maxWeight ? Number(slot.maxWeight) : null,
+      footprint: footprintResult,
     });
 
     return {
@@ -111,50 +110,61 @@ export class YardAssignmentService {
 
       const context = await this.getVisitContextOrThrow(tx, visitId, actor.icdId);
 
-      /**
-       * Lock Yard Slot + Block.
-       * Chống hai container đồng thời chiếm cùng một slot.
-       */
-      await tx.$queryRaw(
-        Prisma.sql`
-          SELECT ys.id
-          FROM yard_slot ys
-          INNER JOIN yard_block yb
-            ON yb.id = ys.yard_block_id
-          WHERE ys.id = ${dto.yardSlotId}
-            AND yb.icd_id = ${actor.icdId}
-          FOR UPDATE
-        `,
-      );
+      // Đọc hình học ô đích (chưa khoá) để tính tập ô cần khoá.
+      // Hình học ô (block/row/bay/tier) không đổi trong giao dịch.
+      const slotRef: FootprintSlot | null = await tx.yardSlot.findFirst({
+        where: { id: dto.yardSlotId, yardBlock: { icdId: actor.icdId } },
+        select: {
+          id: true,
+          yardBlockId: true,
+          rowNo: true,
+          bayNo: true,
+          tierNo: true,
+          slotCode: true,
+          operational: true,
+          supportedContainerType: true,
+        },
+      });
+      if (!slotRef) {
+        throw new NotFoundException({
+          code: YARD_ERROR_CODES.SLOT_NOT_FOUND,
+          message: 'Không tìm thấy Yard Slot.',
+        });
+      }
+      const containerSize = context.container.size as FootprintContainerSize;
+      const geometry = await this.footprintService.loadSnapshot(tx, actor.icdId, [slotRef.yardBlockId]);
+      const geometryTarget = geometry.slots.find((s) => s.id === dto.yardSlotId) ?? slotRef;
+      const lockIds = footprintLockSlotIds(geometryTarget, containerSize, geometry.slots);
+      await this.footprintService.lockSlots(tx, actor.icdId, lockIds);
 
+      // Đọc lại slot sau khi khoá để đảm bảo dữ liệu chính sách là nhất quán.
       const slot = await this.getSlotOrThrow(tx, dto.yardSlotId, actor.icdId);
 
       const activeLocation = await this.locationService.findCurrentForVisit(tx, visitId);
 
-      const slotOccupancy = await tx.containerLocationLog.findFirst({
-        where: {
-          yardSlotId: slot.id,
-          endedAt: null,
-        },
-        select: {
-          id: true,
-          containerVisitId: true,
-        },
+      const { slots: blockSlots, placements } = await this.footprintService.loadSnapshot(tx, actor.icdId, [slot.yardBlockId]);
+      const occupancy = buildOccupancyMap(blockSlots, placements);
+      const footprintResult = checkFootprint({
+        target: slot,
+        containerSize: context.container.size as FootprintContainerSize,
+        containerType: String(context.container.type),
+        slots: blockSlots,
+        occupancy,
+        ignoreVisitId: visitId,
       });
-
-      const containerTypeStr = String(context.container.type);
 
       const checkResult = this.assignmentPolicy.checkAssignment({
         visitState: context.state,
-        containerType: containerTypeStr,
+        containerType: String(context.container.type),
         grossWeight: this.getEffectiveWeight(context),
         hasActiveLocation: activeLocation !== null,
         blockOperational: slot.yardBlock.operational,
         slotOperational: slot.operational,
-        slotOccupied: slotOccupancy !== null,
+        slotOccupied: false,
         supportedContainerType: slot.supportedContainerType,
         reeferPower: slot.reeferPower,
         maxWeight: slot.maxWeight ? Number(slot.maxWeight) : null,
+        footprint: footprintResult,
       });
 
       /**
@@ -203,6 +213,14 @@ export class YardAssignmentService {
           recommendationId: dto.recommendationId ?? null,
         },
       });
+
+      // Spec §8.1: container đã vào slot → WI MOVE (vào bãi) hoàn tất
+      await this.workInstructionService.closeOpenInstructions(
+        tx,
+        visitId,
+        WorkInstructionType.MOVE,
+        actor.id,
+      );
 
       return location.id;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
@@ -263,6 +281,7 @@ export class YardAssignmentService {
           select: {
             containerNumber: true,
             type: true,
+            size: true,
           },
         },
         reception: {

@@ -33,6 +33,7 @@ describe('Transport handover query controllers', () => {
     roleCodes: ['ADMIN'],
     icdId: 'icd-1',
     permissionCodes: ['handover.read'],
+    consigneeId: null,
   } satisfies AuthenticatedUser;
 
   beforeEach(async () => {
@@ -104,6 +105,11 @@ describe('Transport handover query controllers', () => {
       data: [{ id: 'pc-1', partnerCode: 'PARTNER_A', partnerName: 'Đối tác A' }],
     });
     expect(partnerClientService.listActiveOptions).toHaveBeenCalled();
+  });
+
+  it('requires handover.dispute to recover a failed delivery', () => {
+    expect(Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, TransportHandoverController.prototype.recover))
+      .toEqual([PERMISSION_CODES.HANDOVER_DISPUTE]);
   });
 
   it('getPartnerClientOptions is guarded by HANDOVER_CREATE permission', () => {

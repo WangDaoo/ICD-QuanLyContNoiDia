@@ -30,8 +30,10 @@ export class TransportHandoverReviewService {
         partnerApiClient: true,
         warehouse: true,
         confirmations: {
+          where: { confirmationType: 'WAREHOUSE_RECEIVED' },
           orderBy: { createdAt: 'desc' },
           take: 1,
+          select: { id: true },
         },
       },
     });
@@ -43,6 +45,10 @@ export class TransportHandoverReviewService {
     }
 
     const issues: string[] = [];
+
+    if ((handover.status === 'PARTNER_CONFIRMED' || handover.status === 'DISPUTED') && !handover.confirmations.length) {
+      issues.push('Cần biên nhận giao hàng tại kho trước khi ICD nghiệm thu.');
+    }
 
     if (handover.containerVisit.state !== ContainerVisitStatus.EXITED) {
       issues.push(

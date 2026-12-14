@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { getEdiDeliveryTimeoutMs } from './edi-delivery-timeout';
 
 import {
   EdiDeliveryInput,
@@ -20,7 +21,7 @@ export class EdiHttpsTransport implements EdiTransportClient {
     }
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    const timeout = setTimeout(() => controller.abort(), getEdiDeliveryTimeoutMs(timeoutMs));
 
     try {
       const response = await fetch(partnerTarget, {

@@ -38,6 +38,7 @@ describe('HandoverService', () => {
     roleCodes: ['ADMIN'],
     icdId: 'ICD01',
     permissionCodes: ['handover.confirm', 'handover.dispute'],
+    consigneeId: null,
   };
 
   beforeEach(async () => {
@@ -74,9 +75,50 @@ describe('HandoverService', () => {
     service = module.get<HandoverService>(HandoverService);
   });
 
+  describe('recover', () => {
+    it.each([
+      ['RETRY', 'IN_TRANSIT'],
+      ['CANCEL', 'CANCELLED'],
+    ] as const)('records %s with the original failure and operator reason', async (action, status) => {
+      const tx = {
+        $queryRaw: jest.fn(),
+        transportHandover: {
+          findFirst: jest.fn().mockResolvedValue({ status: 'DELIVERY_FAILED', version: 3 }),
+          update: jest.fn().mockResolvedValue({ status, version: 4 }),
+        },
+      };
+      prisma.$transaction.mockImplementation((cb) => cb(tx));
+      await service.recover('handover-1', { action, note: 'Kho đã phản hồi' }, mockActor);
+      expect(tx.transportHandover.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+        where: { id: 'handover-1', containerVisit: { icdId: mockActor.icdId } },
+      }));
+      expect(tx.transportHandover.update).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ status, version: { increment: 1 } }),
+      }));
+      expect(auditService.record).toHaveBeenCalledWith(expect.objectContaining({
+        actorUserId: mockActor.id, reason: 'Kho đã phản hồi',
+        oldData: { status: 'DELIVERY_FAILED', version: 3 },
+        newData: { status, version: 4 },
+      }), tx);
+    });
+    it.each([['CANCELLED', 'RETRY'], ['COMPLETED', 'CANCEL'], ['IN_TRANSIT', 'RETRY']] as const)(
+      'rejects %s + %s before any write', async (status, action) => {
+        const tx = { $queryRaw: jest.fn(), transportHandover: {
+          findFirst: jest.fn().mockResolvedValue({ status, version: 4 }), update: jest.fn(),
+        } };
+        prisma.$transaction.mockImplementation(cb => cb(tx));
+        await expect(service.recover('handover-1', { action, note: 'Retry request' }, mockActor))
+          .rejects.toThrow(ConflictException);
+        expect(tx.transportHandover.update).not.toHaveBeenCalled();
+        expect(auditService.record).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe('create', () => {
     it('creates a new DRAFT handover for EXITED container visit', async () => {
       const mockTx = {
+        $queryRaw: jest.fn(),
         containerVisit: {
           findFirst: jest.fn().mockResolvedValue({
             id: 'visit-1',
@@ -128,6 +170,7 @@ describe('HandoverService', () => {
 
     it('rejects handover creation if container visit is not EXITED', async () => {
       const mockTx = {
+        $queryRaw: jest.fn(),
         containerVisit: {
           findFirst: jest.fn().mockResolvedValue({
             id: 'visit-1',
@@ -155,6 +198,7 @@ describe('HandoverService', () => {
 
     it('rejects handover creation if container visit already has active handover', async () => {
       const mockTx = {
+        $queryRaw: jest.fn(),
         containerVisit: {
           findFirst: jest.fn().mockResolvedValue({
             id: 'visit-1',
@@ -191,6 +235,7 @@ describe('HandoverService', () => {
   describe('publish', () => {
     it('publishes handover from DRAFT to READY_FOR_HANDOVER', async () => {
       const mockTx = {
+        $queryRaw: jest.fn(),
         transportHandover: {
           findUnique: jest.fn().mockResolvedValue({
             id: 'handover-1',
@@ -213,6 +258,7 @@ describe('HandoverService', () => {
 
     it('throws NotFoundException if handover does not exist', async () => {
       const mockTx = {
+        $queryRaw: jest.fn(),
         transportHandover: {
           findUnique: jest.fn().mockResolvedValue(null),
         },

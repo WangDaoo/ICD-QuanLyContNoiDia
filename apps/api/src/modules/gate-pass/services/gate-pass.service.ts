@@ -5,19 +5,23 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
+import { settingNumber } from '../../settings/operational-settings';
 import { randomUUID } from 'node:crypto';
 import * as crypto from 'crypto';
-import { ContainerVisitStatus, GatePassStatus, Prisma } from '../../../generated/prisma/client';
+import { CheckpointStage, ContainerVisitStatus, GatePassStatus, Prisma, WorkInstructionType } from '../../../generated/prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import type { AuthenticatedUser } from '../../../common/types/authenticated-user.types';
 import { CONTAINER_EVENT_TYPES } from '../../containers/constants/container-event-types.constants';
 import { ContainerEventService } from '../../containers/services/container-event.service';
 import { ContainerVisitTransitionService } from '../../containers/services/container-visit-transition.service';
+import { WorkInstructionService } from '../../work-instructions/services/work-instruction.service';
 import { GATE_PASS_ERROR_CODES } from '../constants/gate-pass-error-codes.constants';
 import { CancelGatePassDto } from '../dto/cancel-gate-pass.dto';
 import { IssueGatePassDto } from '../dto/issue-gate-pass.dto';
 import { GatePassReadinessService } from './gate-pass-readiness.service';
 import { GatePassTokenService } from './gate-pass-token.service';
+import { CheckpointService } from '../../workflow/services/checkpoint.service';
+import type { CheckpointContext } from '../../workflow/types/checkpoint.types';
 
 @Injectable()
 export class GatePassService {
@@ -27,9 +31,14 @@ export class GatePassService {
     private readonly transitionService: ContainerVisitTransitionService,
     private readonly eventService: ContainerEventService,
     private readonly gatePassTokenService: GatePassTokenService,
+    private readonly checkpointService: CheckpointService,
+    private readonly workInstructionService: WorkInstructionService,
   ) {}
 
   async issue(visitId: string, dto: IssueGatePassDto, actor: AuthenticatedUser) {
+    const checkpointCtx: CheckpointContext = { icdId: actor.icdId, containerVisitId: visitId, now: new Date() };
+    await this.checkpointService.assertPassable(CheckpointStage.GATE_PASS, checkpointCtx, actor);
+
     const { gatePassId, rawQrToken } = await this.prisma.$transaction(
       async (tx: Prisma.TransactionClient) => {
         await tx.$queryRaw(
@@ -106,12 +115,17 @@ export class GatePassService {
           }
         }
 
-        // 2. Validate Gate Pass readiness
+        // 2. Chốt GATE_PASS pha 2 (chỉ khi visit đủ điều kiện) + validate Gate Pass readiness
+        const checkpointEvaluation =
+          visit.state === ContainerVisitStatus.IN_YARD
+            ? await this.checkpointService.verifyInTx(tx, CheckpointStage.GATE_PASS, checkpointCtx, actor)
+            : undefined;
         const readiness = await this.readinessService.evaluateReadiness(
           visit.id,
           actor,
           'ISSUE',
           tx,
+          checkpointEvaluation ? { checkpointEvaluation } : {},
         );
 
         if (!readiness.isReady) {
@@ -129,7 +143,8 @@ export class GatePassService {
         const code = `GP-${timestamp}-${randomPart}`;
 
         const gatePassId = randomUUID();
-        const ttlHours = dto.ttlHours ?? 24;
+        const ttlHours = dto.ttlHours ?? settingNumber('GATE_PASS_TTL_HOURS',
+          (await tx.icdSetting.findUnique({ where: {icdId_key: {icdId: actor.icdId, key: 'GATE_PASS_TTL_HOURS'}}, select: {value: true} }))?.value);
         const expiresAt = new Date(now.getTime() + ttlHours * 3600 * 1000);
 
         const qrToken = this.gatePassTokenService.create({
@@ -175,6 +190,15 @@ export class GatePassService {
             issuedAt: gatePass.issuedAt.toISOString(),
             expiresAt: gatePass.expiresAt.toISOString(),
           },
+        });
+
+        // 7. Spec §8.1: WI MOVE đưa container ra cổng (idempotent nếu đã có MOVE đang mở)
+        await this.workInstructionService.openSystemInstruction(tx, {
+          siteId: actor.icdId,
+          containerVisitId: visit.id,
+          wiType: WorkInstructionType.MOVE,
+          notes: `Di chuyển ra cổng theo Gate Pass ${gatePass.code}`,
+          actorId: actor.id,
         });
 
         return {
@@ -280,6 +304,14 @@ export class GatePassService {
           cancelledAt: now.toISOString(),
         },
       });
+
+      // Spec §8.1: Gate Pass bị huỷ → WI MOVE ra cổng không còn ý nghĩa
+      await this.workInstructionService.cancelOpenInstructions(
+        tx,
+        gatePass.containerVisitId,
+        WorkInstructionType.MOVE,
+        actor.id,
+      );
     });
 
     return this.findById(gatePassId, actor.icdId);

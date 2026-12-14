@@ -40,6 +40,7 @@ describe('EdiAlertService', () => {
     email: 'test@example.com',
     roleCodes: ['OPERATIONS'],
     permissionCodes: [],
+    consigneeId: null,
   };
 
   beforeEach(() => {

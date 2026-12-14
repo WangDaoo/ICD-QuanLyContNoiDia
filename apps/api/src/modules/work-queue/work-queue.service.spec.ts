@@ -17,6 +17,7 @@ describe('WorkQueueService yard projections', () => {
       bookingType,
     };
     const prisma = {
+      icdSetting: { findUnique: jest.fn().mockResolvedValue(null) },
       yardMovement: { findMany: jest.fn().mockResolvedValue([row]) },
       containerInspection: { findMany: jest.fn().mockResolvedValue([row]) },
       inYardBooking: { findMany: jest.fn().mockResolvedValue([row]) },
@@ -48,6 +49,7 @@ describe('WorkQueueService yard projections', () => {
       });
       expect(queue.data).toEqual([
         expect.objectContaining({
+          assignedRoles: ['OPERATOR','YARD_STAFF'],
           entityType: 'IN_YARD_BOOKING',
           entityId: 'op-1',
           title: `${title}: ${visit.container.containerNumber}`,
@@ -108,6 +110,25 @@ describe('WorkQueueService yard projections', () => {
     },
   );
 
+  it('sorts eligible tasks beyond the old source limit before paging with stable ties', async () => {
+    const { prisma, service, actor } = setup(['yard.booking']);
+    const records = Array.from({ length: 262 }, (_, i) => ({
+      id: String(1000 + i), containerVisitId: visit.id, containerVisit: visit, status: 'PENDING',
+      createdAt: now, scheduledAt: new Date(now.getTime() + (i === 261 ? -86_400_000 : 86_400_000)),
+      bookingType: 'STUFFING',
+    }));
+    prisma.inYardBooking.findMany.mockImplementation(async ({ take, cursor }) => {
+      const start = cursor ? records.findIndex(record => record.id === cursor.id) + 1 : 0;
+      return records.slice(start, start + (take ?? records.length));
+    });
+    const query = { type: 'YARD_OPERATIONS' as const, page: 1, pageSize: 2, sortOrder: 'desc' as const };
+    const first = await service.getWorkQueue(actor, query);
+    expect(first.summary.total).toBe(262);
+    expect(first.data.map(row => row.entityId)).toEqual(['1261', '1000']);
+    expect((await service.getWorkQueue(actor, { ...query, page: 2 })).data.map(row => row.entityId)).toEqual(['1001', '1002']);
+    expect((await service.getWorkQueue(actor, { ...query, urgency: 'OVERDUE' })).summary.total).toBe(1);
+  });
+
   it('keeps mixed internal staff accounts permission-controlled', async () => {
     const { service, actor } = setup(['yard.booking']);
     actor.roleCodes = ['AGENT', 'YARD_STAFF'];
@@ -147,6 +168,7 @@ describe('WorkQueueService gate-in projections', () => {
       ],
     };
     const prisma = {
+      icdSetting: { findUnique: jest.fn().mockResolvedValue(null) },
       truckVisit: {
         findMany: jest.fn().mockImplementation(({ where }) => {
           const statuses = typeof where.status === 'string' ? [where.status] : where.status.in;
@@ -200,4 +222,54 @@ describe('WorkQueueService gate-in projections', () => {
       );
     },
   );
+});
+
+describe('WorkQueueService trouble-case projections', () => {
+  const now = new Date();
+  const containerVisit = { id: 'visit-1', container: { containerNumber: 'TEMU1234567' } };
+
+  function setup() {
+    const tcRow = {
+      id: 'tc-1',
+      containerVisitId: 'visit-1',
+      containerVisit,
+      stage: 'GATE_PASS',
+      checkpointCode: 'REPAIR_PENDING',
+      overridable: true,
+      status: 'OPEN',
+      openedAt: now,
+    };
+    const prisma = {
+      icdSetting: { findUnique: jest.fn().mockResolvedValue(null) },
+      troubleCase: { findMany: jest.fn().mockResolvedValue([tcRow]) },
+    };
+    const service = new WorkQueueService(
+      prisma as unknown as PrismaService,
+      new WorkQueueUrgencyService(),
+    );
+    const actor = {
+      icdId: 'icd-1',
+      roleCodes: ['MANAGER'],
+      permissionCodes: ['trouble_gate.override'],
+    } as AuthenticatedUser;
+    return { prisma, service, actor };
+  }
+
+  it('projects open trouble cases with correct entityType and metadata', async () => {
+    const { service, actor } = setup();
+    const queue = await service.getWorkQueue(actor, {
+      type: 'TROUBLE_CASE',
+      page: 1,
+      pageSize: 20,
+      sortOrder: 'desc',
+    });
+    expect(queue.data).toHaveLength(1);
+    expect(queue.data[0]).toMatchObject({
+      entityType: 'TROUBLE_CASE',
+      entityId: 'tc-1',
+      type: 'TROUBLE_CASE',
+      assignedRoles: ['MANAGER', 'OPERATOR'],
+      metadata: expect.objectContaining({ stage: 'GATE_PASS', checkpointCode: 'REPAIR_PENDING' }),
+    });
+  });
 });

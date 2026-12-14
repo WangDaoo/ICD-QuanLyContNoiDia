@@ -1,10 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { PrismaService } from '../../../../database/prisma.service';
-import {
-  ContainerType,
-  TransportHandoverStatus,
-} from '../../../../generated/prisma/client';
+import { ContainerType, TransportHandoverStatus } from '../../../../generated/prisma/client';
 import { ExternalHandoverQueryService } from './external-handover-query.service';
 
 describe('ExternalHandoverQueryService', () => {
@@ -43,12 +40,27 @@ describe('ExternalHandoverQueryService', () => {
       ],
     }).compile();
 
-    service = module.get<ExternalHandoverQueryService>(
-      ExternalHandoverQueryService,
-    );
+    service = module.get<ExternalHandoverQueryService>(ExternalHandoverQueryService);
   });
 
   describe('findMany', () => {
+    it.each([undefined, TransportHandoverStatus.DRAFT])(
+      'always enforces publication visibility with requested status %s',
+      async (status) => {
+        prisma.transportHandover.count.mockResolvedValue(0);
+        prisma.transportHandover.findMany.mockResolvedValue([]);
+        await service.findMany(
+          { page: 1, pageSize: 20, status, ready_from: '2026-01-01' },
+          principal,
+        );
+        const where = prisma.transportHandover.findMany.mock.calls[0][0].where;
+        expect(where.AND).toContainEqual({
+          status: { not: TransportHandoverStatus.DRAFT },
+          readyAt: { not: null },
+        });
+        expect(prisma.transportHandover.count).toHaveBeenCalledWith({ where });
+      },
+    );
     it('scopes query to partnerApiClientId and maps response with snake_case', async () => {
       prisma.transportHandover.count.mockResolvedValue(1);
       prisma.transportHandover.findMany.mockResolvedValue([
@@ -106,12 +118,26 @@ describe('ExternalHandoverQueryService', () => {
   });
 
   describe('getByIdOrThrow', () => {
+    it('keeps draft and unpublished handovers outside the detail query', async () => {
+      prisma.transportHandover.findFirst.mockResolvedValue(null);
+      await expect(service.getByIdOrThrow('draft-id', principal)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(prisma.transportHandover.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: { not: TransportHandoverStatus.DRAFT },
+            readyAt: { not: null },
+          }),
+        }),
+      );
+    });
     it('throws NotFoundException if handover not found or belongs to another partner', async () => {
       prisma.transportHandover.findFirst.mockResolvedValue(null);
 
-      await expect(
-        service.getByIdOrThrow('non-existent-id', principal),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.getByIdOrThrow('non-existent-id', principal)).rejects.toThrow(
+        NotFoundException,
+      );
     });
 
     it('returns detailed handover with container and warehouse view', async () => {

@@ -1,6 +1,7 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { ContainerVisitStatus } from '../../../generated/prisma/client';
 import { YARD_ERROR_CODES } from '../constants/yard-error-codes.constants';
+import type { FootprintCheck } from '../utils/yard-footprint.util';
 
 export interface YardAssignmentBlocker {
   code: string;
@@ -23,6 +24,8 @@ export interface CheckYardAssignmentInput {
   supportedContainerType: string | null;
   reeferPower: boolean;
   maxWeight: number | null;
+  /** Kết quả kiểm tra dấu chân. Khi có, các blocker footprint được thêm sau SLOT_OCCUPIED. */
+  footprint?: FootprintCheck;
 }
 
 export interface YardAssignmentCheckResult {
@@ -65,10 +68,46 @@ export class YardAssignmentPolicy {
       });
     }
 
-    if (input.slotOccupied) {
+    // Blocker SLOT_OCCUPIED: chặn nếu cờ cũ HOẶC footprint báo ô đang có cont neo.
+    // Giữ cờ cũ vì movement vẫn đọc locationLogs của ô đích sau khi khoá (test "occupied while waiting for its lock").
+    const isOccupied = input.slotOccupied || (input.footprint?.occupiedBy ?? null) !== null;
+    if (isOccupied) {
       blockers.push({
         code: YARD_ERROR_CODES.SLOT_OCCUPIED,
         message: 'Yard Slot đang có container.',
+      });
+    }
+
+    // Blocker SLOT_COVERED (chỉ khi có footprint)
+    if (input.footprint?.coveredBy) {
+      blockers.push({
+        code: YARD_ERROR_CODES.SLOT_COVERED,
+        message: `Vị trí đang bị container ${input.footprint.coveredBy.containerNumber} (40/45ft) ở bay trước chiếm.`,
+      });
+    }
+
+    // Blocker PARTNER_BAY_MISSING
+    if (input.footprint && input.footprint.partnerStatus === 'MISSING') {
+      blockers.push({
+        code: YARD_ERROR_CODES.PARTNER_BAY_MISSING,
+        message: 'Container 40/45ft cần bay kế tiếp cùng Row/Tầng nhưng block không có bay này.',
+      });
+    }
+
+    // Blocker PARTNER_BAY_UNAVAILABLE
+    if (input.footprint && (input.footprint.partnerStatus === 'OCCUPIED' || input.footprint.partnerStatus === 'NOT_OPERATIONAL' || input.footprint.partnerStatus === 'TYPE_UNSUPPORTED')) {
+      const slotCode = input.footprint.partnerSlot?.slotCode ?? '';
+      let reason: string;
+      if (input.footprint.partnerStatus === 'OCCUPIED') {
+        reason = 'đang có container';
+      } else if (input.footprint.partnerStatus === 'NOT_OPERATIONAL') {
+        reason = 'đang ngưng dùng';
+      } else {
+        reason = `không nhận container loại ${input.containerType}`;
+      }
+      blockers.push({
+        code: YARD_ERROR_CODES.PARTNER_BAY_UNAVAILABLE,
+        message: `Bay kế tiếp ${slotCode} ${reason}.`,
       });
     }
 

@@ -1,3 +1,4 @@
+import { executeRecordedCommand } from '../../../common/commands/command-receipt';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InYardBookingStatus, Prisma } from '../../../generated/prisma/client';
 import type { AuthenticatedUser } from '../../../common/types/authenticated-user.types';
@@ -20,8 +21,8 @@ export class InYardBookingService {
     private readonly containerEventService: ContainerEventService,
   ) {}
 
-  async createBooking(visitId: string, dto: CreateInYardBookingDto, actor: AuthenticatedUser) {
-    return this.prisma.$transaction(async (tx) => {
+  async createBooking(visitId: string, dto: CreateInYardBookingDto, actor: AuthenticatedUser, key?: string) {
+    return executeRecordedCommand(this.prisma, actor, 'booking', key, { visitId, dto }, async (tx) => {
       await tx.$queryRaw(Prisma.sql`SELECT id FROM container_visit WHERE id = ${visitId} AND icd_id = ${actor.icdId} FOR UPDATE`);
       const visit = await tx.containerVisit.findFirst({
         where: {
@@ -74,7 +75,7 @@ export class InYardBookingService {
       });
 
       return booking;
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+    });
   }
 
   async startBooking(bookingId: string, actor: AuthenticatedUser) {

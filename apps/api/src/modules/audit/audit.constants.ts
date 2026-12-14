@@ -23,6 +23,7 @@ export const AUDIT_ACTIONS = {
   GATE_PASS_ISSUED: 'GATE_PASS_ISSUED',
   GATE_PASS_CANCELLED: 'GATE_PASS_CANCELLED',
   GATE_OUT_COMPLETED: 'GATE_OUT_COMPLETED',
+  TROUBLE_CASE_OVERRIDE: 'TROUBLE_CASE_OVERRIDE',
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS] | string;
@@ -36,6 +37,7 @@ export const AUDIT_ENTITY_TYPES = {
   TARIFF: 'TARIFF',
   OPERATIONAL_HOLD: 'OPERATIONAL_HOLD',
   GATE_PASS: 'GATE_PASS',
+  TROUBLE_CASE: 'TROUBLE_CASE',
 } as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[keyof typeof AUDIT_ENTITY_TYPES] | string;

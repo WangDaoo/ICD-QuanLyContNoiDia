@@ -1,3 +1,4 @@
+import { settingNumber } from '../../settings/operational-settings';
 import { Injectable } from '@nestjs/common';
 import { formatInTimeZone } from 'date-fns-tz';
 
@@ -141,6 +142,11 @@ export class FinancialReportService {
         totalRevenue: Number(totalRevenue.toFixed(2)),
         allocationCount: allocations.length,
       },
+      data: allocations.map(row => ({
+        paymentRef: row.payment.paymentRef, paidAt: row.payment.paidAt, allocatedAt: row.createdAt,
+        invoiceNo: row.invoice.invoiceNo, containerVisitId: row.invoice.serviceOrder.containerVisitId,
+        method: row.payment.method, amount: Number(row.amount.toFixed(2)),
+      })),
       series: [...series.entries()]
         .sort((left, right) => left[0].localeCompare(right[0]))
         .map(([bucket, amount]) => ({
@@ -171,6 +177,9 @@ export class FinancialReportService {
   async getOutstandingDebtReport(icdId: string) {
     const now = new Date();
 
+    const alertDays = settingNumber('OVERDUE_DEBT_DAYS', (await this.prisma.icdSetting.findUnique({
+      where: {icdId_key: {icdId, key: 'OVERDUE_DEBT_DAYS'}}, select: {value: true},
+    }))?.value);
     const invoices = await this.prisma.invoice.findMany({
       where: {
         status: {
@@ -241,6 +250,8 @@ export class FinancialReportService {
 
       return {
         invoiceId: inv.id,
+        containerVisitId: inv.serviceOrder.containerVisitId,
+        debtAlert: isOverdue && daysOverdue >= alertDays,
         invoiceNo: inv.invoiceNo,
         consignee: {
           id: consignee.id,

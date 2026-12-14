@@ -1,3 +1,4 @@
+import { settingNumber } from '../../settings/operational-settings';
 import { Injectable } from '@nestjs/common';
 
 import { PrismaService } from '../../../database/prisma.service';
@@ -71,7 +72,7 @@ export class ReportSummaryService {
         },
       },
     });
-    const freeDaysLimit = freeDaysSetting ? Number(freeDaysSetting.value) || 5 : 5;
+    const freeDaysLimit = settingNumber('BILLING_FREE_STORAGE_DAYS', freeDaysSetting?.value);
 
     const freeDayWarnings: Array<{
       containerVisitId: string;

@@ -6,11 +6,13 @@ import type { AuthenticatedUser } from '../../common/types/authenticated-user.ty
 import type { QueryWorkQueueDto } from './dto/query-work-queue.dto';
 import {
   WORK_QUEUE_SLA_DEFAULTS,
+  WORK_QUEUE_RESPONSIBILITIES,
   WORK_QUEUE_TASK_TYPES,
   WORK_QUEUE_URGENCY,
   type WorkQueueTaskType,
   type WorkQueueUrgency,
 } from './work-queue.constants';
+import { settingNumber } from '../settings/operational-settings';
 import { WorkQueueUrgencyService } from './work-queue-urgency.service';
 
 export interface WorkQueueItem {
@@ -35,6 +37,55 @@ const URGENCY_WEIGHT: Record<WorkQueueUrgency, number> = {
   [WORK_QUEUE_URGENCY.HIGH]: 3,
   [WORK_QUEUE_URGENCY.NORMAL]: 4,
 };
+
+function compareTasks(a: WorkQueueItem, b: WorkQueueItem) {
+  return (
+    URGENCY_WEIGHT[a.urgency] - URGENCY_WEIGHT[b.urgency] ||
+    a.dueAt.getTime() - b.dueAt.getTime() ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+// A max-heap retains only the first page * pageSize tasks across all eligible sources.
+function keepEarliest(heap: WorkQueueItem[], item: WorkQueueItem, limit: number) {
+  if (heap.length < limit) {
+    let position = heap.length;
+    while (position > 0) {
+      const parent = Math.floor((position - 1) / 2);
+      if (compareTasks(heap[parent]!, item) >= 0) break;
+      heap[position] = heap[parent]!;
+      position = parent;
+    }
+    heap[position] = item;
+    return;
+  }
+  if (compareTasks(item, heap[0]!) >= 0) return;
+  let position = 0;
+  while (position * 2 + 1 < heap.length) {
+    let child = position * 2 + 1;
+    if (child + 1 < heap.length && compareTasks(heap[child + 1]!, heap[child]!) > 0) child++;
+    if (compareTasks(item, heap[child]!) >= 0) break;
+    heap[position] = heap[child]!;
+    position = child;
+  }
+  heap[position] = item;
+}
+
+type SourcePage = { take: number; orderBy: { id: 'asc' }; cursor?: { id: string }; skip?: number };
+async function* scanById<T extends { id: string }>(read: (page: SourcePage) => Promise<T[]>) {
+  const batchSize = 200;
+  let cursor: string | undefined;
+  while (true) {
+    const rows = await read({
+      take: batchSize,
+      orderBy: { id: 'asc' },
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+    yield* rows;
+    if (rows.length < batchSize) return;
+    cursor = rows[rows.length - 1]!.id;
+  }
+}
 
 const BOOKING_TASK_TITLES = {
   INSPECTION: 'Kiểm tra tại bãi',
@@ -67,7 +118,7 @@ export class WorkQueueService {
     const permissions = new Set<string>(actor.permissionCodes);
     const now = new Date();
 
-    const tasks: WorkQueueItem[] = [];
+    const sources: AsyncIterable<WorkQueueItem>[] = [];
 
     // 1. GATE_IN tasks
     if (
@@ -75,8 +126,7 @@ export class WorkQueueService {
       (permissions.has(PERMISSION_CODES.GATE_IN_CREATE) ||
         permissions.has(PERMISSION_CODES.TRUCK_VISIT_READ))
     ) {
-      const gateInTasks = await this.buildGateInTasks(actor.icdId, now);
-      tasks.push(...gateInTasks);
+      sources.push(this.buildGateInTasks(actor.icdId, now));
     }
 
     // 2. YARD_ASSIGN tasks
@@ -84,8 +134,7 @@ export class WorkQueueService {
       (!query.type || query.type === WORK_QUEUE_TASK_TYPES.YARD_ASSIGN) &&
       (permissions.has(PERMISSION_CODES.YARD_UPDATE) || permissions.has(PERMISSION_CODES.YARD_READ))
     ) {
-      const yardAssignTasks = await this.buildYardAssignTasks(actor.icdId, now);
-      tasks.push(...yardAssignTasks);
+      sources.push(this.buildYardAssignTasks(actor.icdId, now));
     }
 
     // 3. YARD_OPERATIONS tasks
@@ -95,8 +144,7 @@ export class WorkQueueService {
         permissions.has(PERMISSION_CODES.YARD_INSPECT) ||
         permissions.has(PERMISSION_CODES.YARD_BOOKING))
     ) {
-      const yardOpTasks = await this.buildYardOperationTasks(actor.icdId, permissions, now);
-      tasks.push(...yardOpTasks);
+      sources.push(this.buildYardOperationTasks(actor.icdId, permissions, now));
     }
 
     // 4. BILLING tasks
@@ -105,8 +153,7 @@ export class WorkQueueService {
       (permissions.has(PERMISSION_CODES.BILLING_READ) ||
         permissions.has(PERMISSION_CODES.BILLING_MANAGE))
     ) {
-      const billingTasks = await this.buildBillingTasks(actor.icdId, now);
-      tasks.push(...billingTasks);
+      sources.push(this.buildBillingTasks(actor.icdId, now));
     }
 
     // 5. GATE_OUT tasks
@@ -114,81 +161,90 @@ export class WorkQueueService {
       (!query.type || query.type === WORK_QUEUE_TASK_TYPES.GATE_OUT) &&
       permissions.has(PERMISSION_CODES.GATE_PASS_USE)
     ) {
-      const gateOutTasks = await this.buildGateOutTasks(actor.icdId, now);
-      tasks.push(...gateOutTasks);
+      sources.push(this.buildGateOutTasks(actor.icdId, now));
     }
 
-    // Filter by urgency if requested
-    let filtered = tasks;
-    if (query.urgency) {
-      filtered = filtered.filter((t) => t.urgency === query.urgency);
+    // 6. TROUBLE_CASE tasks
+    if (
+      (!query.type || query.type === WORK_QUEUE_TASK_TYPES.TROUBLE_CASE) &&
+      permissions.has(PERMISSION_CODES.TROUBLE_GATE_OVERRIDE)
+    ) {
+      sources.push(this.buildTroubleCaseTasks(actor.icdId, now));
     }
-
-    // Sort by Urgency rank ASC, then dueAt ASC
-    filtered.sort((a, b) => {
-      const weightDiff = URGENCY_WEIGHT[a.urgency] - URGENCY_WEIGHT[b.urgency];
-      if (weightDiff !== 0) {
-        return weightDiff;
-      }
-      return a.dueAt.getTime() - b.dueAt.getTime();
-    });
 
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 50;
-    const total = filtered.length;
-    const paginated = filtered.slice((page - 1) * pageSize, page * pageSize);
-
+    const limit = page * pageSize;
+    const earliest: WorkQueueItem[] = [];
+    const summary = { total: 0, overdue: 0, critical: 0, high: 0, normal: 0 };
+    for (const source of sources) {
+      for await (const task of source) {
+        if (query.urgency && task.urgency !== query.urgency) continue;
+        summary.total++;
+        summary[task.urgency.toLowerCase() as Lowercase<WorkQueueUrgency>]++;
+        keepEarliest(earliest, task, limit);
+      }
+    }
     return {
-      data: paginated,
-      meta: getPaginationMeta(page, pageSize, total),
-      summary: {
-        total,
-        overdue: filtered.filter((t) => t.urgency === WORK_QUEUE_URGENCY.OVERDUE).length,
-        critical: filtered.filter((t) => t.urgency === WORK_QUEUE_URGENCY.CRITICAL).length,
-        high: filtered.filter((t) => t.urgency === WORK_QUEUE_URGENCY.HIGH).length,
-        normal: filtered.filter((t) => t.urgency === WORK_QUEUE_URGENCY.NORMAL).length,
-      },
+      data: earliest
+        .sort(compareTasks)
+        .slice((page - 1) * pageSize)
+        .map((task) => ({
+          ...task,
+          assignedRoles: WORK_QUEUE_RESPONSIBILITIES[task.type],
+        })),
+      meta: getPaginationMeta(page, pageSize, summary.total),
+      summary,
     };
   }
 
   async getStats(actor: AuthenticatedUser) {
     const queue = await this.getWorkQueue(actor, {
       page: 1,
-      pageSize: 1000,
+      pageSize: 1,
       sortOrder: 'desc',
     });
     return queue.summary;
   }
 
-  private async buildGateInTasks(icdId: string, now: Date): Promise<WorkQueueItem[]> {
-    const eligibleTrucks = await this.prisma.truckVisit.findMany({
-      where: {
-        icdId,
-        status: { in: ['ARRIVED', 'IN_PROGRESS'] },
-      },
-      include: {
-        containers: {
-          where: { containerVisit: { icdId } },
-          include: {
-            containerVisit: {
-              include: {
-                container: true,
-                reception: true,
+  private async *buildGateInTasks(icdId: string, now: Date): AsyncGenerator<WorkQueueItem> {
+    const slaMinutes = settingNumber(
+      'GATE_IN_SLA_MINUTES',
+      (
+        await this.prisma.icdSetting.findUnique({
+          where: { icdId_key: { icdId, key: 'GATE_IN_SLA_MINUTES' } },
+          select: { value: true },
+        })
+      )?.value,
+    );
+    const eligibleTrucks = scanById((page) =>
+      this.prisma.truckVisit.findMany({
+        ...page,
+        where: {
+          icdId,
+          status: { in: ['ARRIVED', 'IN_PROGRESS'] },
+        },
+        include: {
+          containers: {
+            where: { containerVisit: { icdId } },
+            include: {
+              containerVisit: {
+                include: {
+                  container: true,
+                  reception: true,
+                },
               },
             },
           },
         },
-      },
-      take: 50,
-    });
+      }),
+    );
 
-    const items: WorkQueueItem[] = [];
-
-    for (const truck of eligibleTrucks) {
+    for await (const truck of eligibleTrucks) {
       const baseTime = truck.arrivedAt ?? truck.createdAt;
       const urgencyResult = this.urgencyService.calculateUrgency(
         baseTime,
-        WORK_QUEUE_SLA_DEFAULTS.GATE_IN_SLA_MINUTES,
+        slaMinutes,
         WORK_QUEUE_SLA_DEFAULTS.WORK_QUEUE_DUE_SOON_MINUTES,
         now,
       );
@@ -196,7 +252,7 @@ export class WorkQueueService {
       for (const tc of truck.containers) {
         if (tc.containerVisit.state === 'AUTHORIZED' && !tc.containerVisit.reception) {
           const containerNo = tc.containerVisit.container.containerNumber;
-          items.push({
+          yield {
             id: `gate_in_${truck.id}_${tc.containerVisit.id}`,
             type: WORK_QUEUE_TASK_TYPES.GATE_IN,
             title: `Tiếp nhận cổng cho container ${containerNo}`,
@@ -214,45 +270,52 @@ export class WorkQueueService {
               containerVisitId: tc.containerVisit.id,
             },
             createdAt: truck.createdAt,
-          });
+          };
         }
       }
     }
-
-    return items;
   }
 
-  private async buildYardAssignTasks(icdId: string, now: Date): Promise<WorkQueueItem[]> {
-    const containersInYard = await this.prisma.containerVisit.findMany({
-      where: {
-        icdId,
-        state: 'IN_YARD',
-        locationLogs: {
-          none: {
-            endedAt: null,
+  private async *buildYardAssignTasks(icdId: string, now: Date): AsyncGenerator<WorkQueueItem> {
+    const slaMinutes = settingNumber(
+      'YARD_ASSIGN_SLA_MINUTES',
+      (
+        await this.prisma.icdSetting.findUnique({
+          where: { icdId_key: { icdId, key: 'YARD_ASSIGN_SLA_MINUTES' } },
+          select: { value: true },
+        })
+      )?.value,
+    );
+    const containersInYard = scanById((page) =>
+      this.prisma.containerVisit.findMany({
+        ...page,
+        where: {
+          icdId,
+          state: 'IN_YARD',
+          locationLogs: {
+            none: {
+              endedAt: null,
+            },
           },
         },
-      },
-      include: {
-        container: true,
-      },
-      take: 50,
-    });
+        include: {
+          container: true,
+        },
+      }),
+    );
 
-    const items: WorkQueueItem[] = [];
-
-    for (const cv of containersInYard) {
+    for await (const cv of containersInYard) {
       const baseTime = cv.gateInAt ?? cv.updatedAt;
       const urgencyResult = this.urgencyService.calculateUrgency(
         baseTime,
-        WORK_QUEUE_SLA_DEFAULTS.YARD_ASSIGN_SLA_MINUTES,
+        slaMinutes,
         WORK_QUEUE_SLA_DEFAULTS.WORK_QUEUE_DUE_SOON_MINUTES,
         now,
       );
 
       const containerNo = cv.container.containerNumber;
 
-      items.push({
+      yield {
         id: `yard_assign_${cv.id}`,
         type: WORK_QUEUE_TASK_TYPES.YARD_ASSIGN,
         title: `Chỉ định vị trí bãi cho container ${containerNo}`,
@@ -269,39 +332,37 @@ export class WorkQueueService {
           state: cv.state,
         },
         createdAt: cv.createdAt,
-      });
+      };
     }
-
-    return items;
   }
 
-  private async buildYardOperationTasks(
+  private async *buildYardOperationTasks(
     icdId: string,
     permissions: Set<string>,
     now: Date,
-  ): Promise<WorkQueueItem[]> {
-    const items: WorkQueueItem[] = [];
-
+  ): AsyncGenerator<WorkQueueItem> {
     // Pending Yard Movements
     if (permissions.has(PERMISSION_CODES.YARD_MOVE)) {
-      const movements = await this.prisma.yardMovement.findMany({
-        where: {
-          containerVisit: {
-            icdId,
+      const movements = scanById((page) =>
+        this.prisma.yardMovement.findMany({
+          ...page,
+          where: {
+            containerVisit: {
+              icdId,
+            },
+            status: { in: ['PENDING', 'IN_PROGRESS'] },
           },
-          status: { in: ['PENDING', 'IN_PROGRESS'] },
-        },
-        include: {
-          containerVisit: {
-            include: {
-              container: true,
+          include: {
+            containerVisit: {
+              include: {
+                container: true,
+              },
             },
           },
-        },
-        take: 30,
-      });
+        }),
+      );
 
-      for (const m of movements) {
+      for await (const m of movements) {
         const urgencyResult = this.urgencyService.calculateUrgency(
           m.createdAt,
           60,
@@ -311,7 +372,7 @@ export class WorkQueueService {
 
         const containerNo = m.containerVisit.container.containerNumber;
 
-        items.push({
+        yield {
           id: `yard_movement_${m.id}`,
           type: WORK_QUEUE_TASK_TYPES.YARD_OPERATIONS,
           title: `Đảo chuyển bãi: ${containerNo}`,
@@ -330,30 +391,32 @@ export class WorkQueueService {
             toSlotId: m.toSlotId,
           },
           createdAt: m.createdAt,
-        });
+        };
       }
     }
 
     // Pending Inspections
     if (permissions.has(PERMISSION_CODES.YARD_INSPECT)) {
-      const inspections = await this.prisma.containerInspection.findMany({
-        where: {
-          containerVisit: {
-            icdId,
+      const inspections = scanById((page) =>
+        this.prisma.containerInspection.findMany({
+          ...page,
+          where: {
+            containerVisit: {
+              icdId,
+            },
+            status: { in: ['PENDING', 'IN_PROGRESS'] },
           },
-          status: { in: ['PENDING', 'IN_PROGRESS'] },
-        },
-        include: {
-          containerVisit: {
-            include: {
-              container: true,
+          include: {
+            containerVisit: {
+              include: {
+                container: true,
+              },
             },
           },
-        },
-        take: 30,
-      });
+        }),
+      );
 
-      for (const insp of inspections) {
+      for await (const insp of inspections) {
         const urgencyResult = this.urgencyService.calculateUrgency(
           insp.createdAt,
           120,
@@ -363,7 +426,7 @@ export class WorkQueueService {
 
         const containerNo = insp.containerVisit.container.containerNumber;
 
-        items.push({
+        yield {
           id: `yard_inspection_${insp.id}`,
           type: WORK_QUEUE_TASK_TYPES.YARD_OPERATIONS,
           title: `Giám định bãi: ${containerNo}`,
@@ -381,23 +444,25 @@ export class WorkQueueService {
             status: insp.status,
           },
           createdAt: insp.createdAt,
-        });
+        };
       }
     }
 
     if (permissions.has(PERMISSION_CODES.YARD_BOOKING)) {
-      const bookings = await this.prisma.inYardBooking.findMany({
-        where: {
-          containerVisit: { icdId },
-          status: { in: ['PENDING', 'IN_PROGRESS'] },
-        },
-        include: {
-          containerVisit: { include: { container: true } },
-        },
-        take: 30,
-      });
+      const bookings = scanById((page) =>
+        this.prisma.inYardBooking.findMany({
+          ...page,
+          where: {
+            containerVisit: { icdId },
+            status: { in: ['PENDING', 'IN_PROGRESS'] },
+          },
+          include: {
+            containerVisit: { include: { container: true } },
+          },
+        }),
+      );
 
-      for (const booking of bookings) {
+      for await (const booking of bookings) {
         const urgencyResult = this.urgencyService.calculateUrgencyFromDueDate(
           booking.scheduledAt,
           WORK_QUEUE_SLA_DEFAULTS.WORK_QUEUE_DUE_SOON_MINUTES,
@@ -405,7 +470,7 @@ export class WorkQueueService {
         );
         const containerNo = booking.containerVisit.container.containerNumber;
 
-        items.push({
+        yield {
           id: `yard_booking_${booking.id}`,
           type: WORK_QUEUE_TASK_TYPES.YARD_OPERATIONS,
           title: `${BOOKING_TASK_TITLES[booking.bookingType]}: ${containerNo}`,
@@ -424,32 +489,30 @@ export class WorkQueueService {
             scheduledAt: booking.scheduledAt,
           },
           createdAt: booking.createdAt,
-        });
+        };
       }
     }
-
-    return items;
   }
 
-  private async buildBillingTasks(icdId: string, now: Date): Promise<WorkQueueItem[]> {
-    const draftOrders = await this.prisma.serviceOrder.findMany({
-      where: {
-        icdId,
-        status: 'DRAFT',
-      },
-      include: {
-        containerVisit: {
-          include: {
-            container: true,
+  private async *buildBillingTasks(icdId: string, now: Date): AsyncGenerator<WorkQueueItem> {
+    const draftOrders = scanById((page) =>
+      this.prisma.serviceOrder.findMany({
+        ...page,
+        where: {
+          icdId,
+          status: 'DRAFT',
+        },
+        include: {
+          containerVisit: {
+            include: {
+              container: true,
+            },
           },
         },
-      },
-      take: 30,
-    });
+      }),
+    );
 
-    const items: WorkQueueItem[] = [];
-
-    for (const order of draftOrders) {
+    for await (const order of draftOrders) {
       const urgencyResult = this.urgencyService.calculateUrgency(
         order.createdAt,
         180,
@@ -459,7 +522,7 @@ export class WorkQueueService {
 
       const containerNo = order.containerVisit.container.containerNumber;
 
-      items.push({
+      yield {
         id: `billing_draft_${order.id}`,
         type: WORK_QUEUE_TASK_TYPES.BILLING,
         title: `Xác nhận Service Order ${order.orderNumber}`,
@@ -472,37 +535,79 @@ export class WorkQueueService {
         dueAt: urgencyResult.dueAt,
         minutesRemaining: urgencyResult.minutesRemaining,
         metadata: {
+          containerVisitId: order.containerVisitId,
           totalAmount: order.totalAmount,
           currency: order.currency,
         },
         createdAt: order.createdAt,
-      });
+      };
     }
-
-    return items;
   }
 
-  private async buildGateOutTasks(icdId: string, now: Date): Promise<WorkQueueItem[]> {
-    const activeGatePasses = await this.prisma.gatePass.findMany({
-      where: {
-        status: 'ACTIVE',
-        containerVisit: {
-          icdId,
+  private async *buildTroubleCaseTasks(icdId: string, now: Date): AsyncGenerator<WorkQueueItem> {
+    const openCases = scanById((page) =>
+      this.prisma.troubleCase.findMany({
+        ...page,
+        where: { siteId: icdId, status: 'OPEN' },
+        include: {
+          containerVisit: { include: { container: true } },
         },
-      },
-      include: {
-        containerVisit: {
-          include: {
-            container: true,
+      }),
+    );
+
+    for await (const tc of openCases) {
+      const urgencyResult = this.urgencyService.calculateUrgency(
+        tc.openedAt,
+        WORK_QUEUE_SLA_DEFAULTS.TROUBLE_CASE_SLA_MINUTES,
+        WORK_QUEUE_SLA_DEFAULTS.WORK_QUEUE_DUE_SOON_MINUTES,
+        now,
+      );
+
+      const containerNo = tc.containerVisit?.container.containerNumber;
+
+      yield {
+        id: `trouble_case_${tc.id}`,
+        type: WORK_QUEUE_TASK_TYPES.TROUBLE_CASE,
+        title: `Xử lý trouble case: ${tc.checkpointCode}`,
+        description: `Container ${containerNo ?? 'N/A'} có trouble case tại chốt ${tc.stage}. Cần xem xét và xử lý.`,
+        entityType: 'TROUBLE_CASE',
+        entityId: tc.id,
+        containerNo,
+        urgency: urgencyResult.urgency,
+        dueAt: urgencyResult.dueAt,
+        minutesRemaining: urgencyResult.minutesRemaining,
+        metadata: {
+          containerVisitId: tc.containerVisitId,
+          stage: tc.stage,
+          checkpointCode: tc.checkpointCode,
+          overridable: tc.overridable,
+        },
+        createdAt: tc.openedAt,
+      };
+    }
+  }
+
+  private async *buildGateOutTasks(icdId: string, now: Date): AsyncGenerator<WorkQueueItem> {
+    const activeGatePasses = scanById((page) =>
+      this.prisma.gatePass.findMany({
+        ...page,
+        where: {
+          status: 'ACTIVE',
+          containerVisit: {
+            icdId,
           },
         },
-      },
-      take: 50,
-    });
+        include: {
+          containerVisit: {
+            include: {
+              container: true,
+            },
+          },
+        },
+      }),
+    );
 
-    const items: WorkQueueItem[] = [];
-
-    for (const gp of activeGatePasses) {
+    for await (const gp of activeGatePasses) {
       const urgencyResult = this.urgencyService.calculateUrgencyFromDueDate(
         gp.expiresAt,
         WORK_QUEUE_SLA_DEFAULTS.GATE_OUT_DUE_SOON_MINUTES,
@@ -511,7 +616,7 @@ export class WorkQueueService {
 
       const containerNo = gp.containerVisit.container.containerNumber;
 
-      items.push({
+      yield {
         id: `gate_out_${gp.id}`,
         type: WORK_QUEUE_TASK_TYPES.GATE_OUT,
         title: `Xác nhận Gate-out cho container ${containerNo}`,
@@ -524,14 +629,13 @@ export class WorkQueueService {
         dueAt: urgencyResult.dueAt,
         minutesRemaining: urgencyResult.minutesRemaining,
         metadata: {
+          containerVisitId: gp.containerVisitId,
           receiverName: gp.receiverName,
           vehiclePlate: gp.vehiclePlate,
           expiresAt: gp.expiresAt,
         },
         createdAt: gp.issuedAt,
-      });
+      };
     }
-
-    return items;
   }
 }

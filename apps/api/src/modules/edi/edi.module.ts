@@ -10,13 +10,15 @@ import { EdiDispatcherService } from './services/edi-dispatcher.service';
 import { EdiCorrelationService } from './services/edi-correlation.service';
 import { EdiAlertService } from './services/edi-alert.service';
 import { EdiAckService } from './services/edi-ack.service';
+import { EdiTemplateService } from './services/edi-template.service';
+import { EdiTemplatesController } from './edi-templates.controller';
 import { EdiMockTransport } from './transports/edi-mock.transport';
 import { EdiHttpsTransport } from './transports/edi-https.transport';
 import { EdiSftpTransport } from './transports/edi-sftp.transport';
 
 @Module({
   imports: [PrismaModule, AuditModule],
-  controllers: [EdiController],
+  controllers: [EdiController, EdiTemplatesController],
   providers: [
     EdiConfigService,
     EdiRouteService,
@@ -26,6 +28,7 @@ import { EdiSftpTransport } from './transports/edi-sftp.transport';
     EdiCorrelationService,
     EdiAlertService,
     EdiAckService,
+    EdiTemplateService,
     EdiMockTransport,
     EdiHttpsTransport,
     EdiSftpTransport,

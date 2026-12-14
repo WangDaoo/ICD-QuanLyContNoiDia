@@ -1,4 +1,10 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { executeRecordedCommand } from '../../../common/commands/command-receipt';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../../../database/prisma.service';
 import { getPaginationMeta } from '../../../common/dto/pagination-query.dto';
 import { InvoiceStatus, Prisma, type Payment } from '../../../generated/prisma/client';
@@ -23,6 +29,7 @@ export class PaymentService {
     invoiceId: string,
     dto: RecordInvoicePaymentDto,
     actor: AuthenticatedUser,
+    key?: string,
   ) {
     const invoice = await this.prisma.invoice.findFirst({
       where: {
@@ -53,11 +60,12 @@ export class PaymentService {
         allocations: [{ invoiceId, amount: dto.amount }],
       },
       actor,
+      key,
     );
   }
 
-  async create(dto: CreatePaymentDto, actor: AuthenticatedUser) {
-    return this.prisma.$transaction(async (tx) => {
+  async create(dto: CreatePaymentDto, actor: AuthenticatedUser, key?: string) {
+    return executeRecordedCommand(this.prisma, actor, 'payment', key, dto, async (tx) => {
       const consignee = await tx.consignee.findUnique({
         where: { id: dto.consigneeId },
       });
@@ -69,9 +77,12 @@ export class PaymentService {
         });
       }
 
-      const totalAllocated = dto.allocations.reduce((sum, a) => sum + Number(a.amount), 0);
+      const totalAllocated = dto.allocations.reduce(
+        (sum, a) => sum.plus(a.amount),
+        new Prisma.Decimal(0),
+      );
 
-      if (Math.abs(totalAllocated - Number(dto.amount)) > 0.01) {
+      if (!totalAllocated.equals(dto.amount)) {
         throw new BadRequestException({
           code: BILLING_ERROR_CODES.PAYMENT_ALLOCATION_EXCEEDS_PAYMENT,
           message: `Allocated amount (${totalAllocated}) does not match payment amount (${dto.amount})`,
@@ -89,10 +100,34 @@ export class PaymentService {
         invoiceIdSet.add(alloc.invoiceId);
       }
 
+      // All writers share the visit lock with billing and gate-out. Identity reads
+      // only determine lock order; financial state is read again after the locks.
+      const identities = await tx.invoice.findMany({
+        where: { id: { in: [...invoiceIdSet] }, serviceOrder: { icdId: actor.icdId } },
+        select: { id: true, serviceOrder: { select: { containerVisitId: true } } },
+      });
+      if (identities.length !== invoiceIdSet.size) {
+        throw new NotFoundException({
+          code: BILLING_ERROR_CODES.INVOICE_NOT_FOUND,
+          message: 'Không tìm thấy hóa đơn trong phạm vi ICD hiện tại.',
+        });
+      }
+      const visitIds = [
+        ...new Set(identities.map((invoice) => invoice.serviceOrder.containerVisitId)),
+      ].sort();
+      for (const visitId of visitIds) {
+        await tx.$queryRaw(
+          Prisma.sql`SELECT id FROM container_visit WHERE id = ${visitId} AND icd_id = ${actor.icdId} FOR UPDATE`,
+        );
+      }
+      for (const invoiceId of [...invoiceIdSet].sort()) {
+        await tx.$queryRaw(Prisma.sql`SELECT id FROM invoice WHERE id = ${invoiceId} FOR UPDATE`);
+      }
+
       const invoiceUpdates: {
         invoiceId: string;
         containerVisitId: string;
-        newPaidAmount: number;
+        newPaidAmount: Prisma.Decimal;
         newStatus: InvoiceStatus;
         allocatedAmount: number;
         invoiceNo: string;
@@ -127,20 +162,21 @@ export class PaymentService {
           });
         }
 
-        const totalAmount = Number(invoice.totalAmount);
-        const currentPaid = Number(invoice.paidAmount);
-        const remaining = totalAmount - currentPaid;
+        const totalAmount = new Prisma.Decimal(invoice.totalAmount);
+        const currentPaid = new Prisma.Decimal(invoice.paidAmount);
+        const remaining = totalAmount.minus(currentPaid);
 
-        if (alloc.amount > remaining + 0.01) {
+        if (new Prisma.Decimal(alloc.amount).greaterThan(remaining)) {
           throw new BadRequestException({
             code: BILLING_ERROR_CODES.PAYMENT_ALLOCATION_EXCEEDS_INVOICE_BALANCE,
             message: `Allocation amount ${alloc.amount} exceeds invoice ${invoice.invoiceNo} remaining balance ${remaining}`,
           });
         }
 
-        const newPaid = currentPaid + alloc.amount;
-        const newStatus =
-          newPaid >= totalAmount - 0.01 ? InvoiceStatus.PAID : InvoiceStatus.PARTIALLY_PAID;
+        const newPaid = currentPaid.plus(alloc.amount);
+        const newStatus = newPaid.equals(totalAmount)
+          ? InvoiceStatus.PAID
+          : InvoiceStatus.PARTIALLY_PAID;
 
         invoiceUpdates.push({
           invoiceId: invoice.id,
@@ -220,7 +256,7 @@ export class PaymentService {
           metadataJson: {
             invoiceId: update.invoiceId,
             invoiceNo: update.invoiceNo,
-            paidAmount: update.newPaidAmount,
+            paidAmount: update.newPaidAmount.toNumber(),
             status: update.newStatus,
           },
         });
@@ -235,9 +271,9 @@ export class PaymentService {
     });
   }
 
-  async findById(id: string, _actor: AuthenticatedUser) {
-    const payment = await this.prisma.payment.findUnique({
-      where: { id },
+  async findById(id: string, actor: AuthenticatedUser) {
+    const payment = await this.prisma.payment.findFirst({
+      where: { id, ...this.paymentScope(actor.icdId) },
       include: PAYMENT_DETAIL_INCLUDE,
     });
 
@@ -267,17 +303,33 @@ export class PaymentService {
       return false;
     }
     const cause = adapterError.cause;
-    if (typeof cause !== 'object' || cause === null || !('kind' in cause) ||
-      cause.kind !== 'UniqueConstraintViolation' || !('constraint' in cause)) {
+    if (
+      typeof cause !== 'object' ||
+      cause === null ||
+      !('kind' in cause) ||
+      cause.kind !== 'UniqueConstraintViolation' ||
+      !('constraint' in cause)
+    ) {
       return false;
     }
     const constraint = cause.constraint;
-    return typeof constraint === 'object' && constraint !== null &&
-      'index' in constraint && constraint.index === 'payment_payment_ref_key';
+    return (
+      typeof constraint === 'object' &&
+      constraint !== null &&
+      'index' in constraint &&
+      constraint.index === 'payment_payment_ref_key'
+    );
   }
 
-  async findMany(query: QueryPaymentsDto, _actor: AuthenticatedUser) {
-    const where: Prisma.PaymentWhereInput = {};
+  private paymentScope(icdId: string): Prisma.PaymentWhereInput {
+    // Exclude legacy mixed-site payments rather than leaking the other allocations
+    // through the detail mapper. New payments allocate only within one ICD.
+    const allocation = { invoice: { serviceOrder: { icdId } } };
+    return { allocations: { some: allocation, every: allocation } };
+  }
+
+  async findMany(query: QueryPaymentsDto, actor: AuthenticatedUser) {
+    const where: Prisma.PaymentWhereInput = this.paymentScope(actor.icdId);
 
     if (query.consigneeId) {
       where.consigneeId = query.consigneeId;

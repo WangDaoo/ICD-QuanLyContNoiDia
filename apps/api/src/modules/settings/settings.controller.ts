@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch } from '@nestjs/common';
 import { PERMISSION_CODES } from '../../common/constants/permission-codes.constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
@@ -14,6 +14,12 @@ export class SettingsController {
   @Permissions(PERMISSION_CODES.SETTINGS_READ)
   findMany(@CurrentUser() actor: AuthenticatedUser) {
     return this.settingService.findMany(actor.icdId);
+  }
+
+  @Delete(':key')
+  @Permissions(PERMISSION_CODES.SETTINGS_MANAGE)
+  reset(@Param('key') key: string, @CurrentUser() actor: AuthenticatedUser) {
+    return this.settingService.reset(actor.icdId, key);
   }
 
   @Patch(':key')

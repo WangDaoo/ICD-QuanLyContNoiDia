@@ -23,6 +23,7 @@ export class ContainersService {
 
     const where: Prisma.ContainerVisitWhereInput = {
       icdId,
+      ...(query.containerNumber && { container: { containerNumber: query.containerNumber } }),
       ...(query.state && { state: query.state }),
       ...(query.category && { category: query.category }),
       ...(query.isOverstay !== undefined && { isOverstay: query.isOverstay }),
@@ -57,7 +58,7 @@ export class ContainersService {
         where,
         skip,
         take: pageSize,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         include: {
           container: true,
           reception: true,
@@ -175,207 +176,330 @@ export class ContainersService {
       });
     }
 
-    const houseBl = dto.houseBlId
-      ? await this.prisma.houseBl.findUnique({
-        where: { id: dto.houseBlId },
-        include: {
-          masterBl: {
-            select: {
-              id: true,
-              manifestId: true,
+    const createWithTransaction = () =>
+      this.prisma.$transaction(
+        async (tx: Prisma.TransactionClient) => {
+          const documents = await this.validateDocuments(tx, icdId, dto);
+          const container = await tx.container.upsert({
+            where: { containerNumber: normalizedContainerNumber },
+            create: {
+              containerNumber: normalizedContainerNumber,
+              isoCode: dto.isoCode.toUpperCase(),
+              size: dto.size,
+              type: dto.type,
+              height: dto.height,
+              tareWeight: dto.tareWeight,
+              maxPayload: dto.maxPayload,
             },
-          },
-          consignee: {
-            select: {
-              id: true,
+            update: {},
+          });
+
+          // The physical container is shared across ICDs. Serialize active-visit checks
+          // on that row and defer all specification updates until after validation.
+          await tx.$queryRaw(
+            Prisma.sql`SELECT id FROM container WHERE id = ${container.id} FOR UPDATE`,
+          );
+          const activeVisit = await tx.containerVisit.findFirst({
+            where: {
+              containerId: container.id,
+              state: {
+                notIn: ['EXITED', 'CANCELLED'],
+              },
             },
-          },
-        },
-      })
-      : null;
+          });
 
-    if (dto.houseBlId) {
-      if (!houseBl) {
-        throw new NotFoundException({
-          code: CONTAINER_ERROR_CODES.HOUSE_BL_NOT_FOUND,
-          message: 'Referenced House B/L not found',
-        });
-      }
+          if (activeVisit) {
+            throw new BadRequestException({
+              code: CONTAINER_ERROR_CODES.ACTIVE_VISIT_EXISTS,
+              message: 'An active visit already exists for this container',
+            });
+          }
+
+          await tx.container.update({
+            where: { id: container.id },
+            data: {
+              isoCode: dto.isoCode.toUpperCase(),
+              size: dto.size,
+              type: dto.type,
+              ...(dto.height !== undefined && { height: dto.height }),
+              ...(dto.tareWeight !== undefined && { tareWeight: dto.tareWeight }),
+              ...(dto.maxPayload !== undefined && { maxPayload: dto.maxPayload }),
+            },
+          });
+          const visit = await tx.containerVisit.create({
+            data: {
+              icdId,
+              containerId: container.id,
+              ...documents,
+              fullEmptyStatus: dto.fullEmptyStatus,
+              sealNo: dto.sealNo,
+              cargoDescription: dto.cargoDescription,
+              grossWeight: dto.grossWeight,
+              category: dto.category,
+            },
+            include: {
+              container: true,
+              houseBl: true,
+            },
+          });
+
+          await tx.containerEvent.create({
+            data: {
+              visitId: visit.id,
+              eventType: CONTAINER_EVENT_TYPES.VISIT_CREATED,
+              toState: visit.state,
+              actorId,
+              note: 'Container visit registered',
+            },
+          });
+
+          return visit;
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+      );
+    try {
+      return await createWithTransaction();
+    } catch (error: unknown) {
+      if (!this.isContainerNumberConflict(error)) throw error;
+      // Concurrent first inserts can collide before a container row exists to
+      // lock. Restart once, then lock/recheck the winner's active visit normally.
+      return createWithTransaction();
     }
-
-    const container = await this.prisma.container.upsert({
-      where: { containerNumber: normalizedContainerNumber },
-      create: {
-        containerNumber: normalizedContainerNumber,
-        isoCode: dto.isoCode.toUpperCase(),
-        size: dto.size,
-        type: dto.type,
-        height: dto.height,
-        tareWeight: dto.tareWeight,
-        maxPayload: dto.maxPayload,
-      },
-      update: {
-        isoCode: dto.isoCode.toUpperCase(),
-        size: dto.size,
-        type: dto.type,
-        ...(dto.height !== undefined && { height: dto.height }),
-        ...(dto.tareWeight !== undefined && { tareWeight: dto.tareWeight }),
-        ...(dto.maxPayload !== undefined && { maxPayload: dto.maxPayload }),
-      },
-    });
-
-    const activeVisit = await this.prisma.containerVisit.findFirst({
-      where: {
-        containerId: container.id,
-        state: {
-          notIn: ['EXITED', 'CANCELLED'],
-        },
-      },
-    });
-
-    if (activeVisit) {
-      throw new BadRequestException({
-        code: CONTAINER_ERROR_CODES.ACTIVE_VISIT_EXISTS,
-        message: 'An active visit already exists for this container',
-      });
-    }
-
-    return this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      const visit = await tx.containerVisit.create({
-        data: {
-          icdId,
-          containerId: container.id,
-          manifestId: dto.manifestId ?? houseBl?.masterBl.manifestId,
-          masterBlId: dto.masterBlId ?? houseBl?.masterBlId,
-          houseBlId: dto.houseBlId,
-          consigneeId: dto.consigneeId ?? houseBl?.consigneeId,
-          fullEmptyStatus: dto.fullEmptyStatus,
-          sealNo: dto.sealNo,
-          cargoDescription: dto.cargoDescription,
-          grossWeight: dto.grossWeight,
-          category: dto.category,
-        },
-        include: {
-          container: true,
-          houseBl: true,
-        },
-      });
-
-      await tx.containerEvent.create({
-        data: {
-          visitId: visit.id,
-          eventType: CONTAINER_EVENT_TYPES.VISIT_CREATED,
-          toState: visit.state,
-          actorId,
-          note: 'Container visit registered',
-        },
-      });
-
-      return visit;
-    });
   }
 
   async updateVisit(icdId: string, visitId: string, actorId: string, dto: UpdateContainerVisitDto) {
-    const visit = await this.verifyVisitExists(icdId, visitId);
+    return this.prisma.$transaction(
+      async (tx: Prisma.TransactionClient) => {
+        await tx.$queryRaw(
+          Prisma.sql`SELECT id FROM container_visit WHERE id = ${visitId} AND icd_id = ${icdId} FOR UPDATE`,
+        );
+        const visit = await this.verifyVisitExists(icdId, visitId, tx);
 
-    if (!ContainerStatePolicy.canUpdate(visit.state)) {
-      throw new BadRequestException({
-        code: CONTAINER_ERROR_CODES.UPDATE_NOT_ALLOWED,
-        message: `Container visit cannot be modified in state ${visit.state}`,
-      });
-    }
+        if (!ContainerStatePolicy.canUpdate(visit.state)) {
+          throw new BadRequestException({
+            code: CONTAINER_ERROR_CODES.UPDATE_NOT_ALLOWED,
+            message: `Container visit cannot be modified in state ${visit.state}`,
+          });
+        }
 
-    if (dto.houseBlId) {
-      const houseBl = await this.prisma.houseBl.findUnique({
-        where: { id: dto.houseBlId },
-      });
-      if (!houseBl) {
-        throw new NotFoundException({
-          code: CONTAINER_ERROR_CODES.HOUSE_BL_NOT_FOUND,
-          message: 'Referenced House B/L not found',
+        // Unlinking an HBL retains omitted parents in Prisma. Validate those
+        // effective values rather than validating an incomplete request object.
+        const replacingHouseBl = dto.houseBlId != null && dto.houseBlId !== visit.houseBlId;
+        const replacingMasterBl = dto.masterBlId != null && dto.masterBlId !== visit.masterBlId;
+        const documents = await this.validateDocuments(tx, icdId, {
+          houseBlId: dto.houseBlId !== undefined ? dto.houseBlId : visit.houseBlId,
+          masterBlId:
+            dto.masterBlId !== undefined
+              ? dto.masterBlId
+              : replacingHouseBl
+                ? undefined
+                : visit.masterBlId,
+          manifestId:
+            dto.manifestId !== undefined
+              ? dto.manifestId
+              : replacingHouseBl || replacingMasterBl
+                ? undefined
+                : visit.manifestId,
+          consigneeId:
+            dto.consigneeId !== undefined
+              ? dto.consigneeId
+              : replacingHouseBl
+                ? undefined
+                : visit.consigneeId,
         });
-      }
-    }
+        const updated = await tx.containerVisit.update({
+          where: { id: visitId },
+          data: {
+            ...documents,
+            ...(dto.sealNo !== undefined && { sealNo: dto.sealNo }),
+            ...(dto.cargoDescription !== undefined && {
+              cargoDescription: dto.cargoDescription,
+            }),
+            ...(dto.grossWeight !== undefined && {
+              grossWeight: dto.grossWeight,
+            }),
+            ...(dto.category !== undefined && { category: dto.category }),
+            ...(dto.fullEmptyStatus !== undefined && {
+              fullEmptyStatus: dto.fullEmptyStatus,
+            }),
+          },
+          include: {
+            container: true,
+            houseBl: true,
+          },
+        });
 
-    return this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      const updated = await tx.containerVisit.update({
-        where: { id: visitId },
-        data: {
-          ...(dto.houseBlId !== undefined && { houseBlId: dto.houseBlId }),
-          ...(dto.manifestId !== undefined && { manifestId: dto.manifestId }),
-          ...(dto.masterBlId !== undefined && { masterBlId: dto.masterBlId }),
-          ...(dto.consigneeId !== undefined && { consigneeId: dto.consigneeId }),
-          ...(dto.sealNo !== undefined && { sealNo: dto.sealNo }),
-          ...(dto.cargoDescription !== undefined && {
-            cargoDescription: dto.cargoDescription,
-          }),
-          ...(dto.grossWeight !== undefined && {
-            grossWeight: dto.grossWeight,
-          }),
-          ...(dto.category !== undefined && { category: dto.category }),
-          ...(dto.fullEmptyStatus !== undefined && {
-            fullEmptyStatus: dto.fullEmptyStatus,
-          }),
-        },
-        include: {
-          container: true,
-          houseBl: true,
-        },
-      });
+        await tx.containerEvent.create({
+          data: {
+            visitId,
+            eventType: CONTAINER_EVENT_TYPES.VISIT_UPDATED,
+            actorId,
+            metadata: dto as Prisma.InputJsonValue,
+            note: dto.note || 'Container visit updated',
+          },
+        });
 
-      await tx.containerEvent.create({
-        data: {
-          visitId,
-          eventType: CONTAINER_EVENT_TYPES.VISIT_UPDATED,
-          actorId,
-          metadata: dto as Prisma.InputJsonValue,
-          note: dto.note || 'Container visit updated',
-        },
-      });
-
-      return updated;
-    });
+        return updated;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
   }
 
   async cancelVisit(icdId: string, visitId: string, actorId: string, dto: CancelContainerVisitDto) {
-    const visit = await this.verifyVisitExists(icdId, visitId);
+    return this.prisma.$transaction(
+      async (tx: Prisma.TransactionClient) => {
+        await tx.$queryRaw(
+          Prisma.sql`SELECT id FROM container_visit WHERE id = ${visitId} AND icd_id = ${icdId} FOR UPDATE`,
+        );
+        const visit = await this.verifyVisitExists(icdId, visitId, tx);
 
-    if (!ContainerStatePolicy.canCancel(visit.state)) {
-      throw new BadRequestException({
-        code: CONTAINER_ERROR_CODES.CANCEL_NOT_ALLOWED,
-        message: `Container visit cannot be cancelled in state ${visit.state}`,
-      });
-    }
+        if (!ContainerStatePolicy.canCancel(visit.state)) {
+          throw new BadRequestException({
+            code: CONTAINER_ERROR_CODES.CANCEL_NOT_ALLOWED,
+            message: `Container visit cannot be cancelled in state ${visit.state}`,
+          });
+        }
 
-    return this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      const updated = await tx.containerVisit.update({
-        where: { id: visitId },
-        data: {
-          state: 'CANCELLED',
-        },
-        include: {
-          container: true,
-          houseBl: true,
-        },
-      });
+        const updated = await tx.containerVisit.update({
+          where: { id: visitId },
+          data: {
+            state: 'CANCELLED',
+          },
+          include: {
+            container: true,
+            houseBl: true,
+          },
+        });
 
-      await tx.containerEvent.create({
-        data: {
-          visitId,
-          eventType: CONTAINER_EVENT_TYPES.VISIT_CANCELLED,
-          fromState: visit.state,
-          toState: 'CANCELLED',
-          actorId,
-          note: dto.reason,
-        },
-      });
+        await tx.containerEvent.create({
+          data: {
+            visitId,
+            eventType: CONTAINER_EVENT_TYPES.VISIT_CANCELLED,
+            fromState: visit.state,
+            toState: 'CANCELLED',
+            actorId,
+            note: dto.reason,
+          },
+        });
 
-      return updated;
-    });
+        return updated;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
   }
 
-  private async verifyVisitExists(icdId: string, visitId: string) {
-    const visit = await this.prisma.containerVisit.findFirst({
+  private isContainerNumberConflict(error: unknown): boolean {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
+      return false;
+    }
+    const target = error.meta?.target;
+    if (Array.isArray(target)) {
+      return (
+        target.length === 1 && (target[0] === 'containerNumber' || target[0] === 'container_number')
+      );
+    }
+    if (target === 'container_container_number_key') return true;
+    const adapterError = error.meta?.driverAdapterError;
+    if (typeof adapterError !== 'object' || adapterError === null || !('cause' in adapterError))
+      return false;
+    const cause = adapterError.cause;
+    if (
+      typeof cause !== 'object' ||
+      cause === null ||
+      !('kind' in cause) ||
+      cause.kind !== 'UniqueConstraintViolation' ||
+      !('constraint' in cause)
+    )
+      return false;
+    const constraint = cause.constraint;
+    return (
+      typeof constraint === 'object' &&
+      constraint !== null &&
+      'index' in constraint &&
+      constraint.index === 'container_container_number_key'
+    );
+  }
+
+  private async validateDocuments(
+    tx: Prisma.TransactionClient,
+    icdId: string,
+    input: {
+      houseBlId?: string | null;
+      masterBlId?: string | null;
+      manifestId?: string | null;
+      consigneeId?: string | null;
+    },
+  ) {
+    const mismatch = () =>
+      new BadRequestException({
+        code: CONTAINER_ERROR_CODES.DOCUMENT_CHAIN_MISMATCH,
+        message: 'Manifest, MBL, HBL và chủ hàng phải thuộc cùng hồ sơ.',
+      });
+    if (input.houseBlId) {
+      const houseBl = await tx.houseBl.findFirst({
+        where: { id: input.houseBlId, masterBl: { manifest: { icdId } } },
+        include: { masterBl: { select: { id: true, manifestId: true } } },
+      });
+      if (!houseBl)
+        throw new NotFoundException({
+          code: CONTAINER_ERROR_CODES.HOUSE_BL_NOT_FOUND,
+          message: 'Không tìm thấy HBL trong ICD hiện tại.',
+        });
+      if (
+        (input.masterBlId != null && input.masterBlId !== houseBl.masterBlId) ||
+        (input.manifestId != null && input.manifestId !== houseBl.masterBl.manifestId) ||
+        (input.consigneeId != null && input.consigneeId !== houseBl.consigneeId)
+      )
+        throw mismatch();
+      return {
+        houseBlId: houseBl.id,
+        masterBlId: houseBl.masterBlId,
+        manifestId: houseBl.masterBl.manifestId,
+        consigneeId: houseBl.consigneeId,
+      };
+    }
+    let manifestId = input.manifestId;
+    if (input.masterBlId) {
+      const masterBl = await tx.masterBl.findFirst({
+        where: { id: input.masterBlId, manifest: { icdId } },
+      });
+      if (!masterBl)
+        throw new NotFoundException({
+          code: CONTAINER_ERROR_CODES.DOCUMENT_NOT_FOUND,
+          message: 'Không tìm thấy MBL trong ICD hiện tại.',
+        });
+      if (manifestId != null && manifestId !== masterBl.manifestId) throw mismatch();
+      manifestId = masterBl.manifestId;
+    }
+    if (manifestId && !(await tx.manifest.findFirst({ where: { id: manifestId, icdId } }))) {
+      throw new NotFoundException({
+        code: CONTAINER_ERROR_CODES.DOCUMENT_NOT_FOUND,
+        message: 'Không tìm thấy Manifest trong ICD hiện tại.',
+      });
+    }
+    if (
+      input.consigneeId &&
+      !(await tx.consignee.findUnique({ where: { id: input.consigneeId } }))
+    ) {
+      throw new NotFoundException({
+        code: CONTAINER_ERROR_CODES.DOCUMENT_NOT_FOUND,
+        message: 'Không tìm thấy chủ hàng.',
+      });
+    }
+    return {
+      houseBlId: input.houseBlId,
+      masterBlId: input.masterBlId,
+      manifestId,
+      consigneeId: input.consigneeId,
+    };
+  }
+
+  private async verifyVisitExists(
+    icdId: string,
+    visitId: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    const visit = await db.containerVisit.findFirst({
       where: { id: visitId, icdId },
     });
 

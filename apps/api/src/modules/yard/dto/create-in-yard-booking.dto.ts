@@ -1,4 +1,4 @@
-import { IsDateString, IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsDateString, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 import { InYardBookingType } from '../../../generated/prisma/client';
 
 export class CreateInYardBookingDto {
@@ -10,5 +10,6 @@ export class CreateInYardBookingDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   conditionNotes?: string;
 }

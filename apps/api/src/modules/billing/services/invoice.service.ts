@@ -10,6 +10,8 @@ import { IssueInvoiceDto } from '../dto/invoice/issue-invoice.dto';
 import { QueryInvoicesDto } from '../dto/invoice/query-invoices.dto';
 import { INVOICE_DETAIL_INCLUDE, mapInvoice } from '../mappers/invoice.mapper';
 import { generateInvoiceNumber } from '../utils/invoice-number.util';
+import { lockBillingOrder } from '../utils/billing-lock.util';
+import { enqueueInvoiceEmail } from '../../notifications/services/invoice-email';
 
 @Injectable()
 export class InvoiceService {
@@ -19,101 +21,88 @@ export class InvoiceService {
   ) {}
 
   async issueInvoice(serviceOrderId: string, dto: IssueInvoiceDto, actor: AuthenticatedUser) {
-    return this.prisma.$transaction(async (tx) => {
-      const order = await tx.serviceOrder.findUnique({
-        where: { id: serviceOrderId },
-        include: {
-          items: true,
-          containerVisit: {
-            include: {
-              container: true,
-            },
+    return this.prisma.$transaction(
+      async (tx) => {
+        const order = await lockBillingOrder(tx, serviceOrderId, actor.icdId);
+
+        if (order.status !== ServiceOrderStatus.CONFIRMED) {
+          throw new BadRequestException({
+            code: BILLING_ERROR_CODES.SERVICE_ORDER_INVALID_STATE,
+            message: `Cannot issue invoice for service order with status ${order.status}. Must be CONFIRMED.`,
+          });
+        }
+
+        if (order.items.length === 0 || Number(order.totalAmount) < 0) {
+          throw new BadRequestException({
+            code: BILLING_ERROR_CODES.SERVICE_ORDER_EMPTY,
+            message: 'Không thể xuất hóa đơn cho đơn dịch vụ rỗng hoặc có tổng tiền âm.',
+          });
+        }
+
+        const existingInvoice = await tx.invoice.findFirst({
+          where: { serviceOrderId, status: { not: InvoiceStatus.VOID } },
+        });
+
+        if (existingInvoice) {
+          throw new BadRequestException({
+            code: BILLING_ERROR_CODES.INVOICE_ALREADY_EXISTS,
+            message: `Invoice already exists for service order ${serviceOrderId}`,
+          });
+        }
+
+        const dueAtDate = new Date(dto.dueAt);
+        if (Number.isNaN(dueAtDate.getTime())) {
+          throw new BadRequestException({
+            code: BILLING_ERROR_CODES.INVOICE_DUE_DATE_INVALID,
+            message: 'Invalid due date format',
+          });
+        }
+
+        const invoiceNo = generateInvoiceNumber();
+        const issuedAt = new Date();
+
+        const createdInvoice = await tx.invoice.create({
+          data: {
+            serviceOrderId: order.id,
+            invoiceNo,
+            issuedAt,
+            dueAt: dueAtDate,
+            totalAmount: order.totalAmount,
+            paidAmount: 0,
+            status: Number(order.totalAmount) === 0 ? InvoiceStatus.PAID : InvoiceStatus.UNPAID,
           },
-        },
-      });
-
-      if (!order || order.icdId !== actor.icdId) {
-        throw new NotFoundException({
-          code: BILLING_ERROR_CODES.SERVICE_ORDER_NOT_FOUND,
-          message: `Service order ${serviceOrderId} not found`,
         });
-      }
 
-      if (order.status !== ServiceOrderStatus.CONFIRMED) {
-        throw new BadRequestException({
-          code: BILLING_ERROR_CODES.SERVICE_ORDER_INVALID_STATE,
-          message: `Cannot issue invoice for service order with status ${order.status}. Must be CONFIRMED.`,
+        await tx.serviceOrder.update({
+          where: { id: order.id },
+          data: {
+            status: ServiceOrderStatus.INVOICED,
+          },
         });
-      }
 
-      if (order.items.length === 0 || Number(order.totalAmount) <= 0) {
-        throw new BadRequestException({
-          code: BILLING_ERROR_CODES.SERVICE_ORDER_EMPTY,
-          message: 'Cannot issue invoice for empty or zero-amount service order',
+        await this.eventService.record(tx, {
+          containerVisitId: order.containerVisitId,
+          eventType: CONTAINER_EVENT_TYPES.INVOICE_ISSUED,
+          actorUserId: actor.id,
+          metadataJson: {
+            serviceOrderId: order.id,
+            invoiceId: createdInvoice.id,
+            invoiceNo: createdInvoice.invoiceNo,
+            totalAmount: Number(createdInvoice.totalAmount),
+            dueAt: createdInvoice.dueAt?.toISOString(),
+          },
         });
-      }
 
-      const existingInvoice = await tx.invoice.findUnique({
-        where: { serviceOrderId },
-      });
-
-      if (existingInvoice) {
-        throw new BadRequestException({
-          code: BILLING_ERROR_CODES.INVOICE_ALREADY_EXISTS,
-          message: `Invoice already exists for service order ${serviceOrderId}`,
+        const fullInvoice = await tx.invoice.findUniqueOrThrow({
+          where: { id: createdInvoice.id },
+          include: INVOICE_DETAIL_INCLUDE,
         });
-      }
 
-      const dueAtDate = new Date(dto.dueAt);
-      if (Number.isNaN(dueAtDate.getTime())) {
-        throw new BadRequestException({
-          code: BILLING_ERROR_CODES.INVOICE_DUE_DATE_INVALID,
-          message: 'Invalid due date format',
-        });
-      }
-
-      const invoiceNo = generateInvoiceNumber();
-      const issuedAt = new Date();
-
-      const createdInvoice = await tx.invoice.create({
-        data: {
-          serviceOrderId: order.id,
-          invoiceNo,
-          issuedAt,
-          dueAt: dueAtDate,
-          totalAmount: order.totalAmount,
-          paidAmount: 0,
-          status: InvoiceStatus.UNPAID,
-        },
-      });
-
-      await tx.serviceOrder.update({
-        where: { id: order.id },
-        data: {
-          status: ServiceOrderStatus.INVOICED,
-        },
-      });
-
-      await this.eventService.record(tx, {
-        containerVisitId: order.containerVisitId,
-        eventType: CONTAINER_EVENT_TYPES.INVOICE_ISSUED,
-        actorUserId: actor.id,
-        metadataJson: {
-          serviceOrderId: order.id,
-          invoiceId: createdInvoice.id,
-          invoiceNo: createdInvoice.invoiceNo,
-          totalAmount: Number(createdInvoice.totalAmount),
-          dueAt: createdInvoice.dueAt?.toISOString(),
-        },
-      });
-
-      const fullInvoice = await tx.invoice.findUniqueOrThrow({
-        where: { id: createdInvoice.id },
-        include: INVOICE_DETAIL_INCLUDE,
-      });
-
-      return mapInvoice(fullInvoice);
-    });
+        await enqueueInvoiceEmail(tx, fullInvoice);
+        return mapInvoice(fullInvoice);
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
   }
 
   async findById(id: string, actor: AuthenticatedUser) {

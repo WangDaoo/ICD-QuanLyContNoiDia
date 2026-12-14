@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 
-import { MovementOrderStatus, Prisma, TruckVisitStatus } from '../../generated/prisma/client';
+import { CheckpointStage, ContainerConditionCode, EirType, MovementOrderStatus, OperationalHoldStatus, Prisma, SealStatus, TruckVisitStatus } from '../../generated/prisma/client';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user.types';
 import { PrismaService } from '../../database/prisma.service';
 import { CONTAINER_ERROR_CODES } from '../containers/constants/container-error-codes.constants';
@@ -17,6 +17,12 @@ import {
 } from './mappers/container-reception.mapper';
 import { GateInPolicy } from './policies/gate-in.policy';
 import { EdiOutboxService } from '../edi/services/edi-outbox.service';
+import { TruckAppointmentService } from '../truck-appointments/services/truck-appointment.service';
+import { CHECKPOINT_CODES } from '../workflow/constants/checkpoint-codes.constants';
+import { CheckpointService } from '../workflow/services/checkpoint.service';
+import { TroubleCaseService } from '../workflow/services/trouble-case.service';
+import type { CheckpointContext } from '../workflow/types/checkpoint.types';
+import { GateInAutomationService } from './services/gate-in-automation.service';
 
 @Injectable()
 export class GateInService {
@@ -28,6 +34,10 @@ export class GateInService {
     private readonly gateInPolicy: GateInPolicy,
     private readonly containerEventService: ContainerEventService,
     private readonly ediOutboxService: EdiOutboxService,
+    private readonly checkpointService: CheckpointService,
+    private readonly troubleCaseService: TroubleCaseService,
+    private readonly truckAppointmentService: TruckAppointmentService,
+    private readonly gateInAutomationService: GateInAutomationService,
   ) {}
 
   /**
@@ -126,20 +136,30 @@ export class GateInService {
   }
 
   /**
-   * Transaction Gate-in:
+   * Gate-in (luồng ContPark):
+   * 0. Chốt GATE_IN pha 1 (`assertPassable`): lịch hẹn IN. Không đạt → mở Trouble Case, 409 CHECKPOINT_FAILED.
    * 1. Lock Container Visit (kiểm tra state AUTHORIZED).
    * 2. Kiểm tra chưa có Reception.
    * 3. Kiểm tra Movement Order AUTHORIZED + còn hạn.
    * 4. Lock & Validate Truck Visit (ARRIVED/IN_PROGRESS, có chứa container này).
-   * 5. So sánh Seal & validate note nếu lệch.
-   * 6. Tạo ContainerReception.
-   * 7. Chuyển Container Visit sang IN_YARD và ghi timeline GATE_IN.
-   * 8. Ghi timeline GATE_IN_SEAL_MISMATCH nếu seal lệch.
-   * 9. Chuyển Truck Visit sang IN_PROGRESS (nếu đang ARRIVED).
-   * 10. Hoàn thành Truck Visit sang COMPLETED nếu tất cả containers đã Gate-in.
+   * 5. Chốt GATE_IN pha 2 (`verifyInTx`): đánh giá lại trong transaction, tiêu thụ override.
+   * 6. So sánh Seal & validate note nếu lệch.
+   * 7. Tạo EirRecord (GATE_IN) + ContainerReception với eirRecordId.
+   * 8. Chuyển Container Visit sang IN_YARD; lịch hẹn IN khớp → CHECKED_IN.
+   * 9. Ghi timeline GATE_IN_SEAL_MISMATCH nếu seal lệch.
+   * 10. Truck Visit → IN_PROGRESS / COMPLETED; EDI CODECO.
+   * 11. Có hold ACTIVE → Trouble Case OPERATIONAL_HOLD (không duyệt vượt được) + Trouble Gate + TROUBLE_GATE_REDIRECT.
    */
   async gateIn(visitId: string, dto: CreateContainerReceptionDto, actor: AuthenticatedUser) {
-    const { receptionId, sealComparison } = await this.prisma.$transaction(async (tx) => {
+    const checkpointCtx: CheckpointContext = {
+      icdId: actor.icdId,
+      containerVisitId: visitId,
+      truckVisitId: dto.truckVisitId,
+      now: new Date(),
+    };
+    await this.checkpointService.assertPassable(CheckpointStage.GATE_IN, checkpointCtx, actor);
+
+    const { receptionId, sealComparison, eirRecordId, hasTroubleGate } = await this.prisma.$transaction(async (tx) => {
       const containerCtx = await this.containerTransitionService.lockForGateIn(
         tx,
         visitId,
@@ -166,9 +186,34 @@ export class GateInService {
         actor.icdId,
       );
 
+      const evaluation = await this.checkpointService.verifyInTx(tx, CheckpointStage.GATE_IN, checkpointCtx, actor);
+
       const sealResult = this.gateInPolicy.checkSeal(containerCtx.expectedSeal, dto.actualSeal);
 
       this.gateInPolicy.assertSealMismatchHasNote(sealResult, dto.conditionNotes);
+
+      // Phase 2 — A-8: Tạo EirRecord (GATE_IN) trước trong cùng transaction
+      // Derive sealStatus from actual seal check result
+      const derivedSealStatus: SealStatus =
+        sealResult.comparison === 'MATCH'
+          ? SealStatus.INTACT
+          : sealResult.comparison === 'MISMATCH'
+          ? SealStatus.BROKEN
+          : sealResult.actualSeal === null || sealResult.actualSeal === ''
+          ? SealStatus.MISSING
+          : SealStatus.NOT_APPLICABLE;
+
+      const eirRecord = await tx.eirRecord.create({
+        data: {
+          siteId: actor.icdId,
+          containerVisitId: visitId,
+          eirType: EirType.GATE_IN,
+          conditionCode: dto.conditionCode ?? ContainerConditionCode.SOUND,
+          sealStatus: derivedSealStatus,
+          sealNumber: sealResult.actualSeal,
+          createdById: actor.id,
+        },
+      });
 
       const reception = await tx.containerReception.create({
         data: {
@@ -182,6 +227,7 @@ export class GateInService {
           photoRef: dto.photoRef,
           receivedById: actor.id,
           receivedAt: new Date(),
+          eirRecordId: eirRecord.id,
         },
       });
 
@@ -197,6 +243,10 @@ export class GateInService {
         conditionCode: dto.conditionCode,
         sealComparison: sealResult.comparison,
       });
+
+      if (evaluation.matchedAppointmentId) {
+        await this.truckAppointmentService.markCheckedInInTx(tx, evaluation.matchedAppointmentId, truckCtx.id);
+      }
 
       if (sealResult.comparison === 'MISMATCH') {
         await this.containerEventService.record(tx, {
@@ -222,15 +272,63 @@ export class GateInService {
         actor.id,
       );
 
+      // Spec §8.2/§8.3: WI MOVE vào bãi; hỏng nặng → báo giá DRAFT + WI SURVEY
+      await this.gateInAutomationService.afterGateInTx(tx, {
+        siteId: actor.icdId,
+        containerVisitId: visitId,
+        eirRecordId: eirRecord.id,
+        conditionCode: dto.conditionCode ?? ContainerConditionCode.SOUND,
+        conditionNotes: dto.conditionNotes ?? null,
+        actorId: actor.id,
+      });
+
       await this.ediOutboxService.enqueueCodecoGateIn(
         visitId,
         actor.icdId,
         tx,
       );
 
+      // Giữ hàng ACTIVE → Trouble Case OPERATIONAL_HOLD (không duyệt vượt) + Trouble Gate + TROUBLE_GATE_REDIRECT
+      const activeHoldCount = await tx.operationalHold.count({
+        where: {
+          containerVisitId: visitId,
+          status: OperationalHoldStatus.ACTIVE,
+        },
+      });
+
+      let hasTroubleGate = false;
+      if (activeHoldCount > 0) {
+        await this.troubleCaseService.openInTx(
+          tx,
+          {
+            siteId: actor.icdId,
+            containerVisitId: visitId,
+            truckVisitId: truckCtx.id,
+            stage: CheckpointStage.GATE_IN,
+            checkpointCode: CHECKPOINT_CODES.OPERATIONAL_HOLD,
+            overridable: false,
+            detailJson: { activeHoldCount },
+          },
+          actor.id,
+        );
+        await this.troubleCaseService.syncTroubleGate(tx, visitId, actor.id);
+        hasTroubleGate = true;
+        await this.containerEventService.record(tx, {
+          containerVisitId: visitId,
+          eventType: CONTAINER_EVENT_TYPES.TROUBLE_GATE_REDIRECT,
+          actorUserId: actor.id,
+          referenceType: 'container_reception',
+          referenceId: reception.id,
+          note: `Chuyển Trouble Gate: ${activeHoldCount} giữ hàng ACTIVE tại thời điểm Gate-in.`,
+          metadataJson: { activeHoldCount },
+        });
+      }
+
       return {
         receptionId: reception.id,
         sealComparison: sealResult.comparison,
+        eirRecordId: eirRecord.id,
+        hasTroubleGate,
       };
     });
 
@@ -249,7 +347,9 @@ export class GateInService {
     return {
       reception: mapContainerReception(receptionRecord),
       sealComparison,
-      nextAction: 'YARD_ASSIGN',
+      eirRecordId,
+      hasTroubleGate,
+      nextAction: hasTroubleGate ? 'TROUBLE_GATE' : 'YARD_ASSIGN',
     };
   }
 

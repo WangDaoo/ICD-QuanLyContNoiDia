@@ -105,7 +105,7 @@ describe('Core Lifecycle E2E', () => {
       })
       .expect(200);
 
-    accessToken = (loginResponse.body as AuthResult).accessToken;
+    accessToken = (loginResponse.body.data as AuthResult).accessToken;
     expect(accessToken).toEqual(expect.any(String));
   });
 

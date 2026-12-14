@@ -3,6 +3,7 @@ import {
   ContainerSize,
   ContainerType,
   Tariff,
+  TariffDirection,
   TariffRule,
   TariffStatus,
 } from '../../../generated/prisma/client';
@@ -47,12 +48,15 @@ export class TariffPolicy {
     serviceTypeId: string,
     containerSize?: ContainerSize | null,
     containerType?: ContainerType | null,
+    direction?: TariffDirection | null,
   ): void {
+    const effectiveDirection = direction ?? TariffDirection.BOTH;
     const isDuplicate = existingRules.some(
       (rule) =>
         rule.serviceTypeId === serviceTypeId &&
         (rule.containerSize ?? null) === (containerSize ?? null) &&
-        (rule.containerType ?? null) === (containerType ?? null),
+        (rule.containerType ?? null) === (containerType ?? null) &&
+        rule.direction === effectiveDirection,
     );
 
     if (isDuplicate) {
@@ -68,14 +72,23 @@ export class TariffPolicy {
    * 1. Exact match (size + type)
    * 2. Size match (type is null)
    * 3. Generic fallback (size is null and type is null)
+   *
+   * Direction pre-filter: rules with direction !== direction && direction !== BOTH are excluded.
    */
   findMatchingRule(
     rules: TariffRule[],
     serviceTypeId: string,
     containerSize?: ContainerSize | null,
     containerType?: ContainerType | null,
+    direction?: TariffDirection | null,
   ): TariffRule | null {
-    const serviceRules = rules.filter((r) => r.serviceTypeId === serviceTypeId);
+    const directionFilter = direction ?? TariffDirection.BOTH;
+    const serviceRules = rules.filter(
+      (r) =>
+        r.serviceTypeId === serviceTypeId &&
+        // A rule without a direction (null/undefined) is treated as BOTH
+        (!r.direction || r.direction === directionFilter || r.direction === TariffDirection.BOTH),
+    );
 
     if (serviceRules.length === 0) {
       return null;
@@ -102,6 +115,6 @@ export class TariffPolicy {
       (r) => r.containerSize === null && r.containerType === null,
     );
 
-    return genericMatch ?? serviceRules[0] ?? null;
+    return genericMatch ?? null;
   }
 }

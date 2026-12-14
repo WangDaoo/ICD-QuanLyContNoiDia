@@ -8,6 +8,8 @@ import { PrismaService } from '../../../database/prisma.service';
 import type { AuthenticatedUser } from '../../../common/types/authenticated-user.types';
 import { CONTAINER_EVENT_TYPES } from '../../containers/constants/container-event-types.constants';
 import { ContainerEventService } from '../../containers/services/container-event.service';
+import { CHECKPOINT_CODES } from '../../workflow/constants/checkpoint-codes.constants';
+import { TroubleCaseService } from '../../workflow/services/trouble-case.service';
 import { CreateOperationalHoldDto } from '../dto/create-operational-hold.dto';
 import { ReleaseOperationalHoldDto } from '../dto/release-operational-hold.dto';
 
@@ -16,6 +18,7 @@ export class OperationalHoldService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly eventService: ContainerEventService,
+    private readonly troubleCaseService: TroubleCaseService,
   ) {}
 
   async create(visitId: string, dto: CreateOperationalHoldDto, actor: AuthenticatedUser) {
@@ -150,6 +153,29 @@ export class OperationalHoldService {
           releasedAt: now.toISOString(),
         },
       });
+
+      // Luồng ContPark: gỡ hold ACTIVE cuối cùng → đóng case OPERATIONAL_HOLD (mọi stage) và đồng bộ Trouble Gate.
+      // Thứ tự khoá hold → visit → case; không đường nào khoá visit rồi mới khoá một hold có sẵn.
+      await tx.$queryRaw(
+        Prisma.sql`
+          SELECT id
+          FROM container_visit
+          WHERE id = ${hold.containerVisitId}
+            AND icd_id = ${actor.icdId}
+          FOR UPDATE
+        `,
+      );
+      const remainingActiveHolds = await tx.operationalHold.count({
+        where: { containerVisitId: hold.containerVisitId, status: OperationalHoldStatus.ACTIVE },
+      });
+      if (remainingActiveHolds === 0) {
+        await this.troubleCaseService.resolveInTx(
+          tx,
+          { containerVisitId: hold.containerVisitId, codes: [CHECKPOINT_CODES.OPERATIONAL_HOLD] },
+          actor.id,
+        );
+        await this.troubleCaseService.syncTroubleGate(tx, hold.containerVisitId, actor.id);
+      }
     });
 
     return this.findById(holdId, actor.icdId);

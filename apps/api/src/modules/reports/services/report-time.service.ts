@@ -53,6 +53,18 @@ export class ReportTimeService {
       });
     }
 
+    const MS_PER_DAY = 86_400_000;
+    const MAX_REPORT_DAYS = 366;
+    const spanMs =
+      fromZonedTime(`${toDate}T00:00:00.000`, timeZone).getTime() -
+      fromZonedTime(`${fromDate}T00:00:00.000`, timeZone).getTime();
+    if (spanMs / MS_PER_DAY > MAX_REPORT_DAYS) {
+      throw new BadRequestException({
+        code: 'REPORT_DATE_RANGE_TOO_WIDE',
+        message: `Khoảng thời gian báo cáo không được vượt quá ${MAX_REPORT_DAYS} ngày.`,
+      });
+    }
+
     const fromAt = fromZonedTime(`${fromDate}T00:00:00.000`, timeZone);
     const toDateExclusive = addCalendarDays(toDate, 1);
     const toAtExclusive = fromZonedTime(`${toDateExclusive}T00:00:00.000`, timeZone);

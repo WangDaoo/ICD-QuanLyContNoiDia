@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import SftpClient from 'ssh2-sftp-client';
 import { posix } from 'node:path';
+import { getEdiDeliveryTimeoutMs } from './edi-delivery-timeout';
 
 import {
   EdiDeliveryInput,
@@ -39,37 +40,59 @@ export class EdiSftpTransport implements EdiTransportClient {
     const temporaryPath = `${finalPath}.part`;
 
     const client = new SftpClient();
+    const timeoutMs = getEdiDeliveryTimeoutMs(input.routing.timeoutMs);
+    const timeoutError = new Error(`EDI SFTP delivery exceeded ${timeoutMs}ms.`);
+    let expired = false;
+    const assertActive = () => {
+      if (expired) throw timeoutError;
+    };
+    let timeout!: ReturnType<typeof setTimeout>;
+    const deadline = new Promise<never>((_resolve, reject) => {
+      timeout = setTimeout(() => {
+        expired = true;
+        // Do not let a stuck disconnect extend the lease. Late upload completion
+        // must check expired before it can publish the temporary file.
+        void client.end().catch(() => undefined);
+        reject(timeoutError);
+      }, timeoutMs);
+    });
+
+    const delivery = (async () => {
+      try {
+        await client.connect({
+          host: url.hostname,
+          port: url.port ? Number(url.port) : 22,
+          username: decodeURIComponent(url.username),
+          ...credential,
+          readyTimeout: timeoutMs,
+        });
+        assertActive();
+
+        // A previously published file is the same idempotent delivery.
+        const existing = await client.exists(finalPath);
+        assertActive();
+
+        if (existing) {
+          return { externalReference: finalPath };
+        }
+
+        const body = Buffer.from(JSON.stringify(input.payload), 'utf8');
+
+        await client.put(body, temporaryPath);
+        assertActive();
+        await client.rename(temporaryPath, finalPath);
+        assertActive();
+
+        return { externalReference: finalPath };
+      } finally {
+        await client.end().catch(() => undefined);
+      }
+    })();
 
     try {
-      await client.connect({
-        host: url.hostname,
-        port: url.port ? Number(url.port) : 22,
-        username: decodeURIComponent(url.username),
-        ...credential,
-      });
-
-      /**
-       * Retry idempotence:
-       * file cuối đã tồn tại thì coi là delivered.
-       */
-      const existing = await client.exists(finalPath);
-
-      if (existing) {
-        return {
-          externalReference: finalPath,
-        };
-      }
-
-      const body = Buffer.from(JSON.stringify(input.payload), 'utf8');
-
-      await client.put(body, temporaryPath);
-      await client.rename(temporaryPath, finalPath);
-
-      return {
-        externalReference: finalPath,
-      };
+      return await Promise.race([delivery, deadline]);
     } finally {
-      await client.end().catch(() => undefined);
+      clearTimeout(timeout);
     }
   }
 

@@ -843,7 +843,7 @@ async function seedVietnameseContainers(icdId: string, adminId: string): Promise
       grossWeight: 24300,
       sealNo: 'GMD-772810',
       state: ContainerVisitStatus.IN_YARD,
-      slotCode: 'A-01-02-1',
+      slotCode: 'A-02-01-1',
       consigneeTax: '0801234567', // VinFast
     },
     {
@@ -891,7 +891,7 @@ async function seedVietnameseContainers(icdId: string, adminId: string): Promise
       grossWeight: 18200,
       sealNo: 'VFC-882019',
       state: ContainerVisitStatus.IN_YARD,
-      slotCode: 'A-01-03-1',
+      slotCode: 'A-01-01-2',
       consigneeTax: '0201234567', // LG Innotek
     },
     {
@@ -922,7 +922,7 @@ async function seedVietnameseContainers(icdId: string, adminId: string): Promise
       grossWeight: 27100,
       sealNo: 'TC-552819',
       state: ContainerVisitStatus.IN_YARD,
-      slotCode: 'D-01-02-1',
+      slotCode: 'D-02-01-1',
       consigneeTax: '0355667788', // Sao Bien Seafood
     },
     {
@@ -1062,9 +1062,12 @@ async function seedVietnameseContainers(icdId: string, adminId: string): Promise
     // 6. Assign yard slot if specified
     if (spec.slotCode && spec.state === ContainerVisitStatus.IN_YARD) {
       const slot = slots.find((s) => s.slotCode === spec.slotCode);
-        // Location Log (check if already assigned)
+      if (!slot) {
+        console.warn(`[seed] Slot không tìm thấy: ${spec.slotCode} — bỏ qua`);
+      } else {
+        // Bỏ qua khi container đã có bất kỳ log vị trí nào đang hoạt động (tránh tạo vị trí thứ hai khi re-seed)
         const existingLog = await prisma.containerLocationLog.findFirst({
-          where: { containerVisitId: visit.id, yardSlotId: slot.id, endedAt: null },
+          where: { containerVisitId: visit.id, endedAt: null },
         });
         if (!existingLog) {
           await prisma.containerLocationLog.create({
@@ -1076,6 +1079,7 @@ async function seedVietnameseContainers(icdId: string, adminId: string): Promise
             },
           });
         }
+      }
     }
   }
 }
@@ -1098,6 +1102,25 @@ async function seedEdiRoutes(icdId: string): Promise<void> {
         partnerTarget: 'mock://local',
         enabled: true,
       },
+    });
+  }
+}
+
+async function seedWorkflowDemo(icdId: string, _adminId: string): Promise<void> {
+  const workflowSettings = [
+    { key: 'WORKFLOW_REQUIRE_APPOINTMENT_IN', value: 'false', valueType: 'BOOLEAN' },
+    { key: 'WORKFLOW_REQUIRE_APPOINTMENT_OUT', value: 'false', valueType: 'BOOLEAN' },
+    { key: 'WORKFLOW_REQUIRE_REPAIR', value: 'false', valueType: 'BOOLEAN' },
+    { key: 'WORKFLOW_REQUIRE_RELEASE_ORDER', value: 'false', valueType: 'BOOLEAN' },
+    { key: 'WORKFLOW_AUTO_WORK_INSTRUCTIONS', value: 'false', valueType: 'BOOLEAN' },
+    { key: 'APPOINTMENT_GRACE_MINUTES', value: '30', valueType: 'NUMBER' },
+  ] as const;
+
+  for (const setting of workflowSettings) {
+    await prisma.icdSetting.upsert({
+      where: { icdId_key: { icdId, key: setting.key } },
+      update: {},
+      create: { icdId, key: setting.key, value: setting.value, valueType: setting.valueType },
     });
   }
 }
@@ -1148,6 +1171,9 @@ async function main(): Promise<void> {
 
   await seedVietnameseContainers(site.id, admin.id);
   console.log('Seeded Vietnamese Container inventory & visits.');
+
+  await seedWorkflowDemo(site.id, admin.id);
+  console.log('Seeded workflow demo data (workflow settings).');
 
   console.log('ICD database seed completed.');
 }

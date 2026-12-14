@@ -4,6 +4,7 @@ import { Workbook, type Worksheet } from 'exceljs';
 import { REPORT_EXCEL_SHEETS, REPORT_GROUP_BY } from '../constants/report.constants';
 import type { ExportReportsDto } from '../dto/export-reports.dto';
 import { ContainerTurnoverReportService } from './container-turnover-report.service';
+import { HandoverReportService } from './handover-report.service';
 import { FinancialReportService } from './financial-report.service';
 import { GateActivityReportService } from './gate-activity-report.service';
 import { ReportSummaryService } from './report-summary.service';
@@ -18,6 +19,7 @@ export class ReportExportService {
     private readonly gateActivityReport: GateActivityReportService,
     private readonly containerTurnoverReport: ContainerTurnoverReportService,
     private readonly yardInventoryReport: YardInventoryReportService,
+    private readonly handoverReport: HandoverReportService,
     private readonly financialReport: FinancialReportService,
   ) {}
 
@@ -27,7 +29,7 @@ export class ReportExportService {
     const eodDate = query.yardEodDate ?? range.toDate;
 
     // Fetch data for all sheets in parallel
-    const [summary, gateActivity, turnover, yardCurrent, yardEod, revenue, debt] =
+    const [summary, gateActivity, turnover, yardCurrent, yardEod, revenue, debt, handovers] =
       await Promise.all([
         this.reportSummary.getDashboardSummary(icdId, timeZone),
         this.gateActivityReport.getReport(icdId, {
@@ -52,6 +54,7 @@ export class ReportExportService {
           groupBy: REPORT_GROUP_BY.DAY,
         }),
         this.financialReport.getOutstandingDebtReport(icdId),
+        this.handoverReport.getReport(icdId, query),
       ]);
 
     const workbook = new Workbook();
@@ -231,6 +234,16 @@ export class ReportExportService {
         daysOverdue: row.daysOverdue,
       });
     }
+
+    const handoverSheet = workbook.addWorksheet('Handovers');
+    handoverSheet.columns = [
+      { header: 'Mã bàn giao', key: 'transportCode', width: 26 },
+      { header: 'Container', key: 'containerNumber', width: 20 },
+      { header: 'Ngày tạo', key: 'createdAt', width: 23 },
+      { header: 'Trạng thái', key: 'status', width: 23 },
+    ];
+    applyHeaderStyle(handoverSheet);
+    handoverSheet.addRows(handovers.data);
 
     const arrayBuffer = await workbook.xlsx.writeBuffer();
     return Buffer.from(arrayBuffer);

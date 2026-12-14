@@ -45,6 +45,7 @@ describe('EdiAckService', () => {
     email: 'ops@icd.local',
     roleCodes: ['OPERATIONS'],
     permissionCodes: [],
+    consigneeId: null,
   };
 
   beforeEach(() => {

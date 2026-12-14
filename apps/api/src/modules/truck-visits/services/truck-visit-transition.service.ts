@@ -8,10 +8,14 @@ import {
 } from '../../../generated/prisma/client';
 import { TRUCK_VISIT_ERROR_CODES } from '../constants/truck-visit-error-codes.constants';
 import { TruckVisitStatePolicy } from '../policies/truck-visit-state.policy';
+import { TruckAppointmentService } from '../../truck-appointments/services/truck-appointment.service';
 
 @Injectable()
 export class TruckVisitTransitionService {
-  constructor(private readonly statePolicy: TruckVisitStatePolicy) {}
+  constructor(
+    private readonly statePolicy: TruckVisitStatePolicy,
+    private readonly truckAppointmentService: TruckAppointmentService,
+  ) {}
 
   async lockTruckVisit(
     tx: Prisma.TransactionClient,
@@ -137,13 +141,15 @@ export class TruckVisitTransitionService {
     const allInYard = links.every((l) => l.containerVisit.state === ContainerVisitStatus.IN_YARD);
 
     if (allInYard) {
-      return tx.truckVisit.update({
+      const completed = await tx.truckVisit.update({
         where: { id: truckVisitId },
         data: {
           status: TruckVisitStatus.COMPLETED,
           completedAt: new Date(),
         },
       });
+      await this.truckAppointmentService.completeByTruckVisitInTx(tx, truckVisitId);
+      return completed;
     }
 
     return null;
@@ -179,12 +185,14 @@ export class TruckVisitTransitionService {
     const visit = await this.lockTruckVisit(tx, params.truckVisitId, params.icdId);
     this.statePolicy.assertCanComplete(visit.status);
 
-    return tx.truckVisit.update({
+    const completed = await tx.truckVisit.update({
       where: { id: params.truckVisitId },
       data: {
         status: TruckVisitStatus.COMPLETED,
         completedAt: new Date(),
       },
     });
+    await this.truckAppointmentService.completeByTruckVisitInTx(tx, params.truckVisitId);
+    return completed;
   }
 }

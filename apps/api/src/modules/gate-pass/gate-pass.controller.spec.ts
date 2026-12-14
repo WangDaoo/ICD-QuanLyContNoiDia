@@ -18,7 +18,7 @@ function contextFor(handler: unknown, controller: unknown, roleCodes: string[], 
 describe('Gate-pass endpoint permissions', () => {
   const reflector = new Reflector();
   const guard = new PermissionsGuard(reflector);
-  const reads = ['checkReadiness', 'findActiveGatePass', 'findManyForVisit'] as const;
+  const reads = ['checkReadiness', 'findActiveGatePass', 'findManyForVisit', 'findAll'] as const;
 
   it.each(reads)('%s permits internal container lookup without granting gate-pass creation', (method) => {
     const handler = GatePassController.prototype[method];

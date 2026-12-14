@@ -10,6 +10,9 @@ import { TokenCipherService } from '../crypto/token-cipher.service';
 import { SmtpEmailProvider } from '../providers/smtp-email.provider';
 import { FcmPushProvider } from '../providers/fcm-push.provider';
 import { ApnsPushProvider } from '../providers/apns-push.provider';
+import { InvoicePdfData, InvoicePdfService } from './invoice-pdf.service';
+import { invoicePdfData } from './invoice-email';
+import { INVOICE_DETAIL_INCLUDE } from '../../billing/mappers/invoice.mapper';
 
 const MAX_RETRIES = 5;
 
@@ -31,6 +34,7 @@ export class NotificationDispatcherService {
     private readonly smtpEmailProvider: SmtpEmailProvider,
     private readonly fcmPushProvider: FcmPushProvider,
     private readonly apnsPushProvider: ApnsPushProvider,
+    private readonly invoicePdf: InvoicePdfService,
   ) {}
 
   async processPendingDeliveries(batchSize = 25): Promise<number> {
@@ -72,14 +76,15 @@ export class NotificationDispatcherService {
 
       for (const delivery of deliveries) {
         // Mark as PROCESSING
-        await this.prisma.notificationDelivery.update({
-          where: { id: delivery.id },
+        const claim = await this.prisma.notificationDelivery.updateMany({
+          where: { id: delivery.id, status: delivery.status, retryCount: delivery.retryCount },
           data: {
             status: NotificationDeliveryStatus.PROCESSING,
             processingStartedAt: new Date(),
             lastAttemptAt: new Date(),
           },
         });
+        if (!claim.count) continue;
 
         try {
           if (delivery.channel === NotificationChannel.EMAIL) {
@@ -112,10 +117,25 @@ export class NotificationDispatcherService {
       return;
     }
 
+    const attachments = [];
+    if (delivery.notification.type === 'INVOICE_EMAIL') {
+      // Earlier deliveries only stored summary fields. Rebuild those PDFs from the scoped invoice.
+      const payload = delivery.notification.dataJson as { invoice?: InvoicePdfData } | null;
+      const invoice = payload?.invoice ?? invoicePdfData(await this.prisma.invoice.findFirstOrThrow({
+        where: { id: delivery.notification.sourceId, serviceOrder: { icdId: delivery.notification.icdId } },
+        include: INVOICE_DETAIL_INCLUDE,
+      }));
+      attachments.push({
+        filename: `Invoice_${invoice.invoiceNumber}.pdf`,
+        contentType: 'application/pdf',
+        content: await this.invoicePdf.generateInvoicePdf(invoice),
+      });
+    }
     const result = await this.smtpEmailProvider.sendEmail({
       to: emailTo,
       subject: delivery.notification.title,
       text: delivery.notification.body,
+      attachments,
       html: `<div style="font-family: Arial, sans-serif; line-height: 1.6;">
         <h2>${delivery.notification.title}</h2>
         <p>${delivery.notification.body.replace(/\n/g, '<br/>')}</p>

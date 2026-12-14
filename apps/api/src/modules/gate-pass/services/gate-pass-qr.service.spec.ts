@@ -12,6 +12,8 @@ describe('Gate pass QR retrieval', () => {
     {} as Dependencies[2],
     {} as Dependencies[3],
     tokens as unknown as Dependencies[4],
+    {} as Dependencies[5],
+    {} as never,
   );
   it('recreates the original signed QR only within the actor ICD', async () => {
     prisma.gatePass.findFirst.mockResolvedValue({id:'pass',expiresAt,qrTokenHash:'hash',status:GatePassStatus.ACTIVE});

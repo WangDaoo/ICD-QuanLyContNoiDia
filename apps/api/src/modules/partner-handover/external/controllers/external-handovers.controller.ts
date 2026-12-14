@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Headers,
+  HttpCode,
   Param,
   Post,
   Query,
@@ -47,10 +48,7 @@ export class ExternalHandoversController {
 
   @Get()
   @PartnerScopes(PARTNER_API_SCOPES.HANDOVER_READ)
-  async list(
-    @Query() query: ExternalHandoverQueryDto,
-    @PartnerPrincipal() principal: Principal,
-  ) {
+  async list(@Query() query: ExternalHandoverQueryDto, @PartnerPrincipal() principal: Principal) {
     return this.queryService.findMany(query, principal);
   }
 
@@ -64,6 +62,7 @@ export class ExternalHandoversController {
   }
 
   @Post(':handoverId/accept')
+  @HttpCode(200)
   @PartnerScopes(PARTNER_API_SCOPES.HANDOVER_ACCEPT)
   async accept(
     @Param('handoverId') handoverId: string,
@@ -74,9 +73,7 @@ export class ExternalHandoversController {
   ) {
     const requestId =
       req.requestId ??
-      (typeof req.headers['x-request-id'] === 'string'
-        ? req.headers['x-request-id']
-        : 'unknown');
+      (typeof req.headers['x-request-id'] === 'string' ? req.headers['x-request-id'] : 'unknown');
 
     return this.commandExecutor.execute({
       principal,
@@ -85,12 +82,12 @@ export class ExternalHandoversController {
       idempotencyKey,
       body: dto,
       requestId,
-      command: (tx) =>
-        this.commandService.accept(tx, handoverId, principal, dto, requestId),
+      command: (tx) => this.commandService.accept(tx, handoverId, principal, dto, requestId),
     });
   }
 
   @Post(':handoverId/reject')
+  @HttpCode(200)
   @PartnerScopes(PARTNER_API_SCOPES.HANDOVER_ACCEPT)
   async reject(
     @Param('handoverId') handoverId: string,
@@ -101,9 +98,7 @@ export class ExternalHandoversController {
   ) {
     const requestId =
       req.requestId ??
-      (typeof req.headers['x-request-id'] === 'string'
-        ? req.headers['x-request-id']
-        : 'unknown');
+      (typeof req.headers['x-request-id'] === 'string' ? req.headers['x-request-id'] : 'unknown');
 
     return this.commandExecutor.execute({
       principal,
@@ -112,12 +107,12 @@ export class ExternalHandoversController {
       idempotencyKey,
       body: dto,
       requestId,
-      command: (tx) =>
-        this.commandService.reject(tx, handoverId, principal, dto, requestId),
+      command: (tx) => this.commandService.reject(tx, handoverId, principal, dto, requestId),
     });
   }
 
   @Post(':handoverId/in-transit')
+  @HttpCode(200)
   @PartnerScopes(PARTNER_API_SCOPES.HANDOVER_TRANSIT)
   async markInTransit(
     @Param('handoverId') handoverId: string,
@@ -128,9 +123,7 @@ export class ExternalHandoversController {
   ) {
     const requestId =
       req.requestId ??
-      (typeof req.headers['x-request-id'] === 'string'
-        ? req.headers['x-request-id']
-        : 'unknown');
+      (typeof req.headers['x-request-id'] === 'string' ? req.headers['x-request-id'] : 'unknown');
 
     return this.commandExecutor.execute({
       principal,
@@ -139,18 +132,12 @@ export class ExternalHandoversController {
       idempotencyKey,
       body: dto,
       requestId,
-      command: (tx) =>
-        this.commandService.markInTransit(
-          tx,
-          handoverId,
-          principal,
-          dto,
-          requestId,
-        ),
+      command: (tx) => this.commandService.markInTransit(tx, handoverId, principal, dto, requestId),
     });
   }
 
   @Post(':handoverId/delivery-failed')
+  @HttpCode(200)
   @PartnerScopes(PARTNER_API_SCOPES.HANDOVER_FAILURE)
   async deliveryFailed(
     @Param('handoverId') handoverId: string,
@@ -161,9 +148,7 @@ export class ExternalHandoversController {
   ) {
     const requestId =
       req.requestId ??
-      (typeof req.headers['x-request-id'] === 'string'
-        ? req.headers['x-request-id']
-        : 'unknown');
+      (typeof req.headers['x-request-id'] === 'string' ? req.headers['x-request-id'] : 'unknown');
 
     return this.commandExecutor.execute({
       principal,
@@ -173,17 +158,12 @@ export class ExternalHandoversController {
       body: dto,
       requestId,
       command: (tx) =>
-        this.commandService.deliveryFailed(
-          tx,
-          handoverId,
-          principal,
-          dto,
-          requestId,
-        ),
+        this.commandService.deliveryFailed(tx, handoverId, principal, dto, requestId),
     });
   }
 
   @Post(':handoverId/warehouse-received')
+  @HttpCode(200)
   @PartnerScopes(PARTNER_API_SCOPES.HANDOVER_CONFIRM_WAREHOUSE)
   async warehouseReceived(
     @Param('handoverId') handoverId: string,
@@ -194,9 +174,7 @@ export class ExternalHandoversController {
   ) {
     const requestId =
       req.requestId ??
-      (typeof req.headers['x-request-id'] === 'string'
-        ? req.headers['x-request-id']
-        : 'unknown');
+      (typeof req.headers['x-request-id'] === 'string' ? req.headers['x-request-id'] : 'unknown');
 
     return this.commandExecutor.execute({
       principal,
@@ -206,14 +184,7 @@ export class ExternalHandoversController {
       body: dto,
       requestId,
       command: (tx) =>
-        this.commandService.warehouseReceived(
-          tx,
-          handoverId,
-          principal,
-          dto,
-          requestId,
-        ),
+        this.commandService.warehouseReceived(tx, handoverId, principal, dto, requestId),
     });
   }
 }
-

@@ -33,6 +33,8 @@ const USER_IDENTITY_SELECT = {
 
   active: true,
 
+  consigneeId: true,
+
   icd: {
     select: {
       active: true,
@@ -345,6 +347,8 @@ export class AuthService {
       roleCodes,
 
       permissionCodes,
+
+      consigneeId: user.consigneeId ?? null,
     };
   }
 

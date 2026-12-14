@@ -4,6 +4,7 @@ import { PrismaModule } from '../../database/prisma.module';
 import { ReportsController } from './reports.controller';
 import { ContainerTurnoverReportService } from './services/container-turnover-report.service';
 import { EdiHealthReportService } from './services/edi-health-report.service';
+import { HandoverReportService } from './services/handover-report.service';
 import { FinancialReportService } from './services/financial-report.service';
 import { GateActivityReportService } from './services/gate-activity-report.service';
 import { ReportExportService } from './services/report-export.service';
@@ -20,6 +21,7 @@ import { YardInventoryReportService } from './services/yard-inventory-report.ser
     ContainerTurnoverReportService,
     YardInventoryReportService,
     FinancialReportService,
+    HandoverReportService,
     EdiHealthReportService,
     ReportSummaryService,
     ReportExportService,
@@ -30,6 +32,7 @@ import { YardInventoryReportService } from './services/yard-inventory-report.ser
     ContainerTurnoverReportService,
     YardInventoryReportService,
     FinancialReportService,
+    HandoverReportService,
     EdiHealthReportService,
     ReportSummaryService,
     ReportExportService,

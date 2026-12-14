@@ -346,4 +346,100 @@ export const permissions = [
     name: 'Quản lý thông báo',
     description: 'Cho phép cấu hình thiết bị và gửi/quản lý thông báo.',
   },
+
+  {
+    code: PERMISSION_CODES.WORK_INSTRUCTION_EXECUTE,
+    name: 'Thực hiện lệnh công việc',
+    description: 'Cho phép bắt đầu và hoàn thành Work Instruction.',
+  },
+
+  {
+    code: PERMISSION_CODES.REPAIR_READ,
+    name: 'Xem sửa chữa',
+    description: 'Cho phép xem danh sách và chi tiết Repair Estimate và Work Order.',
+  },
+
+  {
+    code: PERMISSION_CODES.REPAIR_CREATE,
+    name: 'Tạo yêu cầu sửa chữa',
+    description: 'Cho phép tạo và nộp Repair Estimate.',
+  },
+
+  {
+    code: PERMISSION_CODES.REPAIR_APPROVE,
+    name: 'Duyệt yêu cầu sửa chữa',
+    description: 'Cho phép phê duyệt hoặc từ chối Repair Estimate.',
+  },
+
+  {
+    code: PERMISSION_CODES.REPAIR_EXECUTE,
+    name: 'Thực hiện sửa chữa',
+    description: 'Cho phép bắt đầu và hoàn thành Repair Work Order.',
+  },
+
+  {
+    code: PERMISSION_CODES.RELEASE_ORDER_READ,
+    name: 'Xem lệnh xuất hàng',
+    description: 'Cho phép xem danh sách và chi tiết Release Order.',
+  },
+
+  {
+    code: PERMISSION_CODES.RELEASE_ORDER_CREATE,
+    name: 'Tạo lệnh xuất hàng',
+    description: 'Cho phép tạo Release Order mới.',
+  },
+
+  {
+    code: PERMISSION_CODES.RELEASE_ORDER_AUTHORIZE,
+    name: 'Duyệt lệnh xuất hàng',
+    description: 'Cho phép phê duyệt Release Order.',
+  },
+
+  {
+    code: PERMISSION_CODES.DEPOT_ORDER_READ,
+    name: 'Xem lệnh kho',
+    description: 'Cho phép xem danh sách và chi tiết Depot Order.',
+  },
+
+  {
+    code: PERMISSION_CODES.DEPOT_ORDER_MANAGE,
+    name: 'Quản lý lệnh kho',
+    description: 'Cho phép tạo và kích hoạt Depot Order.',
+  },
+
+  {
+    code: PERMISSION_CODES.EIR_READ,
+    name: 'Xem EIR',
+    description: 'Cho phép xem Equipment Interchange Receipt và hư hỏng container.',
+  },
+
+  {
+    code: PERMISSION_CODES.EIR_CREATE,
+    name: 'Tạo EIR',
+    description: 'Cho phép tạo EIR và ghi nhận hư hỏng container.',
+  },
+
+  {
+    code: PERMISSION_CODES.PORTAL_READ,
+    name: 'Truy cập cổng khách hàng',
+    description: 'Cho phép xem thông tin container và hóa đơn qua cổng khách hàng.',
+  },
+
+  {
+    code: PERMISSION_CODES.TRUCK_APPOINTMENT_MANAGE,
+    name: 'Quản lý lịch hẹn xe',
+    description: 'Cho phép xác nhận và xử lý Truck Appointment.',
+  },
+
+  {
+    code: PERMISSION_CODES.EDI_TEMPLATE_MANAGE,
+    name: 'Quản lý mẫu EDI',
+    description: 'Cho phép tạo và quản lý EDI Template và phiên bản.',
+  },
+
+  {
+    code: PERMISSION_CODES.TROUBLE_GATE_OVERRIDE,
+    name: 'Duyệt vượt Trouble Gate',
+    description: 'Cho phép duyệt vượt các chốt kiểm soát có thể vượt tại Trouble Gate.',
+  },
 ] as const;

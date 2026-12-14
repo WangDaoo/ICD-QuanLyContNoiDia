@@ -9,6 +9,7 @@ export const BILLING_BLOCKER_CODES = {
   PENDING_SERVICE_ORDER: 'PENDING_SERVICE_ORDER',
   UNPAID_INVOICE: 'UNPAID_INVOICE',
   UNBILLED_SERVICES: 'UNBILLED_SERVICES',
+  BILLING_CONFIGURATION_MISSING: 'BILLING_CONFIGURATION_MISSING',
 } as const;
 
 export interface BillingReadinessResult {
@@ -60,74 +61,22 @@ export class BillingReadinessService {
 
     const blockers: string[] = [];
 
-    const orders = await this.prisma.serviceOrder.findMany({
-      where: {
-        containerVisitId,
-        status: {
-          in: [ServiceOrderStatus.DRAFT, ServiceOrderStatus.CONFIRMED, ServiceOrderStatus.INVOICED],
-        },
-      },
-      include: {
-        invoice: true,
-      },
-    });
-
-    const pendingOrders = orders
-      .filter(
-        (o) => o.status === ServiceOrderStatus.DRAFT || o.status === ServiceOrderStatus.CONFIRMED,
-      )
-      .map((o) => ({
-        id: o.id,
-        orderNumber: o.orderNumber,
-        status: o.status,
-      }));
+    const { pendingOrders, unpaidInvoices, unbilledServicesCount, billingConfigMissing } =
+      await this.checkWithDb(this.prisma, containerVisitId, actor);
 
     if (pendingOrders.length > 0) {
       blockers.push(BILLING_BLOCKER_CODES.PENDING_SERVICE_ORDER);
-    }
-
-    const unpaidInvoices: BillingReadinessResult['details']['unpaidInvoices'] = [];
-
-    for (const order of orders) {
-      if (order.status === ServiceOrderStatus.INVOICED) {
-        if (!order.invoice) {
-          blockers.push(BILLING_BLOCKER_CODES.UNPAID_INVOICE);
-        } else if (
-          order.invoice.status === InvoiceStatus.UNPAID ||
-          order.invoice.status === InvoiceStatus.PARTIALLY_PAID
-        ) {
-          const total = Number(order.invoice.totalAmount);
-          const paid = Number(order.invoice.paidAmount);
-          unpaidInvoices.push({
-            id: order.invoice.id,
-            invoiceNo: order.invoice.invoiceNo,
-            status: order.invoice.status,
-            totalAmount: total,
-            paidAmount: paid,
-            outstandingAmount: Math.max(0, total - paid),
-          });
-        }
-      }
     }
 
     if (unpaidInvoices.length > 0) {
       blockers.push(BILLING_BLOCKER_CODES.UNPAID_INVOICE);
     }
 
-    let unbilledServicesCount = 0;
-    try {
-      const calcResult = await this.calculationService.calculateBilling(
-        containerVisitId,
-        new Date().toISOString(),
-        undefined,
-        actor,
-      );
-      unbilledServicesCount = calcResult.items.length;
-      if (unbilledServicesCount > 0) {
-        blockers.push(BILLING_BLOCKER_CODES.UNBILLED_SERVICES);
-      }
-    } catch {
-      // If billing calc fails (e.g. no tariff or no consignee), ignore here
+    if (unbilledServicesCount > 0) {
+      blockers.push(BILLING_BLOCKER_CODES.UNBILLED_SERVICES);
+    }
+    if (billingConfigMissing) {
+      blockers.push(BILLING_BLOCKER_CODES.BILLING_CONFIGURATION_MISSING);
     }
 
     const uniqueBlockers = Array.from(new Set(blockers));
@@ -157,7 +106,7 @@ export class BillingReadinessService {
         },
       },
       include: {
-        invoice: true,
+        invoices: true,
       },
     });
 
@@ -176,7 +125,10 @@ export class BillingReadinessService {
     const unpaidInvoices = [];
     for (const order of orders) {
       if (order.status === ServiceOrderStatus.INVOICED) {
-        if (!order.invoice) {
+        const activeInvoice =
+          (order.invoices as { id: string; invoiceNo: string; status: InvoiceStatus; totalAmount: { toString(): string } | number; paidAmount: { toString(): string } | number }[] | undefined)
+            ?.find((inv) => inv.status !== InvoiceStatus.VOID) ?? null;
+        if (!activeInvoice) {
           unpaidInvoices.push({
             id: '',
             invoiceNo: '',
@@ -186,15 +138,15 @@ export class BillingReadinessService {
             outstandingAmount: Number(order.totalAmount),
           });
         } else if (
-          order.invoice.status === InvoiceStatus.UNPAID ||
-          order.invoice.status === InvoiceStatus.PARTIALLY_PAID
+          activeInvoice.status !== InvoiceStatus.PAID ||
+          Number(activeInvoice.paidAmount) < Number(activeInvoice.totalAmount)
         ) {
-          const total = Number(order.invoice.totalAmount);
-          const paid = Number(order.invoice.paidAmount);
+          const total = Number(activeInvoice.totalAmount);
+          const paid = Number(activeInvoice.paidAmount);
           unpaidInvoices.push({
-            id: order.invoice.id,
-            invoiceNo: order.invoice.invoiceNo,
-            status: order.invoice.status,
+            id: activeInvoice.id,
+            invoiceNo: activeInvoice.invoiceNo,
+            status: activeInvoice.status,
             totalAmount: total,
             paidAmount: paid,
             outstandingAmount: Math.max(0, total - paid),
@@ -204,7 +156,7 @@ export class BillingReadinessService {
     }
 
     let unbilledServicesCount = 0;
-    let billingConfigMissing = false;
+    let billingConfigMissing = !actor;
 
     if (actor) {
       try {
@@ -213,6 +165,8 @@ export class BillingReadinessService {
           new Date().toISOString(),
           undefined,
           actor,
+          undefined,
+          db,
         );
         unbilledServicesCount = calcResult.items.length;
       } catch (err: unknown) {
@@ -220,9 +174,14 @@ export class BillingReadinessService {
         if (
           errorResponse?.code === BILLING_ERROR_CODES.TARIFF_NOT_FOUND ||
           errorResponse?.code === BILLING_ERROR_CODES.BILLING_CONFIGURATION_MISSING ||
-          errorResponse?.code === BILLING_ERROR_CODES.CONSIGNEE_REQUIRED
+          errorResponse?.code === BILLING_ERROR_CODES.CONSIGNEE_REQUIRED ||
+          errorResponse?.code === BILLING_ERROR_CODES.TARIFF_RULE_NOT_FOUND ||
+          errorResponse?.code === BILLING_ERROR_CODES.SERVICE_TYPE_INVALID
         ) {
           billingConfigMissing = true;
+        } else {
+          // Unknown failures must abort the enclosing gate-pass/gate-out transaction.
+          throw err;
         }
       }
     }

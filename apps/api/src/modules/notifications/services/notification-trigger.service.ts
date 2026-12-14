@@ -9,8 +9,7 @@ import {
   Prisma,
 } from '../../../generated/prisma/client';
 import { BaseNotificationEvent } from '../interfaces/notification-event.interface';
-import { InvoicePdfData, InvoicePdfService } from './invoice-pdf.service';
-import { SmtpEmailProvider } from '../providers/smtp-email.provider';
+import { shipmentEmailRecipients } from './shipment-email-recipients';
 
 @Injectable()
 export class NotificationTriggerService {
@@ -18,87 +17,11 @@ export class NotificationTriggerService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly invoicePdfService: InvoicePdfService,
-    private readonly smtpEmailProvider: SmtpEmailProvider,
   ) {}
 
   async emitNotification(event: BaseNotificationEvent): Promise<string | null> {
     try {
-      // Check dedupe key first
-      const existing = await this.prisma.notification.findUnique({
-        where: { dedupeKey: event.dedupeKey },
-      });
-
-      if (existing) {
-        this.logger.debug(`Notification with dedupeKey ${event.dedupeKey} already exists. Skipping.`);
-        return existing.id;
-      }
-
-      // Create notification
-      const notification = await this.prisma.notification.create({
-        data: {
-          icdId: event.icdId,
-          recipientUserId: event.recipientUserId,
-          recipientEmail: event.recipientEmail,
-          type: event.type,
-          title: event.title,
-          body: event.body,
-          deepLink: event.deepLink,
-          sourceType: event.sourceType,
-          sourceId: event.sourceId,
-          dedupeKey: event.dedupeKey,
-          dataJson: (event.dataJson as Prisma.InputJsonValue) || undefined,
-        },
-      });
-
-      // Materialize email delivery if recipientEmail provided
-      if (event.recipientEmail) {
-        const deliveryKey = `EMAIL:${notification.id}:${event.recipientEmail}`;
-        await this.prisma.notificationDelivery.upsert({
-          where: { deliveryKey },
-          create: {
-            notificationId: notification.id,
-            channel: NotificationChannel.EMAIL,
-            provider: NotificationProvider.SMTP,
-            status: NotificationDeliveryStatus.PENDING,
-            deliveryKey,
-          },
-          update: {},
-        });
-      }
-
-      // Materialize push deliveries if recipientUserId provided
-      if (event.recipientUserId) {
-        const devices = await this.prisma.notificationDevice.findMany({
-          where: {
-            userId: event.recipientUserId,
-            active: true,
-          },
-        });
-
-        for (const device of devices) {
-          const deliveryKey = `PUSH:${notification.id}:${device.id}`;
-          const provider =
-            device.platform === NotificationDevicePlatform.IOS
-              ? NotificationProvider.APNS
-              : NotificationProvider.FCM;
-
-          await this.prisma.notificationDelivery.upsert({
-            where: { deliveryKey },
-            create: {
-              notificationId: notification.id,
-              deviceId: device.id,
-              channel: NotificationChannel.PUSH,
-              provider,
-              status: NotificationDeliveryStatus.PENDING,
-              deliveryKey,
-            },
-            update: {},
-          });
-        }
-      }
-
-      return notification.id;
+      return await this.prisma.$transaction(tx => this.enqueueNotification(tx, event));
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);
       const stack = err instanceof Error ? err.stack : undefined;
@@ -110,20 +33,97 @@ export class NotificationTriggerService {
     }
   }
 
+  private async enqueueNotification(tx: Prisma.TransactionClient, event: BaseNotificationEvent) {
+    // Check dedupe key first
+    const existing = await tx.notification.findUnique({
+      where: { dedupeKey: event.dedupeKey },
+    });
+
+    if (existing) {
+      this.logger.debug(`Notification with dedupeKey ${event.dedupeKey} already exists. Skipping.`);
+      return existing.id;
+    }
+
+    // Create notification
+    const notification = await tx.notification.create({
+      data: {
+        icdId: event.icdId,
+        recipientUserId: event.recipientUserId,
+        recipientEmail: event.recipientEmail,
+        type: event.type,
+        title: event.title,
+        body: event.body,
+        deepLink: event.deepLink,
+        sourceType: event.sourceType,
+        sourceId: event.sourceId,
+        dedupeKey: event.dedupeKey,
+        dataJson: (event.dataJson as Prisma.InputJsonValue) || undefined,
+      },
+    });
+
+    // Materialize email delivery if recipientEmail provided
+    if (event.recipientEmail) {
+      const deliveryKey = `EMAIL:${notification.id}:${event.recipientEmail}`;
+      await tx.notificationDelivery.upsert({
+        where: { deliveryKey },
+        create: {
+          notificationId: notification.id,
+          channel: NotificationChannel.EMAIL,
+          provider: NotificationProvider.SMTP,
+          status: NotificationDeliveryStatus.PENDING,
+          deliveryKey,
+        },
+        update: {},
+      });
+    }
+
+    // Materialize push deliveries if recipientUserId provided
+    if (event.recipientUserId) {
+      const devices = await tx.notificationDevice.findMany({
+        where: {
+          userId: event.recipientUserId,
+          active: true,
+        },
+      });
+
+      for (const device of devices) {
+        const deliveryKey = `PUSH:${notification.id}:${device.id}`;
+        const provider =
+          device.platform === NotificationDevicePlatform.IOS
+            ? NotificationProvider.APNS
+            : NotificationProvider.FCM;
+
+        await tx.notificationDelivery.upsert({
+          where: { deliveryKey },
+          create: {
+            notificationId: notification.id,
+            deviceId: device.id,
+            channel: NotificationChannel.PUSH,
+            provider,
+            status: NotificationDeliveryStatus.PENDING,
+            deliveryKey,
+          },
+          update: {},
+        });
+      }
+    }
+
+    return notification.id;
+  }
+
   async triggerGateOutNotification(params: {
     icdId: string;
     containerVisitId: string;
     containerNo: string;
     consigneeEmail?: string;
+    agentEmail?: string;
     userId?: string;
-  }) {
-    const { icdId, containerVisitId, containerNo, consigneeEmail, userId } = params;
+  }, tx?: Prisma.TransactionClient) {
+    const { icdId, containerVisitId, containerNo, consigneeEmail, agentEmail, userId } = params;
 
-    return this.emitNotification({
+    const event: BaseNotificationEvent = {
       type: NotificationType.GATE_OUT_COMPLETED,
       icdId,
-      recipientUserId: userId,
-      recipientEmail: consigneeEmail,
       title: `Container ${containerNo} Gate-Out Completed`,
       body: `Container ${containerNo} has successfully gated out of ICD.`,
       deepLink: `/containers/${containerVisitId}`,
@@ -131,7 +131,18 @@ export class NotificationTriggerService {
       sourceId: containerVisitId,
       dedupeKey: `GATE_OUT:${containerVisitId}`,
       dataJson: { containerNo, containerVisitId },
-    });
+    };
+    const enqueue = async (client: Prisma.TransactionClient) => {
+      if (userId) await this.enqueueNotification(client, { ...event, recipientUserId: userId });
+      for (const recipient of shipmentEmailRecipients(consigneeEmail, agentEmail)) {
+        await this.enqueueNotification(client, {
+          ...event,
+          recipientEmail: recipient.email,
+          dedupeKey: `${event.dedupeKey}:${recipient.role}`,
+        });
+      }
+    };
+    return tx ? enqueue(tx) : this.prisma.$transaction(enqueue);
   }
 
   async triggerInspectionHoldNotification(params: {
@@ -178,85 +189,5 @@ export class NotificationTriggerService {
       dedupeKey: `WORK_QUEUE_GATE_IN:${containerVisitId}:${operatorUserId}`,
       dataJson: { containerNo, containerVisitId, slotLocation },
     });
-  }
-
-  async triggerInvoiceEmailNotification(params: {
-    icdId: string;
-    invoiceId: string;
-    recipientEmail: string;
-    invoiceData: InvoicePdfData;
-  }) {
-    const { icdId, invoiceId, recipientEmail, invoiceData } = params;
-
-    try {
-      const pdfBuffer = await this.invoicePdfService.generateInvoicePdf(invoiceData);
-
-      // Create notification record
-      const dedupeKey = `INVOICE_EMAIL:${invoiceId}`;
-      const notificationId = await this.emitNotification({
-        type: NotificationType.INVOICE_EMAIL,
-        icdId,
-        recipientEmail,
-        title: `ICD Invoice #${invoiceData.invoiceNumber}`,
-        body: `Dear ${invoiceData.customerName},\n\nPlease find attached your tax invoice #${invoiceData.invoiceNumber} for the amount of ${invoiceData.totalAmount} ${invoiceData.currency}.\n\nThank you for choosing ICD services.`,
-        sourceType: 'Invoice',
-        sourceId: invoiceId,
-        dedupeKey,
-        dataJson: {
-          invoiceNumber: invoiceData.invoiceNumber,
-          totalAmount: invoiceData.totalAmount,
-          currency: invoiceData.currency,
-        },
-      });
-
-      if (notificationId) {
-        // Send email with PDF attachment
-        const emailResult = await this.smtpEmailProvider.sendEmail({
-          to: recipientEmail,
-          subject: `ICD Invoice #${invoiceData.invoiceNumber}`,
-          text: `Dear ${invoiceData.customerName},\n\nPlease find attached your invoice #${invoiceData.invoiceNumber}.\n\nTotal: ${invoiceData.totalAmount} ${invoiceData.currency}`,
-          attachments: [
-            {
-              filename: `Invoice_${invoiceData.invoiceNumber}.pdf`,
-              content: pdfBuffer,
-              contentType: 'application/pdf',
-            },
-          ],
-        });
-
-        // Mark delivery status accordingly
-        const deliveryKey = `EMAIL:${notificationId}:${recipientEmail}`;
-        await this.prisma.notificationDelivery.upsert({
-          where: { deliveryKey },
-          create: {
-            notificationId,
-            channel: NotificationChannel.EMAIL,
-            provider: NotificationProvider.SMTP,
-            status: emailResult.success
-              ? NotificationDeliveryStatus.SENT
-              : NotificationDeliveryStatus.FAILED,
-            deliveryKey,
-            sentAt: emailResult.success ? new Date() : null,
-            providerMessageId: emailResult.messageId,
-            lastError: emailResult.error,
-          },
-          update: {
-            status: emailResult.success
-              ? NotificationDeliveryStatus.SENT
-              : NotificationDeliveryStatus.FAILED,
-            sentAt: emailResult.success ? new Date() : null,
-            providerMessageId: emailResult.messageId,
-            lastError: emailResult.error,
-          },
-        });
-      }
-
-      return notificationId;
-    } catch (err: unknown) {
-      const errMsg = err instanceof Error ? err.message : String(err);
-      const stack = err instanceof Error ? err.stack : undefined;
-      this.logger.error(`Failed to trigger invoice email: ${errMsg}`, stack);
-      return null;
-    }
   }
 }

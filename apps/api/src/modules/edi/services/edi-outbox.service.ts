@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -210,11 +211,25 @@ export class EdiOutboxService {
     }
 
     const updated = await this.prisma.ediOutboxMessage.update({
-      where: { id: message.id },
+      where: {
+        id: message.id,
+        status: message.status,
+        retryCount: message.retryCount,
+        processingStartedAt: message.processingStartedAt,
+      },
       data: {
         status: EdiOutboxStatus.PENDING,
         nextRetryAt: new Date(),
+        processingStartedAt: null,
       },
+    }).catch((error: unknown) => {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        throw new ConflictException({
+          code: EDI_ERROR_CODES.EDI_OUTBOX_INVALID_STATE,
+          message: 'Thông điệp EDI đã thay đổi trạng thái. Vui lòng tải lại trước khi retry.',
+        });
+      }
+      throw error;
     });
 
     await this.auditService.record({

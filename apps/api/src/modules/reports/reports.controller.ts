@@ -16,6 +16,7 @@ import { ReportRangeDto } from './dto/report-range.dto';
 import { RevenueReportDto } from './dto/revenue-report.dto';
 import { YardInventoryEodDto } from './dto/yard-inventory-eod.dto';
 import { ContainerTurnoverReportService } from './services/container-turnover-report.service';
+import { HandoverReportService } from './services/handover-report.service';
 import { FinancialReportService } from './services/financial-report.service';
 import { GateActivityReportService } from './services/gate-activity-report.service';
 import { ReportExportService } from './services/report-export.service';
@@ -29,6 +30,7 @@ export class ReportsController {
     private readonly gateActivityReport: GateActivityReportService,
     private readonly containerTurnoverReport: ContainerTurnoverReportService,
     private readonly yardInventoryReport: YardInventoryReportService,
+    private readonly handoverReport: HandoverReportService,
     private readonly financialReport: FinancialReportService,
     private readonly reportExport: ReportExportService,
   ) {}
@@ -95,6 +97,12 @@ export class ReportsController {
   async getOutstandingDebt(@CurrentUser() actor: AuthenticatedUser) {
     const data = await this.financialReport.getOutstandingDebtReport(actor.icdId);
     return { data };
+  }
+
+  @Get('handovers')
+  @Permissions(PERMISSION_CODES.REPORTS_READ)
+  async getHandovers(@CurrentUser() actor: AuthenticatedUser, @Query() query: ReportRangeDto) {
+    return {data: await this.handoverReport.getReport(actor.icdId, query)};
   }
 
   @Get('export.xlsx')

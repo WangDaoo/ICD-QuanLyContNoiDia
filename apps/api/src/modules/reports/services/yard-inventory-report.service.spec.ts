@@ -18,6 +18,7 @@ describe('YardInventoryReportService', () => {
     },
     yardSlot: {
       count: jest.fn(),
+      findMany: jest.fn(),
     },
   };
 
@@ -47,6 +48,8 @@ describe('YardInventoryReportService', () => {
         containerVisitId: 'v-1',
         startedAt: new Date('2026-03-10T00:00:00.000Z'),
         yardSlot: {
+          id: 'slot-1',
+          yardBlockId: 'blk-1',
           slotCode: 'A-01-01-1',
           rowNo: 1,
           bayNo: 1,
@@ -72,6 +75,9 @@ describe('YardInventoryReportService', () => {
     ]);
 
     mockPrisma.yardSlot.count.mockResolvedValue(10);
+    mockPrisma.yardSlot.findMany.mockResolvedValue([
+      { id: 'slot-1', yardBlockId: 'blk', rowNo: '1', bayNo: '1', tierNo: '1', slotCode: 'A-01-01-1', operational: true, supportedContainerType: null },
+    ]);
 
     const result = await service.getCurrent('icd-1');
 
@@ -114,5 +120,35 @@ describe('YardInventoryReportService', () => {
     expect(result.date).toBe('2026-03-10');
     expect(result.total).toBe(1);
     expect(result.data[0]?.containerNumber).toBe('TGHU1234567');
+  });
+
+  it('occupiedSlots counts 2 for a single 40ft container (anchor + partner)', async () => {
+    mockPrisma.containerLocationLog.findMany.mockResolvedValue([
+      {
+        id: 'loc-2',
+        containerVisitId: 'v-2',
+        startedAt: new Date('2026-03-10T00:00:00.000Z'),
+        yardSlot: { id: 's1', yardBlockId: 'blk', slotCode: 'A-01-01-1', rowNo: '1', bayNo: '1', tierNo: '1', yardBlock: { blockCode: 'A' } },
+        containerVisit: {
+          state: ContainerVisitStatus.IN_YARD,
+          container: { containerNumber: 'BIGU1234567', type: ContainerType.DRY, size: ContainerSize.SIZE_40 },
+          houseBl: null,
+        },
+      },
+    ]);
+    mockPrisma.yardSlot.findMany.mockResolvedValue([
+      { id: 's1', yardBlockId: 'blk', rowNo: '1', bayNo: '1', tierNo: '1', slotCode: 'A-01-01-1', operational: true, supportedContainerType: null },
+      { id: 's2', yardBlockId: 'blk', rowNo: '1', bayNo: '2', tierNo: '1', slotCode: 'A-01-02-1', operational: true, supportedContainerType: null },
+    ]);
+    mockPrisma.yardSlot.count.mockResolvedValue(10);
+
+    const result = await service.getCurrent('icd-1');
+
+    expect(mockPrisma.yardSlot.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { yardBlockId: { in: ['blk'] } } }),
+    );
+    expect(result.summary.occupiedSlots).toBe(2);
+    expect(result.summary.operationalSlots).toBe(10);
+    expect(result.summary.availableSlots).toBe(8);
   });
 });

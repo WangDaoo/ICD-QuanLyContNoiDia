@@ -53,6 +53,18 @@ import { PartnerHandoverModule } from './modules/partner-handover/partner-handov
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { SettingsModule } from './modules/settings/settings.module';
 
+import { EirModule } from './modules/eir/eir.module';
+import { ContainerDamagesModule } from './modules/container-damages/container-damages.module';
+import { UserSavedFiltersModule } from './modules/user-saved-filters/user-saved-filters.module';
+import { RepairModule } from './modules/repair/repair.module';
+import { ReleaseOrdersModule } from './modules/release-orders/release-orders.module';
+import { DepotOrdersModule } from './modules/depot-orders/depot-orders.module';
+import { PortalModule } from './modules/portal/portal.module';
+import { WorkInstructionsModule } from './modules/work-instructions/work-instructions.module';
+import { TruckAppointmentsModule } from './modules/truck-appointments/truck-appointments.module';
+import { TroubleGateModule } from './modules/trouble-gate/trouble-gate.module';
+import { WorkflowModule } from './modules/workflow/workflow.module';
+
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -124,6 +136,19 @@ import { SettingsModule } from './modules/settings/settings.module';
     NotificationsModule,
 
     SettingsModule,
+
+    // ContPark alignment — Step 0 skeleton modules
+    EirModule,
+    ContainerDamagesModule,
+    UserSavedFiltersModule,
+    RepairModule,
+    ReleaseOrdersModule,
+    DepotOrdersModule,
+    PortalModule,
+    WorkInstructionsModule,
+    TruckAppointmentsModule,
+    TroubleGateModule,
+    WorkflowModule,
   ],
   providers: [
     {

@@ -1,3 +1,4 @@
+import { executeRecordedCommand } from '../../../common/commands/command-receipt';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ContainerInspectionResult, ContainerInspectionStatus, Prisma } from '../../../generated/prisma/client';
 import type { AuthenticatedUser } from '../../../common/types/authenticated-user.types';
@@ -10,6 +11,8 @@ import type { CancelContainerInspectionDto } from '../dto/cancel-container-inspe
 import type { CompleteContainerInspectionDto } from '../dto/complete-container-inspection.dto';
 import type { QueryContainerInspectionsDto } from '../dto/query-container-inspections.dto';
 import type { RequestContainerInspectionDto } from '../dto/request-container-inspection.dto';
+import type { ResolveInspectionHoldDto } from '../dto/resolve-inspection-hold.dto';
+import { findInspectionHoldResolutions } from '../utils/inspection-hold-resolution.util';
 import { ContainerInspectionPolicy } from '../policies/container-inspection.policy';
 import { PERMISSION_CODES } from '../../../common/constants/permission-codes.constants';
 import { ROLE_CODES } from '../../../common/constants/role-codes.constants';
@@ -29,9 +32,9 @@ export class ContainerInspectionService {
   async requestInspection(
     visitId: string,
     dto: RequestContainerInspectionDto,
-    actor: AuthenticatedUser,
+    actor: AuthenticatedUser, key?: string,
   ) {
-    return this.prisma.$transaction(async (tx) => {
+    return executeRecordedCommand(this.prisma, actor, 'inspection', key, { visitId, dto }, async (tx) => {
       await tx.$queryRaw(Prisma.sql`SELECT id FROM container_visit WHERE id = ${visitId} AND icd_id = ${actor.icdId} FOR UPDATE`);
       const visit = await tx.containerVisit.findFirst({
         where: {
@@ -82,7 +85,7 @@ export class ContainerInspectionService {
       });
 
       return inspection;
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+    });
   }
 
   async startInspection(inspectionId: string, actor: AuthenticatedUser) {
@@ -263,6 +266,42 @@ export class ContainerInspectionService {
     return completed;
   }
 
+  async resolveInspectionHold(
+    inspectionId: string,
+    dto: ResolveInspectionHoldDto,
+    actor: AuthenticatedUser,
+  ) {
+    const reason = dto.reason?.trim();
+    if (!reason || reason.length > 2000) {
+      throw new BadRequestException({ code: 'INVALID_HOLD_RESOLUTION_REASON', message: 'Cần ghi rõ lý do giải tỏa HOLD, tối đa 2000 ký tự.' });
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const where = { id: inspectionId, containerVisit: { icdId: actor.icdId } };
+      const identity = await tx.containerInspection.findFirst({ where, select: { containerVisitId: true } });
+      if (!identity) throw new NotFoundException({ code: YARD_ERROR_CODES.INSPECTION_NOT_FOUND, message: 'Không tìm thấy yêu cầu giám định.' });
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM container_visit WHERE id = ${identity.containerVisitId} AND icd_id = ${actor.icdId} FOR UPDATE`);
+      const inspection = await tx.containerInspection.findFirst({ where });
+      if (!inspection) throw new NotFoundException({ code: YARD_ERROR_CODES.INSPECTION_NOT_FOUND, message: 'Không tìm thấy yêu cầu giám định.' });
+      if (inspection.status !== ContainerInspectionStatus.COMPLETED || inspection.result !== ContainerInspectionResult.HOLD) {
+        throw new ConflictException({ code: YARD_ERROR_CODES.INSPECTION_HOLD_NOT_ACTIVE, message: 'Chỉ có thể giải tỏa kết luận HOLD của giám định đã hoàn tất.' });
+      }
+      const resolutions = await findInspectionHoldResolutions(tx, [inspection.containerVisitId]);
+      if (resolutions.has(inspection.id)) {
+        throw new ConflictException({ code: YARD_ERROR_CODES.INSPECTION_HOLD_ALREADY_RESOLVED, message: 'Kết luận HOLD này đã được giải tỏa.' });
+      }
+      const event = await this.containerEventService.record(tx, {
+        containerVisitId: inspection.containerVisitId,
+        eventType: CONTAINER_EVENT_TYPES.INSPECTION_HOLD_RESOLVED,
+        actorUserId: actor.id,
+        referenceType: 'container_inspection',
+        referenceId: inspection.id,
+        metadataJson: { inspectionId: inspection.id, reason, resolvedById: actor.id },
+        note: `Giải tỏa HOLD của giám định ${inspection.inspectionType}: ${reason}`,
+      });
+      return { ...inspection, holdResolution: { resolvedAt: event.createdAt, resolvedById: actor.id, reason } };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
+  }
+
   async cancelInspection(
     inspectionId: string,
     dto: CancelContainerInspectionDto,
@@ -361,8 +400,9 @@ export class ContainerInspectionService {
       }),
     ]);
 
+    const resolutions = await findInspectionHoldResolutions(this.prisma, items.map((inspection) => inspection.containerVisitId));
     return {
-      items,
+      items: items.map((inspection) => ({ ...inspection, holdResolution: resolutions.get(inspection.id) ?? null })),
       meta: getPaginationMeta(page, pageSize, total),
     };
   }
@@ -391,6 +431,7 @@ export class ContainerInspectionService {
       });
     }
 
-    return inspection;
+    const resolutions = await findInspectionHoldResolutions(this.prisma, [inspection.containerVisitId]);
+    return { ...inspection, holdResolution: resolutions.get(inspection.id) ?? null };
   }
 }

@@ -6,15 +6,17 @@ import {
   Prisma,
   YardMovementStatus,
 } from '../../../generated/prisma/client';
+import { findInspectionHoldResolutions } from '../utils/inspection-hold-resolution.util';
 
 type YardReadinessDatabaseClient = Pick<
   Prisma.TransactionClient,
-  'containerLocationLog' | 'yardMovement' | 'containerInspection' | 'inYardBooking'
+  'containerLocationLog' | 'yardMovement' | 'containerInspection' | 'inYardBooking' | 'containerEvent'
 >;
 
 @Injectable()
 export class YardReadinessService {
   async checkWithDb(db: YardReadinessDatabaseClient, containerVisitId: string) {
+    const resolutions = await findInspectionHoldResolutions(db, [containerVisitId]);
     const [currentLocation, movementCount, inspectionCount, bookingCount, inspectionHoldCount] =
       await Promise.all([
         db.containerLocationLog.findFirst({
@@ -60,6 +62,7 @@ export class YardReadinessService {
             containerVisitId,
             status: ContainerInspectionStatus.COMPLETED,
             result: ContainerInspectionResult.HOLD,
+            id: { notIn: [...resolutions.keys()] },
           },
         }),
       ]);

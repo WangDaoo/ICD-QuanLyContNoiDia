@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ContainerVisitStatus, YardMovementStatus } from '../../../generated/prisma/client';
 import { YARD_ERROR_CODES } from '../constants/yard-error-codes.constants';
+import type { FootprintCheck } from '../utils/yard-footprint.util';
 import { YardAssignmentPolicy } from './yard-assignment.policy';
 
 export interface YardMovementVisitContext {
@@ -18,6 +19,7 @@ export interface YardMovementSlotContext {
   reeferPower: boolean;
   maxWeight: number | null;
   isOccupied: boolean;
+  footprint?: FootprintCheck;
 }
 
 @Injectable()
@@ -72,6 +74,7 @@ export class YardMovementPolicy {
       blockOperational: toSlot.blockOperational,
       slotOperational: toSlot.operational,
       slotOccupied: toSlot.isOccupied,
+      footprint: toSlot.footprint,
       supportedContainerType: toSlot.supportedContainerType,
       reeferPower: toSlot.reeferPower,
       maxWeight: toSlot.maxWeight,

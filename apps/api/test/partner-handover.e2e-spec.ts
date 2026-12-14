@@ -93,7 +93,7 @@ describe('Partner Handover Integration E2E', () => {
       .send({ email: adminEmail, password: adminPassword })
       .expect(200);
 
-    const authRes = loginRes.body as AuthResult;
+    const authRes = loginRes.body.data as AuthResult;
     accessToken = authRes.accessToken;
 
     const icd = await prisma.icdSite.findFirstOrThrow();
@@ -272,7 +272,7 @@ describe('Partner Handover Integration E2E', () => {
       .set('X-API-Key', partnerA.rawApiKey)
       .expect(200);
 
-    expect(detailRes.body.handover_id).toBe(handover.id);
+    expect(detailRes.body.data.handover_id).toBe(handover.id);
 
     const isolationRes = await request(app.getHttpServer())
       .get(`/api/v1/external/handovers/${handover.id}`)
@@ -314,9 +314,9 @@ describe('Partner Handover Integration E2E', () => {
         partner_reference: 'PARTNER-REF-1001',
         note: 'Accepted by Partner dispatcher',
       })
-      .expect(201);
+      .expect(200);
 
-    expect(acceptRes.body.status).toBe(TransportHandoverStatus.PARTNER_ACCEPTED);
+    expect(acceptRes.body.data.status).toBe(TransportHandoverStatus.PARTNER_ACCEPTED);
 
     const transitIdempKey = `idemp-transit-${Date.now()}`;
     const transitRes = await request(app.getHttpServer())
@@ -330,9 +330,9 @@ describe('Partner Handover Integration E2E', () => {
         driver_phone: '0901234567',
         partner_trip_code: 'TRIP-VN-001',
       })
-      .expect(201);
+      .expect(200);
 
-    expect(transitRes.body.status).toBe(TransportHandoverStatus.IN_TRANSIT);
+    expect(transitRes.body.data.status).toBe(TransportHandoverStatus.IN_TRANSIT);
 
     const whIdempKey = `idemp-wh-${Date.now()}`;
     const whRes = await request(app.getHttpServer())
@@ -356,9 +356,9 @@ describe('Partner Handover Integration E2E', () => {
           signature_url: 'https://cdn.partner.test/proof/sig-1.png',
         },
       })
-      .expect(201);
+      .expect(200);
 
-    expect(whRes.body.status).toBe(TransportHandoverStatus.PARTNER_CONFIRMED);
+    expect(whRes.body.data.status).toBe(TransportHandoverStatus.PARTNER_CONFIRMED);
 
     const icdConfirmRes = await auth(
       request(app.getHttpServer()).post(`/api/handovers/${handover.id}/icd-confirm`),
@@ -433,17 +433,17 @@ describe('Partner Handover Integration E2E', () => {
       .set('X-API-Key', partner.rawApiKey)
       .set('Idempotency-Key', idempKey)
       .send(payloadA)
-      .expect(201);
+      .expect(200);
 
     const replayRes = await request(app.getHttpServer())
       .post(`/api/v1/external/handovers/${handover.id}/accept`)
       .set('X-API-Key', partner.rawApiKey)
       .set('Idempotency-Key', idempKey)
       .send(payloadA)
-      .expect(201);
+      .expect(200);
 
-    expect(replayRes.body.status).toBe(firstRes.body.status);
-    expect(replayRes.body.handover_id).toBe(firstRes.body.handover_id);
+    expect(replayRes.body.data.status).toBe(firstRes.body.data.status);
+    expect(replayRes.body.data.handover_id).toBe(firstRes.body.data.handover_id);
 
     const conflictRes = await request(app.getHttpServer())
       .post(`/api/v1/external/handovers/${handover.id}/accept`)
@@ -496,9 +496,9 @@ describe('Partner Handover Integration E2E', () => {
         reason: 'VEHICLE_UNAVAILABLE',
         note: 'All trucks in fleet are fully booked.',
       })
-      .expect(201);
+      .expect(200);
 
-    expect(rejectRes.body.status).toBe(TransportHandoverStatus.PARTNER_REJECTED);
+    expect(rejectRes.body.data.status).toBe(TransportHandoverStatus.PARTNER_REJECTED);
 
     const invalidTransitRes = await request(app.getHttpServer())
       .post(`/api/v1/external/handovers/${handover.id}/in-transit`)
@@ -547,7 +547,7 @@ describe('Partner Handover Integration E2E', () => {
       .send({
         accepted_at: new Date().toISOString(),
       })
-      .expect(201);
+      .expect(200);
 
     await request(app.getHttpServer())
       .post(`/api/v1/external/handovers/${handover.id}/in-transit`)
@@ -558,7 +558,7 @@ describe('Partner Handover Integration E2E', () => {
         vehicle_plate: '51C-55555',
         driver_name: 'Driver Nguyen',
       })
-      .expect(201);
+      .expect(200);
 
     await request(app.getHttpServer())
       .post(`/api/v1/external/handovers/${handover.id}/warehouse-received`)
@@ -571,7 +571,7 @@ describe('Partner Handover Integration E2E', () => {
         condition: 'SEAL_BROKEN',
         note: 'Received with broken seal',
       })
-      .expect(201);
+      .expect(200);
 
     const disputeRes = await auth(
       request(app.getHttpServer()).post(`/api/handovers/${handover.id}/dispute`),
@@ -643,7 +643,7 @@ describe('Partner Handover Integration E2E', () => {
     const [res1, res2] = await Promise.all([req1, req2]);
 
     const statuses = [res1.status, res2.status];
-    expect(statuses).toContain(201);
+    expect(statuses).toContain(200);
     expect(statuses).toContain(409);
 
     const updatedHandover = await prisma.transportHandover.findUnique({

@@ -31,18 +31,26 @@ export interface NormalizedPartnerError {
   };
 }
 
+// Only persisted command outcomes retain the original request id on replay.
+export class PartnerCommandOutcomeException extends HttpException {
+  constructor(readonly outcome: NormalizedPartnerError) {
+    super(outcome.body, outcome.status);
+  }
+}
+
 export function normalizeExternalPartnerError(
   exception: unknown,
   requestId: string,
 ): NormalizedPartnerError {
+  if (exception instanceof PartnerCommandOutcomeException) {
+    return exception.outcome;
+  }
   if (exception instanceof HttpException) {
     const status = exception.getStatus();
     const payload = exception.getResponse();
 
     const value =
-      typeof payload === 'object' && payload !== null
-        ? (payload as Record<string, unknown>)
-        : {};
+      typeof payload === 'object' && payload !== null ? (payload as Record<string, unknown>) : {};
 
     const errorCode =
       typeof value.code === 'string'

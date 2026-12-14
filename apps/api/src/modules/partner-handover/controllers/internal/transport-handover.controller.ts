@@ -12,6 +12,7 @@ import { Permissions } from '../../../../common/decorators/permissions.decorator
 import type { AuthenticatedUser } from '../../../../common/types/authenticated-user.types';
 import { CreateTransportHandoverDto } from '../../dto/create-transport-handover.dto';
 import { DisputeHandoverDto } from '../../dto/handover/dispute-handover.dto';
+import { RecoverHandoverDto } from '../../dto/handover/recover-handover.dto';
 import { IcdConfirmHandoverDto } from '../../dto/handover/icd-confirm-handover.dto';
 import { QueryTransportHandoverDto } from '../../dto/query-transport-handover.dto';
 import { HandoverService } from '../../services/handover.service';
@@ -99,6 +100,17 @@ export class TransportHandoverController {
       data,
       message: 'Xác nhận hoàn tất bàn giao phía ICD thành công (COMPLETED).',
     };
+  }
+
+  @Permissions(PERMISSION_CODES.HANDOVER_DISPUTE)
+  @Post(':id/recover')
+  async recover(
+    @Param('id') id: string,
+    @Body() dto: RecoverHandoverDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    const data = await this.handoverService.recover(id, dto, actor);
+    return { data, message: dto.action === 'RETRY' ? 'Đã cho phép giao lại.' : 'Đã hủy bàn giao.' };
   }
 
   @Permissions(PERMISSION_CODES.HANDOVER_DISPUTE)

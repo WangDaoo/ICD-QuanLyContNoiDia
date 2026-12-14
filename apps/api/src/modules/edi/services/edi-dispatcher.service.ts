@@ -13,10 +13,7 @@ import { EdiAlertService } from './edi-alert.service';
 import { EdiMockTransport } from '../transports/edi-mock.transport';
 import { EdiHttpsTransport } from '../transports/edi-https.transport';
 import { EdiSftpTransport } from '../transports/edi-sftp.transport';
-import {
-  EdiDeliveryInput,
-  EdiDeliveryResult,
-} from '../transports/edi-transport.interface';
+import { EdiDeliveryInput, EdiDeliveryResult } from '../transports/edi-transport.interface';
 import { EdiRoutingSnapshot } from '../schemas/edi-routing-snapshot.schema';
 import { EDI_DEFAULT_CONFIG } from '../constants/edi-settings.constants';
 
@@ -70,11 +67,14 @@ export class EdiDispatcherService {
       },
       data: {
         status: EdiOutboxStatus.PENDING,
+        processingStartedAt: null,
       },
     });
 
     if (staleResult.count > 0) {
-      this.logger.warn(`Recovered ${staleResult.count} stale PROCESSING EDI messages back to PENDING`);
+      this.logger.warn(
+        `Recovered ${staleResult.count} stale PROCESSING EDI messages back to PENDING`,
+      );
     }
   }
 
@@ -83,7 +83,7 @@ export class EdiDispatcherService {
 
     const messages = await this.prisma.ediOutboxMessage.findMany({
       where: {
-        status: EdiOutboxStatus.PENDING,
+        status: { in: [EdiOutboxStatus.PENDING, EdiOutboxStatus.FAILED] },
         OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: now } }],
       },
       take: limit,
@@ -100,21 +100,31 @@ export class EdiDispatcherService {
     let failedCount = 0;
 
     for (const msg of messages) {
+      // Earlier messages can take minutes; a lease begins at this claim, not batch selection.
+      const claimedAt = new Date();
       const lockAcquired = await this.prisma.ediOutboxMessage.updateMany({
         where: {
           id: msg.id,
-          status: EdiOutboxStatus.PENDING,
+          status: msg.status,
+          retryCount: msg.retryCount,
+          OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: claimedAt } }],
         },
         data: {
           status: EdiOutboxStatus.PROCESSING,
-          processingStartedAt: now,
-          lastAttemptAt: now,
+          processingStartedAt: claimedAt,
+          lastAttemptAt: claimedAt,
         },
       });
 
       if (lockAcquired.count === 0) {
         continue;
       }
+
+      const owner = {
+        id: msg.id,
+        status: EdiOutboxStatus.PROCESSING,
+        processingStartedAt: claimedAt,
+      };
 
       const routingSnapshot = msg.routingSnapshot as unknown as EdiRoutingSnapshot;
       const payloadSnapshot = msg.payloadSnapshot as unknown;
@@ -138,16 +148,18 @@ export class EdiDispatcherService {
       }
 
       if (deliveryResult) {
-        await this.prisma.ediOutboxMessage.update({
-          where: { id: msg.id },
+        const completed = await this.prisma.ediOutboxMessage.updateMany({
+          where: owner,
           data: {
             status: EdiOutboxStatus.SENT,
             sentAt: new Date(),
             externalReference: deliveryResult.externalReference ?? null,
             lastError: null,
+            processingStartedAt: null,
+            nextRetryAt: null,
           },
         });
-        sentCount++;
+        sentCount += completed.count;
       } else {
         const nextAttemptCount = msg.retryCount + 1;
         const config = await this.configService.getConfig(routingSnapshot.icdId);
@@ -158,22 +170,23 @@ export class EdiDispatcherService {
 
         let nextRetryAt: Date | null = null;
         if (!isDead) {
-          const backoffSec =
-            config.baseBackoffSeconds *
-            Math.pow(2, nextAttemptCount - 1);
+          const backoffSec = config.baseBackoffSeconds * Math.pow(2, nextAttemptCount - 1);
           const cappedBackoffSec = Math.min(backoffSec, config.maxBackoffSeconds);
           nextRetryAt = new Date(Date.now() + cappedBackoffSec * 1000);
         }
 
-        await this.prisma.ediOutboxMessage.update({
-          where: { id: msg.id },
+        const completed = await this.prisma.ediOutboxMessage.updateMany({
+          where: owner,
           data: {
             status: nextStatus,
             retryCount: nextAttemptCount,
             nextRetryAt,
             lastError: deliveryError ?? 'Unknown error',
+            processingStartedAt: null,
           },
         });
+
+        if (completed.count === 0) continue;
 
         try {
           await this.alertService.createOrUpdateAlert({
@@ -181,9 +194,7 @@ export class EdiDispatcherService {
             sourceType: EdiAlertSourceType.OUTBOX,
             sourceId: msg.id,
             alertType: EdiAlertType.DELIVERY_FAILURE,
-            severity: isDead
-              ? EdiAlertSeverity.CRITICAL
-              : EdiAlertSeverity.ERROR,
+            severity: isDead ? EdiAlertSeverity.CRITICAL : EdiAlertSeverity.ERROR,
             title: `Lỗi truyền tin EDI (${nextStatus}) - ${msg.messageType}`,
             message: `Thông điệp ${msg.id} gặp lỗi khi gửi: ${deliveryError ?? 'Không xác định'}. Lần thử: ${nextAttemptCount}/${maxRetries}.`,
           });

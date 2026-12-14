@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../database/prisma.service';
 import { getPaginationMeta } from '../../../common/dto/pagination-query.dto';
-import { Tariff, TariffRule, TariffStatus } from '../../../generated/prisma/client';
+import { Prisma, Tariff, TariffRule, TariffStatus } from '../../../generated/prisma/client';
 import type { AuthenticatedUser } from '../../../common/types/authenticated-user.types';
 import { BILLING_ERROR_CODES } from '../constants/billing-error-codes.constants';
 import { AddTariffRuleDto } from '../dto/add-tariff-rule.dto';
@@ -104,6 +104,7 @@ export class TariffService {
       dto.serviceTypeId,
       dto.containerSize,
       dto.containerType,
+      dto.direction,
     );
 
     return this.prisma.tariffRule.create({
@@ -114,6 +115,9 @@ export class TariffService {
         containerType: dto.containerType,
         unitPrice: dto.unitPrice,
         currency: dto.currency ?? 'VND',
+        direction: dto.direction ?? 'BOTH',
+        freeDays: dto.freeDays ?? 0,
+        consigneeId: dto.consigneeId ?? null,
       },
     });
   }
@@ -198,9 +202,9 @@ export class TariffService {
 
   async findTariffs(dto: QueryTariffsDto, actor: AuthenticatedUser) {
     const where = {
-        icdId: actor.icdId,
-        ...(dto.status ? { status: dto.status } : {}),
-        ...(dto.keyword ? { name: { contains: dto.keyword } } : {}),
+      icdId: actor.icdId,
+      ...(dto.status ? { status: dto.status } : {}),
+      ...(dto.keyword ? { name: { contains: dto.keyword } } : {}),
     };
     const page = dto.page ?? 1;
     const pageSize = dto.pageSize ?? 20;
@@ -208,15 +212,15 @@ export class TariffService {
       this.prisma.tariff.count({ where }),
       this.prisma.tariff.findMany({
         where,
-      include: {
-        rules: {
-          include: { serviceType: true },
+        include: {
+          rules: {
+            include: { serviceType: true },
+          },
+          createdByUser: {
+            select: { id: true, name: true, email: true },
+          },
         },
-        createdByUser: {
-          select: { id: true, name: true, email: true },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
+        orderBy: { createdAt: 'desc' },
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
@@ -251,9 +255,14 @@ export class TariffService {
     return tariff;
   }
 
-  async getActiveTariffForDate(icdId: string, targetDate: Date, explicitTariffId?: string) {
+  async getActiveTariffForDate(
+    icdId: string,
+    targetDate: Date,
+    explicitTariffId?: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
     if (explicitTariffId) {
-      const tariff = await this.prisma.tariff.findFirst({
+      const tariff = await db.tariff.findFirst({
         where: { id: explicitTariffId, icdId },
         include: {
           rules: {
@@ -269,10 +278,21 @@ export class TariffService {
         });
       }
 
+      if (
+        tariff.status !== TariffStatus.ACTIVE ||
+        tariff.effectiveFrom > targetDate ||
+        (tariff.effectiveTo !== null && tariff.effectiveTo < targetDate)
+      ) {
+        throw new BadRequestException({
+          code: BILLING_ERROR_CODES.BILLING_CONFIGURATION_MISSING,
+          message: 'Biểu phí được chọn chưa kích hoạt hoặc không có hiệu lực tại ngày tính phí.',
+        });
+      }
+
       return tariff;
     }
 
-    const tariff = await this.prisma.tariff.findFirst({
+    const tariff = await db.tariff.findFirst({
       where: {
         icdId,
         status: TariffStatus.ACTIVE,

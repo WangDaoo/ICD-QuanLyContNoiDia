@@ -1,16 +1,18 @@
 import { Prisma } from '../../../../generated/prisma/client';
 import { SENSITIVE_REDACT_KEYS } from '../constants/partner-api.constants';
 
-export function redactPartnerApiPayload(
-  value: unknown,
-): Prisma.InputJsonValue | undefined {
+export function redactPartnerApiPayload(value: unknown): Prisma.InputJsonValue | undefined {
   if (value === null || value === undefined) {
     return undefined;
   }
 
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+
   if (Array.isArray(value)) {
     return value.map((item) =>
-      redactPartnerApiPayload(item),
+      item === null ? null : redactPartnerApiPayload(item),
     ) as Prisma.InputJsonValue;
   }
 
@@ -21,18 +23,14 @@ export function redactPartnerApiPayload(
       if (SENSITIVE_REDACT_KEYS.has(key.toLowerCase())) {
         output[key] = '[REDACTED]';
       } else {
-        output[key] = redactPartnerApiPayload(child);
+        output[key] = child === null ? null : redactPartnerApiPayload(child);
       }
     }
 
     return output as Prisma.InputJsonValue;
   }
 
-  if (
-    typeof value === 'string' ||
-    typeof value === 'number' ||
-    typeof value === 'boolean'
-  ) {
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
     return value;
   }
 

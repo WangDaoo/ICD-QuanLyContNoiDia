@@ -1,4 +1,4 @@
-import { IsBoolean, IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsEnum, IsOptional, IsString, Matches } from 'class-validator';
 import { Transform } from 'class-transformer';
 
 import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto';
@@ -8,6 +8,11 @@ export class QueryContainerVisitsDto extends PaginationQueryDto {
   @IsOptional()
   @IsString()
   search?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value))
+  @Matches(/^[A-Z]{4}[0-9]{7}$/)
+  containerNumber?: string;
 
   @IsOptional()
   @IsEnum(ContainerVisitStatus)
