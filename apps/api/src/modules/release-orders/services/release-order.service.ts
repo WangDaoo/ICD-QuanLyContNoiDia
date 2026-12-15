@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -55,13 +56,31 @@ export class ReleaseOrderService {
     return codes.includes('CONSIGNEE') || codes.includes('AGENT');
   }
 
+  /**
+   * Consignee a CONSIGNEE/AGENT account is limited to; undefined for internal staff.
+   * Fails closed: a portal account with no linked consignee must not see every consignee.
+   */
+  private portalConsigneeScope(actor: AuthenticatedUser): string | undefined {
+    if (!this.isPortalRole(actor)) {
+      return undefined;
+    }
+    if (!actor.consigneeId) {
+      throw new ForbiddenException({
+        code: 'CUSTOMER_SCOPE_NOT_CONFIGURED',
+        message:
+          'Tài khoản chưa được liên kết với phạm vi chủ hàng hoặc đại lý. Vui lòng liên hệ quản trị viên.',
+      });
+    }
+    return actor.consigneeId;
+  }
+
   async findMany(query: QueryReleaseOrdersDto, actor: AuthenticatedUser) {
     const { page, pageSize } = query;
     const skip = (page - 1) * pageSize;
 
     // CONSIGNEE/AGENT can only view their own consignee's orders
     const effectiveConsigneeId = this.isPortalRole(actor)
-      ? (actor.consigneeId ?? undefined)
+      ? this.portalConsigneeScope(actor)
       : (query.consigneeId ?? undefined);
 
     const where = buildReleaseOrderListWhere(actor.icdId, effectiveConsigneeId, query);
@@ -95,8 +114,10 @@ export class ReleaseOrderService {
   }
 
   async findById(id: string, actor: AuthenticatedUser) {
+    // Another consignee's order answers 404, so a portal account cannot probe ids.
+    const consigneeId = this.portalConsigneeScope(actor);
     const record = await this.prisma.releaseOrder.findFirst({
-      where: { id, siteId: actor.icdId },
+      where: { id, siteId: actor.icdId, ...(consigneeId ? { consigneeId } : {}) },
       include: RELEASE_ORDER_INCLUDE,
     });
     if (!record) {

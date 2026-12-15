@@ -1,4 +1,9 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import {
   GatePassStatus,
@@ -338,6 +343,86 @@ describe('ReleaseOrderService', () => {
       prisma.$transaction.mockImplementation((fn: (tx: unknown) => Promise<unknown>) => fn(txMock));
       const result = await service.create({ consigneeId: 'cons-001', items: [] }, consigneeActor);
       expect(result).toMatchObject({ id: ORDER_ID });
+    });
+
+    describe('portal account without consigneeId (orders spec §10 row 3)', () => {
+      const unlinkedActors: Array<[string, string[]]> = [
+        ['CONSIGNEE', ['CONSIGNEE']],
+        ['AGENT', ['AGENT']],
+        ['OPERATOR + CONSIGNEE', ['OPERATOR', 'CONSIGNEE']],
+      ];
+
+      it.each(unlinkedActors)(
+        'findMany rejects %s with CUSTOMER_SCOPE_NOT_CONFIGURED and queries nothing',
+        async (_label, roleCodes) => {
+          const actor = {
+            id: USER_ID,
+            icdId: SITE_ID,
+            roleCodes,
+            consigneeId: null,
+          } as unknown as AuthenticatedUser;
+
+          const call = service.findMany({ page: 1, pageSize: 20 }, actor);
+
+          await expect(call).rejects.toBeInstanceOf(ForbiddenException);
+          await expect(call).rejects.toMatchObject({
+            response: { code: 'CUSTOMER_SCOPE_NOT_CONFIGURED' },
+          });
+          expect(prisma.releaseOrder.findMany).not.toHaveBeenCalled();
+          expect(prisma.releaseOrder.count).not.toHaveBeenCalled();
+          expect(prisma.releaseOrder.groupBy).not.toHaveBeenCalled();
+        },
+      );
+
+      it.each(unlinkedActors)(
+        'findById rejects %s with CUSTOMER_SCOPE_NOT_CONFIGURED and queries nothing',
+        async (_label, roleCodes) => {
+          const actor = {
+            id: USER_ID,
+            icdId: SITE_ID,
+            roleCodes,
+            consigneeId: null,
+          } as unknown as AuthenticatedUser;
+
+          const call = service.findById(ORDER_ID, actor);
+
+          await expect(call).rejects.toBeInstanceOf(ForbiddenException);
+          await expect(call).rejects.toMatchObject({
+            response: { code: 'CUSTOMER_SCOPE_NOT_CONFIGURED' },
+          });
+          expect(prisma.releaseOrder.findFirst).not.toHaveBeenCalled();
+        },
+      );
+    });
+
+    it('findById scopes the lookup to the portal account consignee', async () => {
+      prisma.releaseOrder.findFirst.mockResolvedValue({ id: ORDER_ID, consigneeId: 'cons-001' });
+
+      await service.findById(ORDER_ID, consigneeActor);
+
+      expect(prisma.releaseOrder.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: ORDER_ID, siteId: SITE_ID, consigneeId: 'cons-001' },
+        }),
+      );
+    });
+
+    it("findById returns 404 for another consignee's order instead of revealing it", async () => {
+      prisma.releaseOrder.findFirst.mockResolvedValue(null);
+
+      await expect(service.findById(ORDER_ID, consigneeActor)).rejects.toMatchObject({
+        response: { code: 'RELEASE_ORDER_NOT_FOUND' },
+      });
+    });
+
+    it('findById does not add a consignee filter for internal staff', async () => {
+      prisma.releaseOrder.findFirst.mockResolvedValue({ id: ORDER_ID });
+
+      await service.findById(ORDER_ID, mockActor);
+
+      expect(prisma.releaseOrder.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: ORDER_ID, siteId: SITE_ID } }),
+      );
     });
   });
 
