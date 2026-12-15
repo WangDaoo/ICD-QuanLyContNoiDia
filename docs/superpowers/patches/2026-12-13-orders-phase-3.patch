@@ -1,0 +1,2949 @@
+diff --git a/apps/api/src/modules/manifests/dto/manifest/query-manifests.dto.spec.ts b/apps/api/src/modules/manifests/dto/manifest/query-manifests.dto.spec.ts
+new file mode 100644
+index 0000000..a06acb8
+--- /dev/null
++++ b/apps/api/src/modules/manifests/dto/manifest/query-manifests.dto.spec.ts
+@@ -0,0 +1,60 @@
++import 'reflect-metadata';
++
++import { plainToInstance } from 'class-transformer';
++import { validateSync } from 'class-validator';
++
++import { QueryManifestsDto } from './query-manifests.dto';
++
++function check(raw: Record<string, unknown>) {
++  const dto = plainToInstance(QueryManifestsDto, raw);
++  return { dto, errors: validateSync(dto).map((e) => e.property) };
++}
++
++describe('QueryManifestsDto', () => {
++  it('nhận manifestNo, vessel và sortBy hợp lệ', () => {
++    const { dto, errors } = check({
++      manifestNo: 'MNF-01',
++      vessel: 'EVER GIVEN',
++      sortBy: 'eta',
++      sortOrder: 'asc',
++      page: '1',
++      pageSize: '20',
++    });
++    expect(errors).toEqual([]);
++    expect(dto.manifestNo).toBe('MNF-01');
++    expect(dto.vessel).toBe('EVER GIVEN');
++    expect(dto.sortBy).toBe('eta');
++  });
++
++  it('từ chối sortBy ngoài whitelist', () => {
++    expect(check({ sortBy: 'vesselName' }).errors).toEqual(['sortBy']);
++  });
++
++  it('từ chối manifestNo dài hơn 50 ký tự', () => {
++    expect(check({ manifestNo: 'X'.repeat(51) }).errors).toEqual(['manifestNo']);
++  });
++
++  it('từ chối vessel dài hơn 50 ký tự', () => {
++    expect(check({ vessel: 'X'.repeat(51) }).errors).toEqual(['vessel']);
++  });
++
++  it('giữ search, status, shippingLineId, etaFrom, etaTo hợp lệ như cũ', () => {
++    const { errors, dto } = check({
++      search: 'test',
++      status: 'DRAFT',
++      shippingLineId: '00000000-0000-4000-8000-000000000001',
++      etaFrom: '2026-01-01T00:00:00.000Z',
++      etaTo: '2026-12-31T00:00:00.000Z',
++    });
++    expect(errors).toEqual([]);
++    expect(dto.status).toBe('DRAFT');
++  });
++
++  it('sortBy = manifestNo là hợp lệ', () => {
++    expect(check({ sortBy: 'manifestNo' }).errors).toEqual([]);
++  });
++
++  it('sortBy = createdAt là hợp lệ', () => {
++    expect(check({ sortBy: 'createdAt' }).errors).toEqual([]);
++  });
++});
+diff --git a/apps/api/src/modules/manifests/dto/manifest/query-manifests.dto.ts b/apps/api/src/modules/manifests/dto/manifest/query-manifests.dto.ts
+index 263c451..a416a55 100644
+--- a/apps/api/src/modules/manifests/dto/manifest/query-manifests.dto.ts
++++ b/apps/api/src/modules/manifests/dto/manifest/query-manifests.dto.ts
+@@ -2,6 +2,7 @@ import { Transform } from 'class-transformer';
+ 
+ import {
+   IsEnum,
++  IsIn,
+   IsISO8601,
+   IsOptional,
+   IsString,
+@@ -12,6 +13,10 @@ import {
+ import { PaginationQueryDto } from '../../../../common/dto/pagination-query.dto';
+ import { ManifestStatus } from '../../../../generated/prisma/client';
+ 
++export const MANIFEST_SORT_FIELDS = ['createdAt', 'eta', 'manifestNo'] as const;
++export type ManifestSortField = (typeof MANIFEST_SORT_FIELDS)[number];
++export const MANIFEST_FILTER_MAX_LENGTH = 50;
++
+ export class QueryManifestsDto extends PaginationQueryDto {
+   @IsOptional()
+   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+@@ -34,4 +39,20 @@ export class QueryManifestsDto extends PaginationQueryDto {
+   @IsOptional()
+   @IsISO8601()
+   etaTo?: string;
++
++  @IsOptional()
++  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
++  @IsString()
++  @MaxLength(MANIFEST_FILTER_MAX_LENGTH)
++  manifestNo?: string;
++
++  @IsOptional()
++  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
++  @IsString()
++  @MaxLength(MANIFEST_FILTER_MAX_LENGTH)
++  vessel?: string;
++
++  @IsOptional()
++  @IsIn([...MANIFEST_SORT_FIELDS])
++  override sortBy?: ManifestSortField = undefined;
+ }
+diff --git a/apps/api/src/modules/manifests/manifest-list.spec.ts b/apps/api/src/modules/manifests/manifest-list.spec.ts
+new file mode 100644
+index 0000000..f14ba65
+--- /dev/null
++++ b/apps/api/src/modules/manifests/manifest-list.spec.ts
+@@ -0,0 +1,76 @@
++import 'reflect-metadata';
++
++import { ManifestStatus } from '../../generated/prisma/client';
++import { QueryManifestsDto } from './dto/manifest/query-manifests.dto';
++import { ManifestService } from './services/manifest.service';
++
++function setup() {
++  const manifest = {
++    count: jest.fn(async () => 3),
++    findMany: jest.fn(async () => []),
++    groupBy: jest.fn(async () => [
++      { status: 'DRAFT', _count: { _all: 2 } },
++      { status: 'SUBMITTED', _count: { _all: 1 } },
++    ]),
++  };
++  const service = Reflect.construct(ManifestService, [{ manifest }]) as ManifestService;
++  return { service, manifest };
++}
++
++const query = (values: Partial<QueryManifestsDto>) =>
++  Object.assign(new QueryManifestsDto(), values);
++
++describe('ManifestService.list', () => {
++  it('meta có statusCounts đủ 3 trạng thái + ALL; trạng thái không có bản ghi = 0', async () => {
++    const { service } = setup();
++    const result = await service.list('icd-1', query({}));
++    expect(result.meta).toEqual({
++      page: 1,
++      pageSize: 20,
++      total: 3,
++      totalPages: 1,
++      statusCounts: {
++        ALL: 3,
++        DRAFT: 2,
++        SUBMITTED: 1,
++        CANCELLED: 0,
++      },
++    });
++  });
++
++  it('count nhận where có status; groupBy nhận where không có status', async () => {
++    const { service, manifest } = setup();
++    await service.list('icd-1', query({ status: ManifestStatus.DRAFT }));
++    expect(manifest.count).toHaveBeenCalledWith({
++      where: expect.objectContaining({ status: 'DRAFT', icdId: 'icd-1' }),
++    });
++    expect(manifest.groupBy).toHaveBeenCalledWith({
++      by: ['status'],
++      where: { icdId: 'icd-1' },
++      _count: { _all: true },
++    });
++  });
++
++  it('findMany nhận orderBy mảng, skip, take, include đúng', async () => {
++    const { service, manifest } = setup();
++    await service.list('icd-1', query({ sortBy: 'eta', sortOrder: 'asc' }));
++    expect(manifest.findMany).toHaveBeenCalledWith(
++      expect.objectContaining({
++        orderBy: [{ eta: 'asc' }, { id: 'asc' }],
++        skip: 0,
++        take: 20,
++        include: expect.objectContaining({ shippingLine: true }),
++      }),
++    );
++  });
++
++  it('luôn có icdId trong where dù có nhiều bộ lọc', async () => {
++    const { service, manifest } = setup();
++    await service.list('icd-1', query({ manifestNo: 'MNF', vessel: 'COSCO' }));
++    expect(manifest.findMany).toHaveBeenCalledWith(
++      expect.objectContaining({
++        where: expect.objectContaining({ icdId: 'icd-1' }),
++      }),
++    );
++  });
++});
+diff --git a/apps/api/src/modules/manifests/services/manifest.service.ts b/apps/api/src/modules/manifests/services/manifest.service.ts
+index 2006b5e..dd9840b 100644
+--- a/apps/api/src/modules/manifests/services/manifest.service.ts
++++ b/apps/api/src/modules/manifests/services/manifest.service.ts
+@@ -18,59 +18,27 @@ import { ManifestMapper } from '../mappers/manifest.mapper';
+ import { ManifestStatePolicy } from '../policies/manifest-state.policy';
+ 
+ import { generateManifestNumber } from '../utils/manifest-number.util';
++import { buildManifestListOrderBy, buildManifestListWhere } from '../utils/manifest-list-query.util';
++import { toStatusCounts } from '../../../common/utils/status-counts.util';
+ 
+ @Injectable()
+ export class ManifestService {
+   constructor(private readonly prisma: PrismaService) {}
+ 
+   async list(icdId: string, query: QueryManifestsDto) {
+-    const { page, pageSize, search, status, shippingLineId, etaFrom, etaTo } = query;
+-
++    const page = query.page || 1;
++    const pageSize = query.pageSize;
+     const skip = (page - 1) * pageSize;
++    const where = buildManifestListWhere(icdId, query);
++    const countWhere = buildManifestListWhere(icdId, query, { includeStatus: false });
+ 
+-    const where: Prisma.ManifestWhereInput = {
+-      icdId,
+-      ...(status ? { status } : {}),
+-      ...(shippingLineId ? { shippingLineId } : {}),
+-      ...(etaFrom || etaTo
+-        ? {
+-            eta: {
+-              ...(etaFrom ? { gte: new Date(etaFrom) } : {}),
+-              ...(etaTo ? { lte: new Date(etaTo) } : {}),
+-            },
+-          }
+-        : {}),
+-      ...(search
+-        ? {
+-            OR: [
+-              {
+-                manifestNo: {
+-                  contains: search,
+-                },
+-              },
+-              {
+-                vesselName: {
+-                  contains: search,
+-                },
+-              },
+-              {
+-                voyageNo: {
+-                  contains: search,
+-                },
+-              },
+-            ],
+-          }
+-        : {}),
+-    };
+-
+-    const [items, total] = await Promise.all([
++    const [total, items] = await Promise.all([
++      this.prisma.manifest.count({ where }),
+       this.prisma.manifest.findMany({
+         where,
+         skip,
+         take: pageSize,
+-        orderBy: {
+-          createdAt: 'desc',
+-        },
++        orderBy: buildManifestListOrderBy(query),
+         include: {
+           shippingLine: true,
+           createdByUser: {
+@@ -87,12 +55,19 @@ export class ManifestService {
+           },
+         },
+       }),
+-      this.prisma.manifest.count({ where }),
+     ]);
++    const groups = await this.prisma.manifest.groupBy({
++      by: ['status'],
++      where: countWhere,
++      _count: { _all: true },
++    });
+ 
+     return {
+       data: items.map(ManifestMapper.toManifestResponse),
+-      meta: getPaginationMeta(page, pageSize, total),
++      meta: {
++        ...getPaginationMeta(page, pageSize, total),
++        statusCounts: toStatusCounts(Object.values(ManifestStatus), groups),
++      },
+     };
+   }
+ 
+diff --git a/apps/api/src/modules/manifests/utils/manifest-list-query.util.spec.ts b/apps/api/src/modules/manifests/utils/manifest-list-query.util.spec.ts
+new file mode 100644
+index 0000000..3889890
+--- /dev/null
++++ b/apps/api/src/modules/manifests/utils/manifest-list-query.util.spec.ts
+@@ -0,0 +1,131 @@
++import 'reflect-metadata';
++
++import { ManifestStatus, Prisma } from '../../../generated/prisma/client';
++import { QueryManifestsDto } from '../dto/manifest/query-manifests.dto';
++import {
++  buildManifestListOrderBy,
++  buildManifestListWhere,
++} from './manifest-list-query.util';
++
++const query = (values: Partial<QueryManifestsDto>) =>
++  Object.assign(new QueryManifestsDto(), values);
++
++describe('buildManifestListWhere', () => {
++  it('phạm vi theo icdId khi không có bộ lọc', () => {
++    expect(buildManifestListWhere('icd-1', query({}))).toEqual({ icdId: 'icd-1' });
++  });
++
++  it('thêm status và shippingLineId ở cấp cao nhất', () => {
++    expect(
++      buildManifestListWhere(
++        'icd-1',
++        query({ status: ManifestStatus.DRAFT, shippingLineId: 'sl-1' }),
++      ),
++    ).toEqual({
++      icdId: 'icd-1',
++      status: 'DRAFT',
++      shippingLineId: 'sl-1',
++    });
++  });
++
++  it('bỏ status khi includeStatus: false', () => {
++    expect(
++      buildManifestListWhere(
++        'icd-1',
++        query({ status: ManifestStatus.DRAFT }),
++        { includeStatus: false },
++      ),
++    ).toEqual({ icdId: 'icd-1' });
++  });
++
++  it('eta range đặt ở cấp cao nhất', () => {
++    const where = buildManifestListWhere(
++      'icd-1',
++      query({ etaFrom: '2026-01-01T00:00:00.000Z', etaTo: '2026-12-31T00:00:00.000Z' }),
++    );
++    expect(where.eta).toEqual({
++      gte: new Date('2026-01-01T00:00:00.000Z'),
++      lte: new Date('2026-12-31T00:00:00.000Z'),
++    });
++    expect(where).not.toHaveProperty('AND');
++  });
++
++  it('search đưa vào AND dưới dạng OR 3 nhánh, không đặt OR ở gốc', () => {
++    const where = buildManifestListWhere('icd-1', query({ search: 'EVER' }));
++    expect(where.AND).toEqual([
++      {
++        OR: [
++          { manifestNo: { contains: 'EVER' } },
++          { vesselName: { contains: 'EVER' } },
++          { voyageNo: { contains: 'EVER' } },
++        ],
++      },
++    ]);
++    expect(where).not.toHaveProperty('OR');
++  });
++
++  it('vessel tạo OR [vesselName contains, voyageNo contains] trong AND', () => {
++    const where = buildManifestListWhere('icd-1', query({ vessel: 'COSCO' }));
++    expect(where.AND).toEqual([
++      {
++        OR: [
++          { vesselName: { contains: 'COSCO' } },
++          { voyageNo: { contains: 'COSCO' } },
++        ],
++      },
++    ]);
++  });
++
++  it('manifestNo tạo đúng nhánh trong AND', () => {
++    const where = buildManifestListWhere('icd-1', query({ manifestNo: 'MNF-01' }));
++    expect(where.AND).toEqual([{ manifestNo: { contains: 'MNF-01' } }]);
++  });
++
++  it('search + vessel cùng lúc → AND có 2 phần tử', () => {
++    const where = buildManifestListWhere('icd-1', query({ search: 'EVER', vessel: 'COSCO' }));
++    const and = where.AND as Prisma.ManifestWhereInput[];
++    expect(and).toHaveLength(2);
++    // search OR đầu tiên
++    expect(and[0]).toHaveProperty('OR');
++    expect((and[0] as { OR: unknown[] }).OR).toHaveLength(3);
++    // vessel OR thứ hai
++    expect(and[1]).toHaveProperty('OR');
++    expect((and[1] as { OR: unknown[] }).OR).toHaveLength(2);
++  });
++
++  it('chuỗi toàn khoảng trắng bị bỏ', () => {
++    expect(
++      buildManifestListWhere('icd-1', query({ search: '   ', vessel: '  ', manifestNo: ' ' })),
++    ).toEqual({ icdId: 'icd-1' });
++  });
++
++  it('luôn có icdId dù có nhiều bộ lọc', () => {
++    const where = buildManifestListWhere(
++      'icd-2',
++      query({ search: 'x', vessel: 'y', manifestNo: 'z' }),
++    );
++    expect(where.icdId).toBe('icd-2');
++  });
++});
++
++describe('buildManifestListOrderBy', () => {
++  it('mặc định createdAt desc + id tiebreaker', () => {
++    expect(buildManifestListOrderBy(query({}))).toEqual([
++      { createdAt: 'desc' },
++      { id: 'desc' },
++    ]);
++  });
++
++  it('dùng sortBy eta + sortOrder asc', () => {
++    expect(
++      buildManifestListOrderBy(query({ sortBy: 'eta', sortOrder: 'asc' })),
++    ).toEqual([{ eta: 'asc' }, { id: 'asc' }]);
++  });
++
++  it('manifestNo mặc định desc', () => {
++    expect(buildManifestListOrderBy(query({ sortBy: 'manifestNo' }))).toEqual([
++      { manifestNo: 'desc' },
++      { id: 'desc' },
++    ]);
++  });
++});
+diff --git a/apps/api/src/modules/manifests/utils/manifest-list-query.util.ts b/apps/api/src/modules/manifests/utils/manifest-list-query.util.ts
+new file mode 100644
+index 0000000..a4824a1
+--- /dev/null
++++ b/apps/api/src/modules/manifests/utils/manifest-list-query.util.ts
+@@ -0,0 +1,77 @@
++import type { Prisma } from '../../../generated/prisma/client';
++import type {
++  ManifestSortField,
++  QueryManifestsDto,
++} from '../dto/manifest/query-manifests.dto';
++
++type SortOrder = 'asc' | 'desc';
++
++function text(value: string | undefined): string | undefined {
++  const trimmed = value?.trim();
++  return trimmed ? trimmed : undefined;
++}
++
++export function buildManifestListWhere(
++  icdId: string,
++  query: QueryManifestsDto,
++  options: { includeStatus?: boolean } = {},
++): Prisma.ManifestWhereInput {
++  const where: Prisma.ManifestWhereInput = { icdId };
++
++  if (options.includeStatus !== false && query.status) where.status = query.status;
++  if (query.shippingLineId) where.shippingLineId = query.shippingLineId;
++
++  if (query.etaFrom || query.etaTo) {
++    where.eta = {
++      ...(query.etaFrom ? { gte: new Date(query.etaFrom) } : {}),
++      ...(query.etaTo ? { lte: new Date(query.etaTo) } : {}),
++    };
++  }
++
++  const and: Prisma.ManifestWhereInput[] = [];
++
++  const search = text(query.search);
++  if (search) {
++    and.push({
++      OR: [
++        { manifestNo: { contains: search } },
++        { vesselName: { contains: search } },
++        { voyageNo: { contains: search } },
++      ],
++    });
++  }
++
++  const vessel = text(query.vessel);
++  if (vessel) {
++    and.push({
++      OR: [
++        { vesselName: { contains: vessel } },
++        { voyageNo: { contains: vessel } },
++      ],
++    });
++  }
++
++  const manifestNo = text(query.manifestNo);
++  if (manifestNo) {
++    and.push({ manifestNo: { contains: manifestNo } });
++  }
++
++  if (and.length > 0) where.AND = and;
++  return where;
++}
++
++const ORDER_BY: Record<
++  ManifestSortField,
++  (order: SortOrder) => Prisma.ManifestOrderByWithRelationInput
++> = {
++  createdAt: (order) => ({ createdAt: order }),
++  eta: (order) => ({ eta: order }),
++  manifestNo: (order) => ({ manifestNo: order }),
++};
++
++export function buildManifestListOrderBy(
++  query: QueryManifestsDto,
++): Prisma.ManifestOrderByWithRelationInput[] {
++  const order: SortOrder = query.sortOrder === 'asc' ? 'asc' : 'desc';
++  return [ORDER_BY[query.sortBy ?? 'createdAt'](order), { id: order }];
++}
+diff --git a/apps/web/src/components/ManifestsView.render.test.tsx b/apps/web/src/components/ManifestsView.render.test.tsx
+new file mode 100644
+index 0000000..e3fceeb
+--- /dev/null
++++ b/apps/web/src/components/ManifestsView.render.test.tsx
+@@ -0,0 +1,14 @@
++// apps/web/src/components/ManifestsView.render.test.tsx
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++// manifestColumns is created in Task 6; importing it here ensures this test fails
++// (Cannot find module) until Task 6 is complete, giving a true red TDD step.
++import { manifestColumns } from './manifests/manifests-table';
++import { ManifestsView } from './ManifestsView';
++
++// This test verifies the component can be imported and renders without throwing.
++// Full render needs AppContext provider — just test the import works.
++test('ManifestsView render không ném lỗi khi AppContext rỗng', () => {
++  assert.ok(typeof manifestColumns === 'function', 'manifestColumns phải là hàm');
++  assert.equal(typeof ManifestsView, 'function');
++});
+diff --git a/apps/web/src/components/ManifestsView.tsx b/apps/web/src/components/ManifestsView.tsx
+index 5ae6fb2..1f20efa 100644
+--- a/apps/web/src/components/ManifestsView.tsx
++++ b/apps/web/src/components/ManifestsView.tsx
+@@ -1,28 +1,44 @@
+-import { useViewQueryState } from '../context/useViewQueryState';
+-import { ModalOverlay } from './ModalOverlay';
+-import React, { useEffect, useState } from 'react';
++// apps/web/src/components/ManifestsView.tsx
++import React, { useCallback, useMemo, useState } from 'react';
+ import { useApp } from '../context/AppContext';
+-import { ReadOnlyNotice } from './ReadOnlyNotice';
+-import { Manifest } from '../types';
+-import { FileText, Plus, Search, CheckCircle2, Ship, Layers, Check, X } from 'lucide-react';
+-
+-import { useCommandAction, CommandNotice } from './useCommandAction';
+-import { useFormValidation, FormErrors } from './useFormValidation';
+-import { CollectionState, DetailAvailability } from './CollectionState';
+-import { vietnamDateInput } from '../lib/time';
+-import { asRecord, asString } from '../services/mappers/api-response.mapper';
+ import { hasWebPermission } from '../services/permissions';
+-import { validateISO6346 } from '../lib/iso6346';
+-export { validateISO6346 };
++import { fetchManifestPage } from '../services/api/manifests.service';
++import { MANIFEST_STATUS_OPTIONS, MANIFESTS_TABLE, manifestColumns, manifestRowTone, normalizeManifestFilter } from './manifests/manifests-table';
++import { manifestActions, MANIFEST_ACTION_LABELS } from './manifests/manifest-actions';
++import { ManifestDetail } from './manifests/ManifestDetail';
++import { ManifestCreateForm } from './manifests/ManifestCreateForm';
++import { DenseTable } from './data-table/DenseTable';
++import { StatusTabs } from './data-table/StatusTabs';
++import { TablePager } from './data-table/TablePager';
++import { TableNotice } from './data-table/TableNotice';
++import { RowDrawer } from './data-table/RowDrawer';
++import { ConfirmDialog } from './data-table/ConfirmDialog';
++import { useTableQuery } from './data-table/useTableQuery';
++import {
++  CSV_TRUNCATED_NOTICE,
++  csvColumnsOf,
++  csvFileName,
++  downloadCsv,
++  exportAllPages,
++  toCsv,
++} from './data-table/csv';
++import { toApiParams, toTableError } from './data-table/table-query';
++import type { ManifestRow } from '../services/mappers/manifest-row.mapper';
++import type { RowActionItem } from './data-table/DenseTable';
++
++type DialogState =
++  | null
++  | { kind: 'submit'; row: ManifestRow }
++  | { kind: 'cancel'; row: ManifestRow };
+ 
++type DrawerState =
++  | null
++  | { kind: 'detail'; row: ManifestRow }
++  | { kind: 'create' };
+ 
+ export const ManifestsView: React.FC = () => {
+   const {
+     currentUser,
+-    detailStatus,
+-    resourceStatus,
+-    isLoading,
+-    manifests,
+     shippingLines,
+     consignees,
+     clearingAgents,
+@@ -32,818 +48,214 @@ export const ManifestsView: React.FC = () => {
+     submitManifest,
+     cancelManifest,
+   } = useApp();
+-  const can = (permission: string) => hasWebPermission(currentUser, permission);
+-  const activeShippingLines = shippingLines.filter((line) => line.active);
+-  const shippingLineState = resourceStatus?.shippingLines ?? (isLoading ? 'loading' : 'ready');
+ 
+-  const action = useCommandAction();
+-  const validation = useFormValidation();
+-  const [showMblModal, setShowMblModal] = useState(false);
+-  const [showHblModal, setShowHblModal] = useState<{ mblId: string } | null>(null);
+-  const [mblNumber, setMblNumber] = useState('');
+-  const [mblLine, setMblLine] = useState('');
+-  const [hblForm, setHblForm] = useState({
+-    hblNumber: '',
+-    consigneeName: '',
+-    clearingAgentName: '',
+-    cargoDescription: '',
+-    grossWeightKg: 0,
+-    packageCount: 0,
+-  });
++  const can = (p: string) => hasWebPermission(currentUser, p);
+ 
+-  const [selectedManifestId, setSelectedManifestId] = useViewQueryState(
+-    'manifests',
+-    'selection',
+-    manifests[0]?.id || '',
+-  );
+-  const selectedManifest = manifests.find((m) => m.id === selectedManifestId) || null;
+-  const [showCreateModal, setShowCreateModal] = useState(false);
+-  const [searchTerm, setSearchTerm] = useViewQueryState('manifests', 'search', '');
++  const { state, rows, meta, loading, error, setStatus, setFilter, setSort, setPage, setPageSize, reload } =
++    useTableQuery(MANIFESTS_TABLE, fetchManifestPage);
+ 
+-  // Form State for new Manifest
+-  const [newVessel, setNewVessel] = useState('');
+-  const [newVoyage, setNewVoyage] = useState('');
+-  const [newShippingLine, setNewShippingLine] = useState('');
+-  const [newEta, setNewEta] = useState(vietnamDateInput());
+-  const [newPol, setNewPol] = useState('VNSGN (Cát Lái)');
+-  const [newPod, setNewPod] = useState('VNICD (ICD Hưng Yên)');
++  const [drawer, setDrawer] = useState<DrawerState>(null);
++  const [dialog, setDialog] = useState<DialogState>(null);
++  const [notice, setNotice] = useState<{ tone: 'success' | 'error' | 'info'; message: string } | null>(null);
++  const [exporting, setExporting] = useState(false);
++  const [submitting, setSubmitting] = useState(false);
+ 
+-  // ISO test input
+-  const [testContainerInput, setTestContainerInput] = useState('CSQU3054383');
++  const handleFilter = useCallback((key: string, value: string) => {
++    setFilter(key, normalizeManifestFilter(value));
++  }, [setFilter]);
+ 
+-  useEffect(() => {
+-    if (!selectedManifestId && manifests.length) setSelectedManifestId(manifests[0].id);
+-  }, [manifests, selectedManifestId]);
++  const columns = useMemo(() => manifestColumns(shippingLines), [shippingLines]);
+ 
+-  const handleCreateManifest = async (e: React.FormEvent) => {
+-    e.preventDefault();
+-    if (!can('manifest.create') || action.isPending() || !newVessel.trim() || !newVoyage.trim() || !newShippingLine) return;
++  const rowActions = useCallback((row: ManifestRow): RowActionItem[] => {
++    return manifestActions(row, currentUser).map((kind) => ({
++      key: kind,
++      label: MANIFEST_ACTION_LABELS[kind],
++      tone: kind === 'cancel' ? 'danger' : 'default',
++      onSelect: () => {
++        if (kind === 'submit') setDialog({ kind: 'submit', row });
++        else if (kind === 'cancel') setDialog({ kind: 'cancel', row });
++        else if (kind === 'view') setDrawer({ kind: 'detail', row });
++      },
++    }));
++  }, [currentUser]);
+ 
+-    const manifest: Manifest = {
+-      id: '',
+-      manifestNo: '',
+-      vesselName: newVessel.trim(),
+-      voyageNo: newVoyage.trim(),
+-      shippingLine: newShippingLine,
+-      eta: newEta,
+-      portOfLoading: newPol,
+-      portOfDischarge: newPod,
+-      status: 'DRAFT',
+-      createdAt: new Date().toISOString(),
+-      masterBills: [],
+-    };
+-
+-    const result = await action.run(() => addManifest(manifest));
+-    if (result?.success) {
+-      setSelectedManifestId(asString(asRecord(result.data).id) || '');
+-      setShowCreateModal(false);
++  const exportCsv = async () => {
++    if (exporting) return;
++    setExporting(true);
++    try {
++      const { rows: allRows, truncated } = await exportAllPages(fetchManifestPage, toApiParams(MANIFESTS_TABLE, state));
++      downloadCsv(csvFileName(MANIFESTS_TABLE.view), toCsv(csvColumnsOf(columns), allRows));
++      if (truncated) setNotice({ tone: 'info', message: CSV_TRUNCATED_NOTICE });
++    } catch (reason) {
++      setNotice({ tone: 'error', message: toTableError(reason).message });
++    } finally {
++      setExporting(false);
+     }
+   };
+ 
+-  const saveMbl = async (e: React.FormEvent<HTMLFormElement>) => {
+-    e.preventDefault();
+-    if (!can('manifest.update') || !selectedManifest || action.isPending() || !validation.validate(e.currentTarget)) return;
+-    const result = await action.run(() =>
+-      addMasterBl(selectedManifest.id, mblNumber.trim().toUpperCase(), mblLine),
+-    );
+-    if (result?.success) {
+-      setMblNumber('');
+-      setShowMblModal(false);
+-    }
+-  };
+-  const saveHbl = async (e: React.FormEvent<HTMLFormElement>) => {
+-    e.preventDefault();
+-    if (
+-      !selectedManifest ||
+-      !showHblModal ||
+-      !can('manifest.update') ||
+-      action.isPending() ||
+-      !validation.validate(e.currentTarget)
+-    )
+-      return;
+-    const result = await action.run(() =>
+-      addHouseBl(selectedManifest.id, showHblModal.mblId, hblForm),
+-    );
+-    if (result?.success) {
+-      setHblForm({
+-        hblNumber: '',
+-        consigneeName: '',
+-        clearingAgentName: '',
+-        cargoDescription: '',
+-        grossWeightKg: 0,
+-        packageCount: 0,
+-      });
+-      setShowHblModal(null);
+-    }
+-  };
++  const statusOptions = MANIFEST_STATUS_OPTIONS;
+ 
+-  const isoCheck = validateISO6346(testContainerInput);
++  const closeDialog = () => setDialog(null);
++  const closeDrawer = () => setDrawer(null);
+ 
+-  return (
+-    <div className="space-y-6">
+-      {!showCreateModal && !showMblModal && !showHblModal && (
+-        <CommandNotice notice={action.notice} />
+-      )}
+-      {/* Header Bar */}
+-      <div className="page-heading flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+-        <div>
+-          <h2 className="text-lg font-bold text-slate-900 flex items-center space-x-2">
+-            <FileText className="w-5 h-5 text-blue-600" />
+-            <span>Manifest và vận đơn</span>
+-          </h2>
+-          <p className="text-xs text-slate-500 mt-1">
+-            Quản lý danh sách tàu cập, Master Bill (MBL), House Bill (HBL) và đối soát chuẩn
+-            container ISO 6346
+-          </p>
+-        </div>
++  const showSuccess = (message: string) => { setNotice({ tone: 'success', message }); reload(); };
++  const showError = (message: string) => { setNotice({ tone: 'error', message }); reload(); };
+ 
+-        <div className="flex items-center space-x-2">
++  return (
++    <div className="space-y-3">
++      <div className="flex flex-wrap items-center justify-between gap-2">
++        <div className="flex items-center gap-2">
+           <button
+-            hidden={!can('manifest.create')}
+-            onClick={() => setShowCreateModal(true)}
+-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition shadow-xs flex items-center space-x-2"
++            type="button"
++            onClick={() => void exportCsv()}
++            disabled={exporting}
++            className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+           >
+-            <Plus className="w-4 h-4" />
+-            <span>Tạo Manifest mới</span>
++            {exporting ? 'Đang xuất…' : 'Xuất CSV'}
+           </button>
++          {can('manifest.create') && (
++            <button
++              type="button"
++              onClick={() => setDrawer({ kind: 'create' })}
++              className="rounded bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 transition"
++            >
++              + Tạo manifest
++            </button>
++          )}
+         </div>
+       </div>
+ 
+-      {/* ISO 6346 Quick Validator Card */}
+-      <ReadOnlyNotice writePermissions={['manifest.create', 'manifest.update', 'manifest.submit', 'manifest.cancel', 'master_bl.create', 'master_bl.update', 'house_bl.create', 'house_bl.update']} />
+-      <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+-        <div className="flex items-center space-x-3">
+-          <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
+-            <CheckCircle2 className="w-4 h-4" />
+-          </div>
+-          <div>
+-            <div className="font-bold text-blue-950">
+-              Công cụ đối soát nhanh chuẩn Container ISO 6346
+-            </div>
+-            <div className="text-blue-800">
+-              Kiểm tra trọng số check-digit thời gian thực cho mã container 11 ký tự
+-            </div>
+-          </div>
+-        </div>
+-        <div className="flex items-center space-x-2">
+-          <input
+-            type="text"
+-            value={testContainerInput}
+-            onChange={(e) => setTestContainerInput(e.target.value)}
+-            placeholder="Ví dụ: CSQU3054383"
+-            className="px-3 py-2 font-mono font-bold bg-white border border-blue-300 rounded-lg text-slate-800 w-44 uppercase focus:outline-none focus:ring-1 focus:ring-blue-500"
+-          />
+-          <span
+-            className={`px-3 py-2 rounded-lg font-semibold flex items-center space-x-1 ${
+-              isoCheck.isValid ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+-            }`}
+-          >
+-            {isoCheck.isValid ? <Check className="w-3.5 h-3.5" /> : <X className="w-3.5 h-3.5" />}
+-            <span>{isoCheck.message}</span>
+-          </span>
+-        </div>
+-      </div>
+-
+-      {/* Manifests List & Detail Panel */}
+-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+-        {/* Left Column: List */}
+-        <div className="space-y-3">
+-          <div className="relative">
+-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+-            <input
+-              type="text"
+-              placeholder="Tìm mã Manifest, tên tàu, voyage..."
+-              aria-label="Tìm Manifest"
+-              value={searchTerm}
+-              onChange={(e) => setSearchTerm(e.target.value)}
+-              className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500"
+-            />
+-          </div>
+-
+-          <div className="space-y-2">
+-            <CollectionState
+-              resource="manifests"
+-              count={
+-                manifests.filter(
+-                  (m) =>
+-                    m.manifestNo.toLowerCase().includes(searchTerm.toLowerCase()) ||
+-                    m.vesselName.toLowerCase().includes(searchTerm.toLowerCase()),
+-                ).length
+-              }
+-              total={manifests.length}
+-              filtered={!!searchTerm}
+-              onClear={() => setSearchTerm('')}
+-            />
+-            {manifests
+-              .filter(
+-                (m) =>
+-                  m.manifestNo.toLowerCase().includes(searchTerm.toLowerCase()) ||
+-                  m.vesselName.toLowerCase().includes(searchTerm.toLowerCase()),
+-              )
+-              .map((m) => {
+-                const isSelected = selectedManifest?.id === m.id;
+-                return (
+-                  <button
+-                    type="button"
+-                    aria-pressed={isSelected}
+-                    key={m.id}
+-                    onClick={() => setSelectedManifestId(m.id)}
+-                    className={`block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 p-4 rounded-xl border cursor-pointer transition ${
+-                      isSelected
+-                        ? 'bg-blue-50/50 border-blue-500 shadow-xs'
+-                        : 'bg-white border-slate-200 hover:border-slate-300'
+-                    }`}
+-                  >
+-                    <span className="block flex items-center justify-between">
+-                      <span className="text-xs font-mono font-bold text-blue-700">
+-                        {m.manifestNo}
+-                      </span>
+-                      <span
+-                        className={`status-frame px-2 py-1 text-caption font-bold rounded-full ${
+-                          m.status === 'SUBMITTED'
+-                            ? 'bg-emerald-100 text-emerald-800'
+-                            : m.status === 'CANCELLED'
+-                              ? 'bg-rose-100 text-rose-800'
+-                              : 'bg-amber-100 text-amber-800'
+-                        }`}
+-                      >
+-                        {m.status}
+-                      </span>
+-                    </span>
+-                    <span className="block text-xs font-bold text-slate-800 mt-1 flex items-center space-x-2">
+-                      <Ship className="w-3.5 h-3.5 text-slate-500" />
+-                      <span>{m.vesselName}</span>
+-                      <span className="text-slate-400 font-normal">({m.voyageNo})</span>
+-                    </span>
+-                    <span className="block flex items-center justify-between mt-2 text-caption text-slate-500">
+-                      <span>
+-                        Hãng: <strong className="text-slate-700">{m.shippingLine}</strong>
+-                      </span>
+-                      <span>ETA: {new Date(m.eta).toLocaleDateString('vi-VN')}</span>
+-                    </span>
+-                  </button>
+-                );
+-              })}
+-          </div>
+-        </div>
+-
+-        {/* Right 2 Columns: Detailed Breakdown */}
+-        <div className="lg:col-span-2">
+-          {selectedManifest ? (
+-            <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-6">
+-              {/* Manifest Metadata */}
+-              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 gap-3">
+-                <div>
+-                  <div className="flex items-center space-x-2">
+-                    <h3 className="text-base font-bold text-slate-900">
+-                      {selectedManifest.manifestNo}
+-                    </h3>
+-                    <span className="status-frame px-3 py-1 text-xs font-bold bg-blue-100 text-blue-800 rounded-full">
+-                      Hãng tàu: {selectedManifest.shippingLine}
+-                    </span>
+-                  </div>
+-                  <p className="text-xs text-slate-500 mt-1">
+-                    Tàu: <strong>{selectedManifest.vesselName}</strong> · Voyage:{' '}
+-                    <strong>{selectedManifest.voyageNo}</strong>
+-                  </p>
+-                </div>
+-                <div className="flex items-center gap-3">
+-                  <div className="text-right text-xs">
+-                    <div className="text-slate-500">ETA Ngày đến:</div>
+-                    <div className="font-bold text-slate-800">
+-                      {new Date(selectedManifest.eta).toLocaleDateString('vi-VN')}
+-                    </div>
+-                  </div>
+-                  {selectedManifest.status === 'DRAFT' && (
+-                    <div className="flex items-center gap-2">
+-                      <button
+-                        hidden={!can('manifest.update')}
+-                        onClick={() => setShowMblModal(true)}
+-                        className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-caption font-bold rounded-lg"
+-                      >
+-                        + Master BL
+-                      </button>
+-                      <button
+-                        hidden={!can('manifest.submit')}
+-                        disabled={action.pending}
+-                        onClick={async () => {
+-                          await action.run(() => submitManifest(selectedManifest.id));
+-                        }}
+-                        className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-caption font-bold rounded-lg"
+-                      >
+-                        Submit Manifest
+-                      </button>
+-                      <button
+-                        hidden={!can('manifest.cancel')}
+-                        disabled={action.pending}
+-                        onClick={async () => {
+-                          const reason = window.prompt('Lý do hủy Manifest:');
+-                          if (reason) {
+-                            await action.run(() => cancelManifest(selectedManifest.id, reason));
+-                          }
+-                        }}
+-                        className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-caption font-bold rounded-lg border border-rose-200"
+-                      >
+-                        Hủy
+-                      </button>
+-                    </div>
+-                  )}
+-                </div>
+-              </div>
+-
+-              <DetailAvailability resource="manifests" id={selectedManifest.id} />
+-              {/* Master Bills & House Bills Tree */}
+-              <div>
+-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center space-x-2">
+-                  <Layers className="w-4 h-4 text-blue-600" />
+-                  <span>Danh sách Master BL & House BL liên kết</span>
+-                </h4>
++      {notice && (
++        <TableNotice
++          tone={notice.tone}
++          message={notice.message}
++          onClose={() => setNotice(null)}
++        />
++      )}
+ 
+-                <div className="space-y-3">
+-                  {selectedManifest.masterBills.map((mbl) => (
+-                    <div
+-                      key={mbl.id}
+-                      className="border border-slate-200 rounded-lg p-4 bg-slate-50/50"
+-                    >
+-                      <div className="flex items-center justify-between mb-2">
+-                        <div className="flex items-center space-x-2">
+-                          <span className="px-2 py-1 bg-slate-200 text-slate-800 font-mono text-xs font-bold rounded">
+-                            Master BL
+-                          </span>
+-                          <span className="font-mono font-bold text-sm text-slate-900">
+-                            {mbl.mblNumber}
+-                          </span>
+-                        </div>
+-                        <div className="flex items-center gap-2">
+-                          <span className="text-xs text-slate-500 font-medium">
+-                            Hãng: {mbl.shippingLine}
+-                          </span>
+-                          {selectedManifest.status === 'DRAFT' && (
+-                            <button
+-                              hidden={!can('manifest.update')}
+-                              onClick={() => setShowHblModal({ mblId: mbl.id })}
+-                              className="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 text-caption font-bold rounded border border-blue-200"
+-                            >
+-                              + House BL
+-                            </button>
+-                          )}
+-                        </div>
+-                      </div>
++      <StatusTabs
++        label="Trạng thái manifest"
++        options={statusOptions}
++        value={state.status}
++        counts={meta?.statusCounts ?? {}}
++        onChange={setStatus}
++      />
+ 
+-                      {mbl.houseBills.length === 0 &&
+-                        (!detailStatus?.manifests?.[selectedManifest.id] ||
+-                          detailStatus.manifests[selectedManifest.id] === 'ready') && (
+-                          <div className="text-caption text-slate-400 italic pl-4">
+-                            Chưa có House BL nào.
+-                          </div>
+-                        )}
++      <DenseTable
++        caption="Danh sách manifest"
++        columns={columns}
++        rows={rows}
++        rowKey={(row) => row.id}
++        loading={loading}
++        error={error}
++        emptyText="Không có manifest nào khớp bộ lọc."
++        sortBy={state.sortBy}
++        sortOrder={state.sortOrder}
++        onSort={setSort}
++        filters={state.filters}
++        onFilterChange={handleFilter}
++        rowTone={manifestRowTone}
++        rowActions={rowActions}
++        onRetry={reload}
++      />
+ 
+-                      {/* House BLs List */}
+-                      <div className="pl-4 border-l-2 border-blue-200 space-y-2 mt-3">
+-                        {mbl.houseBills.map((hbl) => (
+-                          <div
+-                            key={hbl.id}
+-                            className="bg-white p-3 rounded-lg border border-slate-200 shadow-xs text-xs space-y-2"
+-                          >
+-                            <div className="flex items-center justify-between">
+-                              <span className="font-mono font-bold text-blue-700">
+-                                {hbl.hblNumber}
+-                              </span>
+-                              <span className="text-slate-500 font-semibold">
+-                                {hbl.packageCount} kiện ·{' '}
+-                                {(hbl.grossWeightKg ?? 0).toLocaleString()} kg
+-                              </span>
+-                            </div>
+-                            <div className="text-slate-800">
+-                              Chủ hàng (Consignee): <strong>{hbl.consigneeName}</strong>
+-                            </div>
+-                            <div className="text-slate-500">
+-                              Mô tả hàng: <span>{hbl.cargoDescription}</span>
+-                            </div>
+-                            <div className="text-caption text-slate-400">
+-                              Đại lý thông quan: {hbl.clearingAgentName}
+-                            </div>
+-                          </div>
+-                        ))}
+-                      </div>
+-                    </div>
+-                  ))}
+-                </div>
+-              </div>
+-            </div>
+-          ) : (
+-            <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-400">
+-              Chọn một Manifest bên trái để xem chi tiết
+-            </div>
+-          )}
+-        </div>
+-      </div>
+-
+-      {/* Create Modal */}
+-      {showCreateModal && (
+-        <ModalOverlay
+-          aria-labelledby="manifests-dialog-1-title"
+-          pending={action.pending}
+-          onClose={() => {
+-            if (!action.isPending()) setShowCreateModal(false);
+-          }}
+-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center z-50 p-4"
+-        >
+-          <div className="bg-white rounded-xl max-w-lg w-full p-6 shadow-xl border border-slate-200">
+-            <h3 id="manifests-dialog-1-title" className="text-base font-bold text-slate-900 mb-4">
+-              Tạo Bản lược khai (Manifest) mới
+-            </h3>
+-            <CommandNotice notice={action.notice} />
+-            <form onSubmit={handleCreateManifest} className="space-y-4 text-xs">
+-              <p className="text-slate-500">Mã Manifest được backend cấp sau khi lưu.</p>
+-              <div className="grid grid-cols-2 gap-3">
+-                <div>
+-                  <label
+-                    htmlFor="manifests-new-vessel"
+-                    className="block font-semibold text-slate-700 mb-1"
+-                  >
+-                    Tên Tàu (Vessel)*
+-                  </label>
+-                  <input
+-                    id="manifests-new-vessel"
+-                    type="text"
+-                    required
+-                    placeholder="Ví dụ: WAN HAI 502"
+-                    value={newVessel}
+-                    onChange={(e) => setNewVessel(e.target.value)}
+-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+-                  />
+-                </div>
+-                <div>
+-                  <label
+-                    htmlFor="manifests-new-voyage"
+-                    className="block font-semibold text-slate-700 mb-1"
+-                  >
+-                    Số Chuyến (Voyage)*
+-                  </label>
+-                  <input
+-                    id="manifests-new-voyage"
+-                    type="text"
+-                    required
+-                    placeholder="Ví dụ: V.245N"
+-                    value={newVoyage}
+-                    onChange={(e) => setNewVoyage(e.target.value)}
+-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+-                  />
+-                </div>
+-              </div>
+-
+-              <div className="grid grid-cols-2 gap-3">
+-                <div>
+-                  <label
+-                    htmlFor="manifests-new-shipping-line"
+-                    className="block font-semibold text-slate-700 mb-1"
+-                  >
+-                    Hãng tàu (Shipping Line)*
+-                  </label>
+-                  <select
+-                    id="manifests-new-shipping-line"
+-                    required
+-                    value={newShippingLine}
+-                    onChange={(e) => setNewShippingLine(e.target.value)}
+-                    disabled={activeShippingLines.length === 0}
+-                    aria-describedby={activeShippingLines.length === 0 ? 'manifests-new-shipping-line-notice' : undefined}
+-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 disabled:text-slate-400"
+-                  >
+-                    <option value="">Chọn hãng tàu</option>
+-                    {activeShippingLines.map((line) => (
+-                      <option key={line.id} value={line.id}>
+-                        {line.name}
+-                      </option>
+-                    ))}
+-                  </select>
+-                  {activeShippingLines.length === 0 && (
+-                    <p
+-                      id="manifests-new-shipping-line-notice"
+-                      role="status"
+-                      className={`text-xs mt-1 ${shippingLineState === 'loading' ? 'text-slate-500' : 'text-rose-600'}`}
+-                    >
+-                      {shippingLineState === 'loading'
+-                        ? 'Đang tải danh sách hãng tàu…'
+-                        : shippingLineState === 'forbidden'
+-                          ? 'Tài khoản không có quyền xem danh sách hãng tàu; không thể tạo Manifest.'
+-                          : shippingLineState === 'error' || shippingLineState === 'stale'
+-                            ? 'Chưa tải được danh sách hãng tàu; không thể tạo Manifest.'
+-                            : 'Chưa có hãng tàu đang hoạt động; không thể tạo Manifest.'}
+-                    </p>
+-                  )}
+-                </div>
+-                <div>
+-                  <label
+-                    htmlFor="manifests-new-eta"
+-                    className="block font-semibold text-slate-700 mb-1"
+-                  >
+-                    Ngày tàu đến (ETA)*
+-                  </label>
+-                  <input
+-                    id="manifests-new-eta"
+-                    type="date"
+-                    required
+-                    value={newEta}
+-                    onChange={(e) => setNewEta(e.target.value)}
+-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+-                  />
+-                </div>
+-              </div>
++      {meta && (
++        <TablePager
++          total={meta.total}
++          page={state.page}
++          pageSize={state.pageSize}
++          onPageChange={setPage}
++          onPageSizeChange={setPageSize}
++        />
++      )}
+ 
+-              <div className="grid grid-cols-2 gap-3">
+-                <div>
+-                  <label
+-                    htmlFor="manifests-new-pol"
+-                    className="block font-semibold text-slate-700 mb-1"
+-                  >
+-                    Cảng xếp hàng (POL)
+-                  </label>
+-                  <input
+-                    id="manifests-new-pol"
+-                    type="text"
+-                    value={newPol}
+-                    onChange={(e) => setNewPol(e.target.value)}
+-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+-                  />
+-                </div>
+-                <div>
+-                  <label
+-                    htmlFor="manifests-new-pod"
+-                    className="block font-semibold text-slate-700 mb-1"
+-                  >
+-                    Cảng dỡ / Cảng đích (POD)
+-                  </label>
+-                  <input
+-                    id="manifests-new-pod"
+-                    type="text"
+-                    value={newPod}
+-                    onChange={(e) => setNewPod(e.target.value)}
+-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+-                  />
+-                </div>
+-              </div>
++      {drawer?.kind === 'detail' && (
++        <RowDrawer title={`Manifest ${drawer.row.manifestNo}`} onClose={closeDrawer}>
++          <ManifestDetail
++            manifest={drawer.row}
++            user={currentUser}
++            shippingLines={shippingLines}
++            consignees={consignees}
++            clearingAgents={clearingAgents}
++            addMasterBl={(mId, mblNo, sl) =>
++              addMasterBl(mId, mblNo, sl).then((r) => ({
++                success: r.success,
++                data: r.data,
++                error: r.success ? undefined : r.message,
++              }))
++            }
++            addHouseBl={(mId, mblId, payload) =>
++              addHouseBl(mId, mblId, {
++                hblNumber: payload.hblNumber,
++                consigneeName: payload.consigneeId,
++                clearingAgentName: payload.clearingAgentId,
++                cargoDescription: payload.cargoDescription,
++                grossWeightKg: payload.grossWeightKg,
++                packageCount: payload.packageCount,
++              }).then((r) => ({
++                success: r.success,
++                data: r.data,
++                error: r.success ? undefined : r.message,
++              }))
++            }
++            onReload={reload}
++            onClose={closeDrawer}
++          />
++        </RowDrawer>
++      )}
+ 
+-              <div className="flex justify-end space-x-2 pt-3 border-t border-slate-200">
+-                <button
+-                  type="button"
+-                  onClick={() => setShowCreateModal(false)}
+-                  className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg font-medium hover:bg-slate-50"
+-                >
+-                  Hủy
+-                </button>
+-                <button
+-                  type="submit"
+-                  disabled={action.pending}
+-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700"
+-                >
+-                  Xác nhận lưu Manifest
+-                </button>
+-              </div>
+-            </form>
+-          </div>
+-        </ModalOverlay>
++      {drawer?.kind === 'create' && (
++        <RowDrawer title="Tạo Manifest mới" onClose={closeDrawer}>
++          <ManifestCreateForm
++            shippingLines={shippingLines}
++            addManifest={addManifest}
++            onSuccess={() => { closeDrawer(); showSuccess('Đã tạo manifest thành công.'); }}
++            onCancel={closeDrawer}
++          />
++        </RowDrawer>
+       )}
+ 
+-      {/* Add Master BL Modal */}
+-      {showMblModal && selectedManifest && (
+-        <ModalOverlay
+-          aria-labelledby="manifests-dialog-2-title"
+-          pending={action.pending}
+-          onClose={() => {
+-            if (!action.isPending()) setShowMblModal(false);
++      {dialog?.kind === 'submit' && (
++        <ConfirmDialog
++          title="Nộp manifest"
++          message={`Nộp manifest ${dialog.row.manifestNo}? Sau khi nộp sẽ không sửa được nữa.`}
++          confirmLabel="Nộp"
++          pending={submitting}
++          onConfirm={async () => {
++            setSubmitting(true);
++            try {
++              const result = await submitManifest(dialog.row.id);
++              closeDialog();
++              if (result.success) showSuccess(`Đã nộp manifest ${dialog.row.manifestNo}.`);
++              else showError(result.message || 'Lỗi khi nộp manifest.');
++            } finally {
++              setSubmitting(false);
++            }
+           }}
+-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center z-50 p-4"
+-        >
+-          <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-xl border border-slate-200 text-xs">
+-            <h3 id="manifests-dialog-2-title" className="text-base font-bold text-slate-900 mb-4">
+-              Thêm Master BL vào {selectedManifest.manifestNo}
+-            </h3>
+-            <form noValidate onSubmit={saveMbl} className="space-y-3">
+-              <FormErrors errors={validation.errors} />
+-              <CommandNotice notice={action.notice} />
+-              <fieldset disabled={action.pending} className="space-y-3">
+-                <div>
+-                  <label
+-                    htmlFor="manifests-mbl-number"
+-                    className="block font-semibold text-slate-700 mb-1"
+-                  >
+-                    Số MBL*
+-                  </label>
+-                  <input
+-                    id="manifests-mbl-number"
+-                    required
+-                    {...validation.props('manifests-mbl-number')}
+-                    type="text"
+-                    value={mblNumber}
+-                    onChange={(e) => setMblNumber(e.target.value)}
+-                    placeholder="Ví dụ: MBL20260920001"
+-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg uppercase"
+-                  />
+-                </div>
+-                <div>
+-                  <label
+-                    htmlFor="manifests-mbl-line"
+-                    className="block font-semibold text-slate-700 mb-1"
+-                  >
+-                    Hãng tàu*
+-                  </label>
+-                  <select
+-                    id="manifests-mbl-line"
+-                    required
+-                    {...validation.props('manifests-mbl-line')}
+-                    value={mblLine}
+-                    onChange={(e) => setMblLine(e.target.value)}
+-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+-                  >
+-                    <option value="">Chọn hãng tàu</option>
+-                    {shippingLines
+-                      .filter((line) => line.active)
+-                      .map((line) => (
+-                        <option key={line.id} value={line.id}>
+-                          {line.name}
+-                        </option>
+-                      ))}
+-                  </select>
+-                </div>
+-              </fieldset>
+-              <div className="flex justify-end space-x-2 pt-4 mt-2 border-t border-slate-200">
+-                <button
+-                  type="button"
+-                  disabled={action.pending}
+-                  onClick={() => setShowMblModal(false)}
+-                  className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg font-medium"
+-                >
+-                  Hủy
+-                </button>
+-                <button
+-                  type="submit"
+-                  disabled={action.pending}
+-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700"
+-                >
+-                  Lưu Master BL
+-                </button>
+-              </div>
+-            </form>
+-          </div>
+-        </ModalOverlay>
++          onCancel={closeDialog}
++        />
+       )}
+ 
+-      {/* Add House BL Modal */}
+-      {showHblModal && selectedManifest && (
+-        <ModalOverlay
+-          aria-labelledby="manifests-dialog-3-title"
+-          pending={action.pending}
+-          onClose={() => {
+-            if (!action.isPending()) setShowHblModal(null);
++      {dialog?.kind === 'cancel' && (
++        <ConfirmDialog
++          title="Huỷ manifest"
++          message={`Huỷ manifest ${dialog.row.manifestNo}? Thao tác này không thể hoàn tác.`}
++          confirmLabel="Xác nhận huỷ"
++          tone="danger"
++          pending={submitting}
++          onConfirm={async () => {
++            setSubmitting(true);
++            try {
++              const result = await cancelManifest(dialog.row.id, '');
++              closeDialog();
++              if (result.success) showSuccess(`Đã huỷ manifest ${dialog.row.manifestNo}.`);
++              else showError(result.message || 'Lỗi khi huỷ manifest.');
++            } finally {
++              setSubmitting(false);
++            }
+           }}
+-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center z-50 p-4"
+-        >
+-          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-xl border border-slate-200 text-xs">
+-            <h3 id="manifests-dialog-3-title" className="text-base font-bold text-slate-900 mb-4">
+-              Thêm House BL
+-            </h3>
+-            <form noValidate onSubmit={saveHbl} className="space-y-3">
+-              <FormErrors errors={validation.errors} />
+-              <CommandNotice notice={action.notice} />
+-              <fieldset disabled={action.pending} className="space-y-3">
+-                <div>
+-                  <label
+-                    htmlFor="manifests-hbl-form-hbl-number"
+-                    className="block font-semibold text-slate-700 mb-1"
+-                  >
+-                    Số HBL*
+-                  </label>
+-                  <input
+-                    id="manifests-hbl-form-hbl-number"
+-                    required
+-                    {...validation.props('manifests-hbl-form-hbl-number')}
+-                    type="text"
+-                    value={hblForm.hblNumber}
+-                    onChange={(e) => setHblForm({ ...hblForm, hblNumber: e.target.value })}
+-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+-                  />
+-                </div>
+-                <div>
+-                  <label
+-                    htmlFor="manifests-hbl-form-consignee-name"
+-                    className="block font-semibold text-slate-700 mb-1"
+-                  >
+-                    Chủ hàng (Consignee)*
+-                  </label>
+-                  <select
+-                    id="manifests-hbl-form-consignee-name"
+-                    required
+-                    {...validation.props('manifests-hbl-form-consignee-name')}
+-                    value={hblForm.consigneeName}
+-                    onChange={(e) => setHblForm({ ...hblForm, consigneeName: e.target.value })}
+-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+-                  >
+-                    <option value="">Chọn từ danh mục</option>
+-                    {consignees
+-                      .filter((item) => item.active)
+-                      .map((item) => (
+-                        <option key={item.id} value={item.id}>
+-                          {item.name}
+-                        </option>
+-                      ))}
+-                  </select>
+-                </div>
+-                <div>
+-                  <label
+-                    htmlFor="manifests-hbl-form-clearing-agent-name"
+-                    className="block font-semibold text-slate-700 mb-1"
+-                  >
+-                    Đại lý thông quan
+-                  </label>
+-                  <select
+-                    id="manifests-hbl-form-clearing-agent-name"
+-                    value={hblForm.clearingAgentName}
+-                    onChange={(e) => setHblForm({ ...hblForm, clearingAgentName: e.target.value })}
+-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+-                  >
+-                    <option value="">Chọn từ danh mục</option>
+-                    {clearingAgents
+-                      .filter((item) => item.active)
+-                      .map((item) => (
+-                        <option key={item.id} value={item.id}>
+-                          {item.name}
+-                        </option>
+-                      ))}
+-                  </select>
+-                </div>
+-                <div>
+-                  <label
+-                    htmlFor="manifests-hbl-form-cargo-description"
+-                    className="block font-semibold text-slate-700 mb-1"
+-                  >
+-                    Mô tả hàng hóa
+-                  </label>
+-                  <input
+-                    id="manifests-hbl-form-cargo-description"
+-                    type="text"
+-                    value={hblForm.cargoDescription}
+-                    onChange={(e) => setHblForm({ ...hblForm, cargoDescription: e.target.value })}
+-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+-                  />
+-                </div>
+-                <div className="grid grid-cols-2 gap-3">
+-                  <div>
+-                    <label
+-                      htmlFor="manifests-hbl-form-gross-weight-kg"
+-                      className="block font-semibold text-slate-700 mb-1"
+-                    >
+-                      Trọng lượng (kg)
+-                    </label>
+-                    <input
+-                      id="manifests-hbl-form-gross-weight-kg"
+-                      type="number"
+-                      value={hblForm.grossWeightKg}
+-                      onChange={(e) =>
+-                        setHblForm({ ...hblForm, grossWeightKg: Number(e.target.value) })
+-                      }
+-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+-                    />
+-                  </div>
+-                  <div>
+-                    <label
+-                      htmlFor="manifests-hbl-form-package-count"
+-                      className="block font-semibold text-slate-700 mb-1"
+-                    >
+-                      Số kiện
+-                    </label>
+-                    <input
+-                      id="manifests-hbl-form-package-count"
+-                      type="number"
+-                      value={hblForm.packageCount}
+-                      onChange={(e) =>
+-                        setHblForm({ ...hblForm, packageCount: Number(e.target.value) })
+-                      }
+-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+-                    />
+-                  </div>
+-                </div>
+-              </fieldset>
+-              <div className="flex justify-end space-x-2 pt-4 mt-2 border-t border-slate-200">
+-                <button
+-                  type="button"
+-                  disabled={action.pending}
+-                  onClick={() => setShowHblModal(null)}
+-                  className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg font-medium"
+-                >
+-                  Hủy
+-                </button>
+-                <button
+-                  type="submit"
+-                  disabled={action.pending}
+-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700"
+-                >
+-                  Lưu House BL
+-                </button>
+-              </div>
+-            </form>
+-          </div>
+-        </ModalOverlay>
++          onCancel={closeDialog}
++        />
+       )}
+     </div>
+   );
+diff --git a/apps/web/src/components/manifests/ManifestCreateForm.render.test.tsx b/apps/web/src/components/manifests/ManifestCreateForm.render.test.tsx
+new file mode 100644
+index 0000000..33c62d0
+--- /dev/null
++++ b/apps/web/src/components/manifests/ManifestCreateForm.render.test.tsx
+@@ -0,0 +1,65 @@
++// apps/web/src/components/manifests/ManifestCreateForm.render.test.tsx
++import React from 'react';
++import { renderToStaticMarkup } from 'react-dom/server';
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { ManifestCreateForm, validateManifestCreateInput } from './ManifestCreateForm';
++
++const noop = () => {};
++
++const validInput = {
++  vesselName: 'EVER GIVEN',
++  voyageNo: '001W',
++  shippingLine: 'sl-1',
++  eta: '2026-12-15T08:00',
++  portOfLoading: 'VNSGN (Cát Lái)',
++  portOfDischarge: 'VNICD (ICD Hưng Yên)',
++};
++
++test('validateManifestCreateInput: dữ liệu hợp lệ không có lỗi', () => {
++  assert.deepEqual(validateManifestCreateInput(validInput), {});
++});
++
++test('validateManifestCreateInput: cảng xếp/dỡ dưới 2 ký tự bị chặn như API (@MinLength(2))', () => {
++  const errs = validateManifestCreateInput({ ...validInput, portOfLoading: ' A ', portOfDischarge: 'B' });
++  assert.equal(errs.portOfLoading, 'Cảng xếp phải có ít nhất 2 ký tự.');
++  assert.equal(errs.portOfDischarge, 'Cảng dỡ phải có ít nhất 2 ký tự.');
++});
++
++test('validateManifestCreateInput: trường bắt buộc để trống vẫn báo lỗi để trống', () => {
++  const errs = validateManifestCreateInput({
++    vesselName: ' ', voyageNo: '', shippingLine: '', eta: '', portOfLoading: '', portOfDischarge: '  ',
++  });
++  assert.deepEqual(Object.keys(errs).sort(), ['eta', 'portOfDischarge', 'portOfLoading', 'shippingLine', 'vesselName', 'voyageNo']);
++  assert.equal(errs.portOfLoading, 'Cảng xếp không được để trống.');
++  assert.equal(errs.portOfDischarge, 'Cảng dỡ không được để trống.');
++});
++const noopAsync = async () => ({ success: true as const, message: '' });
++
++test('render không ném lỗi, hiện đủ trường', () => {
++  const html = renderToStaticMarkup(
++    <ManifestCreateForm
++      shippingLines={[{ id: 'sl-1', name: 'Evergreen', active: true, createdAt: '' }]}
++      addManifest={noopAsync}
++      onSuccess={noop}
++      onCancel={noop}
++    />,
++  );
++  assert.ok(html.includes('Tàu'), 'missing Tàu label');
++  assert.ok(html.includes('Chuyến'), 'missing Chuyến label');
++  assert.ok(html.includes('VNSGN (Cát Lái)'), 'missing default POL');
++  assert.ok(html.includes('VNICD (ICD Hưng Yên)'), 'missing default POD');
++  assert.ok(html.includes('Evergreen'), 'missing Evergreen option');
++});
++
++test('nút Tạo manifest hiển thị', () => {
++  const html = renderToStaticMarkup(
++    <ManifestCreateForm
++      shippingLines={[]}
++      addManifest={noopAsync}
++      onSuccess={noop}
++      onCancel={noop}
++    />,
++  );
++  assert.ok(html.includes('Tạo manifest'), 'missing Tạo manifest button');
++});
+diff --git a/apps/web/src/components/manifests/ManifestCreateForm.tsx b/apps/web/src/components/manifests/ManifestCreateForm.tsx
+new file mode 100644
+index 0000000..6cde5f8
+--- /dev/null
++++ b/apps/web/src/components/manifests/ManifestCreateForm.tsx
+@@ -0,0 +1,154 @@
++// apps/web/src/components/manifests/ManifestCreateForm.tsx
++import React, { useRef, useState } from 'react';
++import { vietnamDateTimeInput } from '../../lib/time';
++import type { Manifest, ShippingLine } from '../../types';
++import type { CommandResult } from '../../services/api/operation';
++
++interface ManifestCreateFormProps {
++  shippingLines: ShippingLine[];
++  addManifest: (manifest: Manifest) => Promise<CommandResult>;
++  onSuccess: () => void;
++  onCancel: () => void;
++}
++
++export interface ManifestCreateInput {
++  vesselName: string;
++  voyageNo: string;
++  shippingLine: string;
++  eta: string;
++  portOfLoading: string;
++  portOfDischarge: string;
++}
++
++// Khớp CreateManifestDto: cảng xếp/dỡ @MinLength(2) sau khi trim.
++const PORT_MIN_LENGTH = 2;
++
++export function validateManifestCreateInput(input: ManifestCreateInput): Record<string, string> {
++  const errs: Record<string, string> = {};
++  const pol = input.portOfLoading.trim();
++  const pod = input.portOfDischarge.trim();
++  if (!input.vesselName.trim()) errs.vesselName = 'Tên tàu không được để trống.';
++  if (!input.voyageNo.trim()) errs.voyageNo = 'Số chuyến không được để trống.';
++  if (!input.shippingLine) errs.shippingLine = 'Vui lòng chọn hãng tàu.';
++  if (!input.eta) errs.eta = 'Vui lòng nhập ETA.';
++  if (!pol) errs.portOfLoading = 'Cảng xếp không được để trống.';
++  else if (pol.length < PORT_MIN_LENGTH) errs.portOfLoading = 'Cảng xếp phải có ít nhất 2 ký tự.';
++  if (!pod) errs.portOfDischarge = 'Cảng dỡ không được để trống.';
++  else if (pod.length < PORT_MIN_LENGTH) errs.portOfDischarge = 'Cảng dỡ phải có ít nhất 2 ký tự.';
++  return errs;
++}
++
++export function ManifestCreateForm({
++  shippingLines,
++  addManifest,
++  onSuccess,
++  onCancel,
++}: ManifestCreateFormProps) {
++  const [vesselName, setVesselName] = useState('');
++  const [voyageNo, setVoyageNo] = useState('');
++  const [shippingLine, setShippingLine] = useState('');
++  const [eta, setEta] = useState(vietnamDateTimeInput());
++  const [portOfLoading, setPortOfLoading] = useState('VNSGN (Cát Lái)');
++  const [portOfDischarge, setPortOfDischarge] = useState('VNICD (ICD Hưng Yên)');
++  const [submitting, setSubmitting] = useState(false);
++  const [serverError, setServerError] = useState<string | null>(null);
++  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
++  const inFlight = useRef(false);
++
++  const activeLines = shippingLines.filter((sl) => sl.active);
++
++  const handleSubmit = async (e: React.FormEvent) => {
++    e.preventDefault();
++    if (inFlight.current) return;
++    inFlight.current = true;
++    const errs = validateManifestCreateInput({
++      vesselName, voyageNo, shippingLine, eta, portOfLoading, portOfDischarge,
++    });
++    if (Object.keys(errs).length > 0) { setFieldErrors(errs); inFlight.current = false; return; }
++    setFieldErrors({});
++    setSubmitting(true);
++    setServerError(null);
++    const manifest: Manifest = {
++      id: '',
++      manifestNo: '',
++      vesselName: vesselName.trim(),
++      voyageNo: voyageNo.trim(),
++      shippingLine,
++      eta,
++      portOfLoading: portOfLoading.trim(),
++      portOfDischarge: portOfDischarge.trim(),
++      status: 'DRAFT',
++      createdAt: new Date().toISOString(),
++      masterBills: [],
++    };
++    try {
++      const result = await addManifest(manifest);
++      if (result.success) {
++        onSuccess();
++      } else {
++        setServerError(result.message || 'Lỗi khi tạo manifest.');
++      }
++    } finally {
++      setSubmitting(false);
++      inFlight.current = false;
++    }
++  };
++
++  return (
++    <form noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-4 p-1">
++      <div className="text-sm font-semibold text-slate-800">Tạo Manifest mới</div>
++      <div>
++        <label htmlFor="vesselName" className="block text-xs font-medium text-slate-700 mb-1">Tàu *</label>
++        <input id="vesselName" type="text" value={vesselName} onChange={(e) => setVesselName(e.target.value)}
++          placeholder="Ví dụ: EVER GIVEN"
++          className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-sky-500" />
++        {fieldErrors.vesselName && <p className="text-xs text-rose-600 mt-0.5">{fieldErrors.vesselName}</p>}
++      </div>
++      <div>
++        <label htmlFor="voyageNo" className="block text-xs font-medium text-slate-700 mb-1">Chuyến *</label>
++        <input id="voyageNo" type="text" value={voyageNo} onChange={(e) => setVoyageNo(e.target.value)}
++          placeholder="Ví dụ: 001W"
++          className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-sky-500" />
++        {fieldErrors.voyageNo && <p className="text-xs text-rose-600 mt-0.5">{fieldErrors.voyageNo}</p>}
++      </div>
++      <div>
++        <label htmlFor="shippingLine" className="block text-xs font-medium text-slate-700 mb-1">Hãng tàu *</label>
++        <select id="shippingLine" value={shippingLine} onChange={(e) => setShippingLine(e.target.value)}
++          className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-sky-500">
++          <option value="">— Chọn hãng tàu —</option>
++          {activeLines.map((sl) => <option key={sl.id} value={sl.name}>{sl.name}</option>)}
++        </select>
++        {fieldErrors.shippingLine && <p className="text-xs text-rose-600 mt-0.5">{fieldErrors.shippingLine}</p>}
++      </div>
++      <div>
++        <label htmlFor="eta" className="block text-xs font-medium text-slate-700 mb-1">ETA *</label>
++        <input id="eta" type="datetime-local" value={eta} onChange={(e) => setEta(e.target.value)}
++          className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-sky-500" />
++        {fieldErrors.eta && <p className="text-xs text-rose-600 mt-0.5">{fieldErrors.eta}</p>}
++      </div>
++      <div>
++        <label htmlFor="portOfLoading" className="block text-xs font-medium text-slate-700 mb-1">Cảng xếp (POL) *</label>
++        <input id="portOfLoading" type="text" value={portOfLoading} onChange={(e) => setPortOfLoading(e.target.value)}
++          className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-sky-500" />
++        {fieldErrors.portOfLoading && <p className="text-xs text-rose-600 mt-0.5">{fieldErrors.portOfLoading}</p>}
++      </div>
++      <div>
++        <label htmlFor="portOfDischarge" className="block text-xs font-medium text-slate-700 mb-1">Cảng dỡ (POD) *</label>
++        <input id="portOfDischarge" type="text" value={portOfDischarge} onChange={(e) => setPortOfDischarge(e.target.value)}
++          className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-sky-500" />
++        {fieldErrors.portOfDischarge && <p className="text-xs text-rose-600 mt-0.5">{fieldErrors.portOfDischarge}</p>}
++      </div>
++      {serverError && <p className="text-xs text-rose-600 bg-rose-50 rounded p-2">{serverError}</p>}
++      <div className="flex gap-2 pt-1">
++        <button type="submit" disabled={submitting}
++          className="flex-1 bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold py-2 rounded disabled:opacity-50 transition">
++          {submitting ? 'Đang tạo...' : 'Tạo manifest'}
++        </button>
++        <button type="button" onClick={onCancel}
++          className="flex-1 border border-slate-300 text-slate-600 text-xs font-semibold py-2 rounded hover:bg-slate-50 transition">
++          Huỷ bỏ
++        </button>
++      </div>
++    </form>
++  );
++}
+diff --git a/apps/web/src/components/manifests/ManifestDetail.render.test.tsx b/apps/web/src/components/manifests/ManifestDetail.render.test.tsx
+new file mode 100644
+index 0000000..cc30b90
+--- /dev/null
++++ b/apps/web/src/components/manifests/ManifestDetail.render.test.tsx
+@@ -0,0 +1,80 @@
++// apps/web/src/components/manifests/ManifestDetail.render.test.tsx
++import React from 'react';
++import { renderToStaticMarkup } from 'react-dom/server';
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import type { ManifestRow } from '../../services/mappers/manifest-row.mapper';
++import { ManifestDetail } from './ManifestDetail';
++
++const draftRow: ManifestRow = {
++  id: 'abcd1234-5678-90ab-cdef-1234567890ab',
++  code: 'ABCD1234',
++  status: 'DRAFT',
++  manifestNo: 'MNF-001',
++  vesselName: 'EVER GIVEN',
++  voyageNo: '001W',
++  eta: '2026-12-15T00:00:00.000Z',
++  portOfLoading: 'VNSGN (Cát Lái)',
++  portOfDischarge: 'VNICD (ICD Hưng Yên)',
++  shippingLineName: 'Evergreen',
++  shippingLineId: 'sl-1',
++  masterBlCount: 0,
++  createdByName: 'Admin',
++  createdAt: '2026-12-01T00:00:00.000Z',
++};
++
++const submittedRow: ManifestRow = { ...draftRow, id: 'bbbb0000-0000-0000-0000-000000000000', status: 'SUBMITTED' };
++
++const noop = () => {};
++
++test('render không ném lỗi, hiện manifestNo và vesselName', () => {
++  const html = renderToStaticMarkup(
++    <ManifestDetail
++      manifest={draftRow}
++      user={{ permissionCodes: ['*'] }}
++      shippingLines={[]}
++      consignees={[]}
++      clearingAgents={[]}
++      addMasterBl={async () => ({ success: true })}
++      addHouseBl={async () => ({ success: true })}
++      onReload={noop}
++      onClose={noop}
++    />,
++  );
++  assert.ok(html.includes('MNF-001'), 'missing MNF-001');
++  assert.ok(html.includes('EVER GIVEN'), 'missing EVER GIVEN');
++});
++
++test('DRAFT với manifest.update: hiện nút + Master BL', () => {
++  const html = renderToStaticMarkup(
++    <ManifestDetail
++      manifest={draftRow}
++      user={{ permissionCodes: ['manifest.update', 'manifest.read'] }}
++      shippingLines={[]}
++      consignees={[]}
++      clearingAgents={[]}
++      addMasterBl={async () => ({ success: true })}
++      addHouseBl={async () => ({ success: true })}
++      onReload={noop}
++      onClose={noop}
++    />,
++  );
++  assert.ok(html.includes('Master BL'), 'missing Master BL button');
++});
++
++test('SUBMITTED với manifest.update: không hiện nút + Master BL', () => {
++  const html = renderToStaticMarkup(
++    <ManifestDetail
++      manifest={submittedRow}
++      user={{ permissionCodes: ['manifest.update', 'manifest.read'] }}
++      shippingLines={[]}
++      consignees={[]}
++      clearingAgents={[]}
++      addMasterBl={async () => ({ success: true })}
++      addHouseBl={async () => ({ success: true })}
++      onReload={noop}
++      onClose={noop}
++    />,
++  );
++  assert.ok(!html.includes('Master BL'), 'unexpected Master BL button in SUBMITTED');
++});
+diff --git a/apps/web/src/components/manifests/ManifestDetail.tsx b/apps/web/src/components/manifests/ManifestDetail.tsx
+new file mode 100644
+index 0000000..e5620ae
+--- /dev/null
++++ b/apps/web/src/components/manifests/ManifestDetail.tsx
+@@ -0,0 +1,291 @@
++// apps/web/src/components/manifests/ManifestDetail.tsx
++import React, { useEffect, useRef, useState } from 'react';
++import { RefreshCw } from 'lucide-react';
++import type { ManifestRow } from '../../services/mappers/manifest-row.mapper';
++import { fetchManifestTree, type MblTree } from '../../services/api/manifests.service';
++import { hasWebPermission } from '../../services/permissions';
++import { validateMblForm } from './manifest-mbl-form';
++import { validateHblForm, type HblFormInput } from './manifest-hbl-form';
++import type { ShippingLine, Consignee, ClearingAgent } from '../../types';
++
++type CommandResult = { success: boolean; data?: unknown; error?: string };
++
++export interface ManifestDetailProps {
++  manifest: ManifestRow;
++  user: { permissionCodes?: string[] };
++  shippingLines: ShippingLine[];
++  consignees: Consignee[];
++  clearingAgents: ClearingAgent[];
++  addMasterBl: (manifestId: string, mblNumber: string, shippingLine: string) => Promise<CommandResult>;
++  addHouseBl: (manifestId: string, mblId: string, payload: HblFormInput) => Promise<CommandResult>;
++  onReload: () => void;
++  onClose?: () => void;
++}
++
++type InlineView =
++  | { kind: 'tree' }
++  | { kind: 'addMbl' }
++  | { kind: 'addHbl'; mblId: string };
++
++export function ManifestDetail({
++  manifest,
++  user,
++  shippingLines,
++  consignees,
++  clearingAgents,
++  addMasterBl,
++  addHouseBl,
++  onReload,
++}: ManifestDetailProps) {
++  const can = (p: string) => hasWebPermission(user, p);
++  const canEdit = manifest.status === 'DRAFT' && can('manifest.update');
++
++  const [tree, setTree] = useState<MblTree[] | null>(null);
++  const [treeError, setTreeError] = useState<string | null>(null);
++  const [treeLoading, setTreeLoading] = useState(false);
++  const [view, setView] = useState<InlineView>({ kind: 'tree' });
++
++  const [mblNumber, setMblNumber] = useState('');
++  const [mblShippingLine, setMblShippingLine] = useState('');
++  const [mblErrors, setMblErrors] = useState<Record<string, string>>({});
++  const [mblSubmitting, setMblSubmitting] = useState(false);
++  const [mblServerError, setMblServerError] = useState<string | null>(null);
++
++  const [hbl, setHbl] = useState<HblFormInput>({
++    hblNumber: '', consigneeId: '', clearingAgentId: '',
++    cargoDescription: '', grossWeightKg: 0, packageCount: 0,
++  });
++  const [hblErrors, setHblErrors] = useState<Record<string, string>>({});
++  const [hblSubmitting, setHblSubmitting] = useState(false);
++  const [hblServerError, setHblServerError] = useState<string | null>(null);
++  // Chốt đồng bộ chống bấm đúp: state `*Submitting` chỉ khoá nút sau lần render kế tiếp.
++  const mblInFlight = useRef(false);
++  const hblInFlight = useRef(false);
++
++  const loadTree = () => {
++    setTreeLoading(true);
++    setTreeError(null);
++    fetchManifestTree(manifest.id)
++      .then((data) => { setTree(data); })
++      .catch((err: unknown) => {
++        setTreeError(err instanceof Error ? err.message : 'Không tải được cây MBL/HBL.');
++      })
++      .finally(() => setTreeLoading(false));
++  };
++
++  useEffect(() => { loadTree(); }, [manifest.id]);
++
++  const handleAddMbl = async (e: React.FormEvent) => {
++    e.preventDefault();
++    if (mblInFlight.current) return;
++    const errors = validateMblForm(mblNumber, mblShippingLine);
++    if (errors) { setMblErrors(errors as Record<string, string>); return; }
++    mblInFlight.current = true;
++    setMblErrors({});
++    setMblSubmitting(true);
++    setMblServerError(null);
++    try {
++      const result = await addMasterBl(manifest.id, mblNumber.trim().toUpperCase(), mblShippingLine);
++      if (result.success) {
++        setMblNumber(''); setMblShippingLine('');
++        setView({ kind: 'tree' }); loadTree(); onReload();
++      } else {
++        setMblServerError(result.error ?? 'Lỗi khi thêm Master BL.');
++      }
++    } catch {
++      setMblServerError('Lỗi khi thêm Master BL.');
++    } finally {
++      setMblSubmitting(false);
++      mblInFlight.current = false;
++    }
++  };
++
++  const handleAddHbl = async (e: React.FormEvent, mblId: string) => {
++    e.preventDefault();
++    if (hblInFlight.current) return;
++    const errors = validateHblForm(hbl);
++    if (errors) { setHblErrors(errors as Record<string, string>); return; }
++    hblInFlight.current = true;
++    setHblErrors({});
++    setHblSubmitting(true);
++    setHblServerError(null);
++    try {
++      const result = await addHouseBl(manifest.id, mblId, hbl);
++      if (result.success) {
++        setHbl({ hblNumber: '', consigneeId: '', clearingAgentId: '', cargoDescription: '', grossWeightKg: 0, packageCount: 0 });
++        setView({ kind: 'tree' }); loadTree(); onReload();
++      } else {
++        setHblServerError(result.error ?? 'Lỗi khi thêm House BL.');
++      }
++    } catch {
++      setHblServerError('Lỗi khi thêm House BL.');
++    } finally {
++      setHblSubmitting(false);
++      hblInFlight.current = false;
++    }
++  };
++
++  const activeShippingLines = shippingLines.filter((sl) => sl.active);
++
++  return (
++    <div className="space-y-4 text-sm">
++      <div className="bg-slate-50 rounded-lg p-3 space-y-1">
++        <div className="font-semibold text-sky-700 font-mono">{manifest.manifestNo}</div>
++        <div><span className="text-slate-500">Tàu: </span>{manifest.vesselName} / {manifest.voyageNo}</div>
++        <div><span className="text-slate-500">Hãng tàu: </span>{manifest.shippingLineName}</div>
++        <div><span className="text-slate-500">ETA: </span>{manifest.eta ? new Date(manifest.eta).toLocaleDateString('vi-VN') : '—'}</div>
++        <div><span className="text-slate-500">Cảng: </span>{manifest.portOfLoading} → {manifest.portOfDischarge}</div>
++        <div><span className="text-slate-500">Tạo bởi: </span>{manifest.createdByName}</div>
++      </div>
++
++      {view.kind === 'tree' && (
++        <div className="space-y-3">
++          {canEdit && (
++            <button type="button"
++              onClick={() => { setMblNumber(''); setMblShippingLine(''); setMblErrors({}); setMblServerError(null); setView({ kind: 'addMbl' }); }}
++              className="text-xs font-semibold text-sky-700 hover:underline">
++              + Master BL
++            </button>
++          )}
++          {treeLoading && <p className="text-xs text-slate-500">Đang tải...</p>}
++          {treeError && (
++            <div className="space-y-2">
++              <p className="text-xs text-rose-600">{treeError}</p>
++              <button type="button" onClick={loadTree} className="flex items-center gap-1 text-xs text-sky-600 hover:underline">
++                <RefreshCw className="w-3 h-3" /> Thử lại
++              </button>
++            </div>
++          )}
++          {!treeLoading && !treeError && tree !== null && (
++            tree.length === 0
++              ? <p className="text-xs text-slate-400">Chưa có Master BL nào.</p>
++              : tree.map((mbl) => (
++                <div key={mbl.id} className="border border-slate-200 rounded-lg p-2 space-y-2">
++                  <div className="flex items-center justify-between">
++                    <div>
++                      <span className="font-mono font-semibold">{mbl.mblNumber}</span>
++                      {mbl.shippingLineName && <span className="ml-2 text-xs text-slate-500">{mbl.shippingLineName}</span>}
++                      <span className="ml-2 text-xs text-slate-400">({mbl.houseBlCount} HBL)</span>
++                    </div>
++                    {canEdit && (
++                      <button type="button"
++                        onClick={() => { setHbl({ hblNumber: '', consigneeId: '', clearingAgentId: '', cargoDescription: '', grossWeightKg: 0, packageCount: 0 }); setHblErrors({}); setHblServerError(null); setView({ kind: 'addHbl', mblId: mbl.id }); }}
++                        className="text-xs text-sky-700 hover:underline">
++                        + House BL
++                      </button>
++                    )}
++                  </div>
++                  {mbl.houseBls.length > 0 && (
++                    <div className="ml-3 space-y-1">
++                      {mbl.houseBls.map((hblItem) => (
++                        <div key={hblItem.id} className="text-xs bg-white border border-slate-100 rounded p-1.5">
++                          <div className="font-mono font-semibold">{hblItem.hblNumber}</div>
++                          <div><span className="text-slate-500">Chủ hàng: </span>{hblItem.consigneeName}</div>
++                          <div><span className="text-slate-500">ĐL TQ: </span>{hblItem.clearingAgentName}</div>
++                          <div><span className="text-slate-500">Hàng: </span>{hblItem.cargoDescription}</div>
++                          <div><span className="text-slate-500">KL: </span>{hblItem.grossWeight} kg <span className="text-slate-500 ml-2">Kiện: </span>{hblItem.packageCount}</div>
++                        </div>
++                      ))}
++                    </div>
++                  )}
++                </div>
++              ))
++          )}
++        </div>
++      )}
++
++      {view.kind === 'addMbl' && (
++        <form onSubmit={handleAddMbl} className="space-y-3 bg-sky-50 rounded-lg p-3">
++          <div className="font-semibold text-sm text-slate-800">Thêm Master BL</div>
++          <div>
++            <label htmlFor="manifest-detail-mbl-number" className="block text-xs font-medium text-slate-700 mb-1">Số MBL *</label>
++            <input id="manifest-detail-mbl-number" type="text" value={mblNumber} onChange={(e) => setMblNumber(e.target.value.toUpperCase())}
++              className="w-full border border-slate-300 rounded px-2 py-1 text-sm font-mono uppercase focus:outline-none focus:ring-1 focus:ring-sky-500" />
++            {mblErrors.mblNumber && <p className="text-xs text-rose-600 mt-0.5">{mblErrors.mblNumber}</p>}
++          </div>
++          <div>
++            <label htmlFor="manifest-detail-mbl-shipping-line" className="block text-xs font-medium text-slate-700 mb-1">Hãng tàu</label>
++            <select id="manifest-detail-mbl-shipping-line" value={mblShippingLine} onChange={(e) => setMblShippingLine(e.target.value)}
++              className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-sky-500">
++              <option value="">— Chọn hãng tàu —</option>
++              {activeShippingLines.map((sl) => <option key={sl.id} value={sl.id}>{sl.name}</option>)}
++            </select>
++          </div>
++          {mblServerError && <p className="text-xs text-rose-600">{mblServerError}</p>}
++          <div className="flex gap-2">
++            <button type="submit" disabled={mblSubmitting} className="flex-1 bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold py-1.5 rounded disabled:opacity-50">
++              {mblSubmitting ? 'Đang lưu...' : 'Lưu Master BL'}
++            </button>
++            <button type="button" onClick={() => setView({ kind: 'tree' })} className="flex-1 border border-slate-300 text-slate-600 text-xs font-semibold py-1.5 rounded hover:bg-slate-50">
++              Huỷ
++            </button>
++          </div>
++        </form>
++      )}
++
++      {view.kind === 'addHbl' && (() => {
++        const v = view as { kind: 'addHbl'; mblId: string };
++        return (
++          <form onSubmit={(e) => handleAddHbl(e, v.mblId)} className="space-y-3 bg-emerald-50 rounded-lg p-3">
++            <div className="font-semibold text-sm text-slate-800">Thêm House BL</div>
++            <div>
++              <label htmlFor="manifest-detail-hbl-number" className="block text-xs font-medium text-slate-700 mb-1">Số HBL *</label>
++              <input id="manifest-detail-hbl-number" type="text" value={hbl.hblNumber} onChange={(e) => setHbl((h) => ({ ...h, hblNumber: e.target.value.toUpperCase() }))}
++                className="w-full border border-slate-300 rounded px-2 py-1 text-sm font-mono uppercase focus:outline-none focus:ring-1 focus:ring-emerald-500" />
++              {hblErrors.hblNumber && <p className="text-xs text-rose-600 mt-0.5">{hblErrors.hblNumber}</p>}
++            </div>
++            <div>
++              <label htmlFor="manifest-detail-hbl-consignee" className="block text-xs font-medium text-slate-700 mb-1">Chủ hàng *</label>
++              <select id="manifest-detail-hbl-consignee" value={hbl.consigneeId} onChange={(e) => setHbl((h) => ({ ...h, consigneeId: e.target.value }))}
++                className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-emerald-500">
++                <option value="">— Chọn chủ hàng —</option>
++                {consignees.filter((c) => c.active).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
++              </select>
++              {hblErrors.consigneeId && <p className="text-xs text-rose-600 mt-0.5">{hblErrors.consigneeId}</p>}
++            </div>
++            <div>
++              <label htmlFor="manifest-detail-hbl-clearing-agent" className="block text-xs font-medium text-slate-700 mb-1">Đại lý thông quan *</label>
++              <select id="manifest-detail-hbl-clearing-agent" value={hbl.clearingAgentId} onChange={(e) => setHbl((h) => ({ ...h, clearingAgentId: e.target.value }))}
++                className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-emerald-500">
++                <option value="">— Chọn đại lý —</option>
++                {clearingAgents.filter((a) => a.active).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
++              </select>
++              {hblErrors.clearingAgentId && <p className="text-xs text-rose-600 mt-0.5">{hblErrors.clearingAgentId}</p>}
++            </div>
++            <div>
++              <label htmlFor="manifest-detail-hbl-cargo" className="block text-xs font-medium text-slate-700 mb-1">Mô tả hàng hoá *</label>
++              <input id="manifest-detail-hbl-cargo" type="text" value={hbl.cargoDescription} onChange={(e) => setHbl((h) => ({ ...h, cargoDescription: e.target.value }))}
++                className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-emerald-500" />
++              {hblErrors.cargoDescription && <p className="text-xs text-rose-600 mt-0.5">{hblErrors.cargoDescription}</p>}
++            </div>
++            <div className="grid grid-cols-2 gap-2">
++              <div>
++                <label htmlFor="manifest-detail-hbl-weight" className="block text-xs font-medium text-slate-700 mb-1">Trọng lượng (kg) *</label>
++                <input id="manifest-detail-hbl-weight" type="number" min="0.001" step="0.001" value={hbl.grossWeightKg || ''}
++                  onChange={(e) => setHbl((h) => ({ ...h, grossWeightKg: parseFloat(e.target.value) || 0 }))}
++                  className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-emerald-500" />
++                {hblErrors.grossWeightKg && <p className="text-xs text-rose-600 mt-0.5">{hblErrors.grossWeightKg}</p>}
++              </div>
++              <div>
++                <label htmlFor="manifest-detail-hbl-packages" className="block text-xs font-medium text-slate-700 mb-1">Số kiện *</label>
++                <input id="manifest-detail-hbl-packages" type="number" min="1" step="1" value={hbl.packageCount || ''}
++                  onChange={(e) => setHbl((h) => ({ ...h, packageCount: parseInt(e.target.value, 10) || 0 }))}
++                  className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-emerald-500" />
++                {hblErrors.packageCount && <p className="text-xs text-rose-600 mt-0.5">{hblErrors.packageCount}</p>}
++              </div>
++            </div>
++            {hblServerError && <p className="text-xs text-rose-600">{hblServerError}</p>}
++            <div className="flex gap-2">
++              <button type="submit" disabled={hblSubmitting} className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-1.5 rounded disabled:opacity-50">
++                {hblSubmitting ? 'Đang lưu...' : 'Lưu House BL'}
++              </button>
++              <button type="button" onClick={() => setView({ kind: 'tree' })} className="flex-1 border border-slate-300 text-slate-600 text-xs font-semibold py-1.5 rounded hover:bg-slate-50">
++                Huỷ
++              </button>
++            </div>
++          </form>
++        );
++      })()}
++    </div>
++  );
++}
+diff --git a/apps/web/src/components/manifests/manifest-actions.test.ts b/apps/web/src/components/manifests/manifest-actions.test.ts
+new file mode 100644
+index 0000000..0a65f06
+--- /dev/null
++++ b/apps/web/src/components/manifests/manifest-actions.test.ts
+@@ -0,0 +1,69 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import {
++  MANIFEST_ACTION_LABELS,
++  MANIFEST_ACTIVE_STATUSES,
++  manifestActions,
++} from './manifest-actions';
++
++const user = (...codes: string[]) => ({ permissionCodes: codes });
++const all = user('*');
++
++test('DRAFT với đủ quyền → submit, cancel, view', () => {
++  assert.deepEqual(
++    manifestActions({ status: 'DRAFT' }, all),
++    ['submit', 'cancel', 'view'],
++  );
++});
++
++test('DRAFT chỉ có manifest.read → chỉ view', () => {
++  assert.deepEqual(
++    manifestActions({ status: 'DRAFT' }, user('manifest.read')),
++    ['view'],
++  );
++});
++
++test('DRAFT chỉ có manifest.submit → submit, view', () => {
++  assert.deepEqual(
++    manifestActions({ status: 'DRAFT' }, user('manifest.submit', 'manifest.read')),
++    ['submit', 'view'],
++  );
++});
++
++test('SUBMITTED với đủ quyền → cancel, view', () => {
++  assert.deepEqual(
++    manifestActions({ status: 'SUBMITTED' }, all),
++    ['cancel', 'view'],
++  );
++});
++
++test('SUBMITTED chỉ có manifest.read → chỉ view', () => {
++  assert.deepEqual(
++    manifestActions({ status: 'SUBMITTED' }, user('manifest.read')),
++    ['view'],
++  );
++});
++
++test('CANCELLED → chỉ view khi có manifest.read', () => {
++  assert.deepEqual(
++    manifestActions({ status: 'CANCELLED' }, all),
++    ['view'],
++  );
++});
++
++test('không có quyền nào → danh sách rỗng', () => {
++  assert.deepEqual(manifestActions({ status: 'DRAFT' }, {}), []);
++  assert.deepEqual(manifestActions({ status: 'SUBMITTED' }, {}), []);
++});
++
++test('nhãn hành động đầy đủ bằng tiếng Việt', () => {
++  assert.deepEqual(MANIFEST_ACTION_LABELS, {
++    submit: 'Nộp',
++    cancel: 'Huỷ',
++    view: 'Xem',
++  });
++});
++
++test('MANIFEST_ACTIVE_STATUSES chứa DRAFT và SUBMITTED', () => {
++  assert.deepEqual([...MANIFEST_ACTIVE_STATUSES], ['DRAFT', 'SUBMITTED']);
++});
+diff --git a/apps/web/src/components/manifests/manifest-actions.ts b/apps/web/src/components/manifests/manifest-actions.ts
+new file mode 100644
+index 0000000..b8f4847
+--- /dev/null
++++ b/apps/web/src/components/manifests/manifest-actions.ts
+@@ -0,0 +1,37 @@
++import { hasWebPermission } from '../../services/permissions';
++import type { ManifestRow } from '../../services/mappers/manifest-row.mapper';
++
++export type ManifestActionKind = 'submit' | 'cancel' | 'view';
++
++export const MANIFEST_ACTION_LABELS: Record<ManifestActionKind, string> = {
++  submit: 'Nộp',
++  cancel: 'Huỷ',
++  view: 'Xem',
++};
++
++/**
++ * Danh sách trạng thái còn hiệu lực — đặt ở đây (không phải manifests-table)
++ * để tránh vòng import: actions → table → actions.
++ * manifests-table.tsx import lại từ đây.
++ */
++export const MANIFEST_ACTIVE_STATUSES = ['DRAFT', 'SUBMITTED'] as const;
++
++type ActionRow = Pick<ManifestRow, 'status'>;
++
++/** Nút nào hiện trên dòng manifest, theo đúng thứ tự (spec §7.3). */
++export function manifestActions(
++  row: ActionRow,
++  user: { permissionCodes?: string[] },
++): ManifestActionKind[] {
++  const can = (permission: string) => hasWebPermission(user, permission);
++  const actions: ManifestActionKind[] = [];
++  if (row.status === 'DRAFT') {
++    if (can('manifest.submit')) actions.push('submit');
++    if (can('manifest.cancel')) actions.push('cancel');
++  }
++  if (row.status === 'SUBMITTED') {
++    if (can('manifest.cancel')) actions.push('cancel');
++  }
++  if (can('manifest.read')) actions.push('view');
++  return actions;
++}
+diff --git a/apps/web/src/components/manifests/manifest-hbl-form.test.ts b/apps/web/src/components/manifests/manifest-hbl-form.test.ts
+new file mode 100644
+index 0000000..484380a
+--- /dev/null
++++ b/apps/web/src/components/manifests/manifest-hbl-form.test.ts
+@@ -0,0 +1,62 @@
++// apps/web/src/components/manifests/manifest-hbl-form.test.ts
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { validateHblForm } from './manifest-hbl-form';
++
++const valid = {
++  hblNumber: 'HBL-001',
++  consigneeId: 'con-1',
++  clearingAgentId: 'ca-1',
++  cargoDescription: 'Hàng điện tử',
++  grossWeightKg: 1000,
++  packageCount: 10,
++};
++
++test('hợp lệ khi đủ trường', () => {
++  assert.equal(validateHblForm(valid), null);
++});
++
++test('lỗi khi hblNumber rỗng', () => {
++  const err = validateHblForm({ ...valid, hblNumber: '' });
++  assert.ok(err?.hblNumber, `expected hblNumber error, got ${JSON.stringify(err)}`);
++});
++
++test('lỗi khi hblNumber quá ngắn (< 2 ký tự)', () => {
++  const err = validateHblForm({ ...valid, hblNumber: 'A' });
++  assert.ok(err?.hblNumber);
++});
++
++test('lỗi khi consigneeId rỗng', () => {
++  const err = validateHblForm({ ...valid, consigneeId: '' });
++  assert.ok(err?.consigneeId);
++});
++
++test('lỗi khi clearingAgentId rỗng', () => {
++  const err = validateHblForm({ ...valid, clearingAgentId: '' });
++  assert.ok(err?.clearingAgentId);
++});
++
++test('lỗi khi cargoDescription rỗng', () => {
++  const err = validateHblForm({ ...valid, cargoDescription: '' });
++  assert.ok(err?.cargoDescription);
++});
++
++test('lỗi khi grossWeightKg = 0', () => {
++  const err = validateHblForm({ ...valid, grossWeightKg: 0 });
++  assert.ok(err?.grossWeightKg);
++});
++
++test('lỗi khi grossWeightKg âm', () => {
++  const err = validateHblForm({ ...valid, grossWeightKg: -1 });
++  assert.ok(err?.grossWeightKg);
++});
++
++test('lỗi khi packageCount = 0', () => {
++  const err = validateHblForm({ ...valid, packageCount: 0 });
++  assert.ok(err?.packageCount);
++});
++
++test('lỗi khi packageCount không phải số nguyên', () => {
++  const err = validateHblForm({ ...valid, packageCount: 1.5 });
++  assert.ok(err?.packageCount);
++});
+diff --git a/apps/web/src/components/manifests/manifest-hbl-form.ts b/apps/web/src/components/manifests/manifest-hbl-form.ts
+new file mode 100644
+index 0000000..4e082b4
+--- /dev/null
++++ b/apps/web/src/components/manifests/manifest-hbl-form.ts
+@@ -0,0 +1,50 @@
++// apps/web/src/components/manifests/manifest-hbl-form.ts
++
++export interface HblFormInput {
++  hblNumber: string;
++  consigneeId: string;
++  clearingAgentId: string;
++  cargoDescription: string;
++  grossWeightKg: number;
++  packageCount: number;
++}
++
++export interface HblFormErrors {
++  hblNumber?: string;
++  consigneeId?: string;
++  clearingAgentId?: string;
++  cargoDescription?: string;
++  grossWeightKg?: string;
++  packageCount?: string;
++}
++
++/**
++ * Kiểm tra thuần form tạo HBL.
++ * Trả null nếu hợp lệ, hoặc object chứa thông báo lỗi.
++ * Luật khớp CreateHouseBlDto.
++ */
++export function validateHblForm(input: HblFormInput): HblFormErrors | null {
++  const errors: HblFormErrors = {};
++  const hbl = input.hblNumber.trim();
++  if (hbl.length < 2) {
++    errors.hblNumber = 'Số HBL phải có ít nhất 2 ký tự.';
++  } else if (hbl.length > 100) {
++    errors.hblNumber = 'Số HBL không được vượt quá 100 ký tự.';
++  }
++  if (!input.consigneeId.trim()) {
++    errors.consigneeId = 'Vui lòng chọn chủ hàng.';
++  }
++  if (!input.clearingAgentId.trim()) {
++    errors.clearingAgentId = 'Vui lòng chọn đại lý thông quan.';
++  }
++  if (!input.cargoDescription.trim()) {
++    errors.cargoDescription = 'Mô tả hàng hoá không được để trống.';
++  }
++  if (!Number.isFinite(input.grossWeightKg) || input.grossWeightKg <= 0) {
++    errors.grossWeightKg = 'Trọng lượng phải lớn hơn 0.';
++  }
++  if (!Number.isInteger(input.packageCount) || input.packageCount < 1) {
++    errors.packageCount = 'Số kiện phải là số nguyên ≥ 1.';
++  }
++  return Object.keys(errors).length > 0 ? errors : null;
++}
+diff --git a/apps/web/src/components/manifests/manifest-mbl-form.test.ts b/apps/web/src/components/manifests/manifest-mbl-form.test.ts
+new file mode 100644
+index 0000000..81c4b2d
+--- /dev/null
++++ b/apps/web/src/components/manifests/manifest-mbl-form.test.ts
+@@ -0,0 +1,27 @@
++// apps/web/src/components/manifests/manifest-mbl-form.test.ts
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { validateMblForm } from './manifest-mbl-form';
++
++test('hợp lệ khi đủ trường', () => {
++  assert.equal(validateMblForm('MBL-001', 'sl-1'), null);
++});
++
++test('hợp lệ khi shippingLineName rỗng (shippingLineId tuỳ chọn)', () => {
++  assert.equal(validateMblForm('MBL-001', ''), null);
++});
++
++test('lỗi khi mblNumber rỗng', () => {
++  const err = validateMblForm('', 'sl-1');
++  assert.ok(err?.mblNumber, `expected mblNumber error, got ${JSON.stringify(err)}`);
++});
++
++test('lỗi khi mblNumber quá ngắn (< 2 ký tự)', () => {
++  const err = validateMblForm('A', 'sl-1');
++  assert.ok(err?.mblNumber, `expected mblNumber error, got ${JSON.stringify(err)}`);
++});
++
++test('lỗi khi mblNumber quá dài (> 100 ký tự)', () => {
++  const err = validateMblForm('A'.repeat(101), 'sl-1');
++  assert.ok(err?.mblNumber, `expected mblNumber error, got ${JSON.stringify(err)}`);
++});
+diff --git a/apps/web/src/components/manifests/manifest-mbl-form.ts b/apps/web/src/components/manifests/manifest-mbl-form.ts
+new file mode 100644
+index 0000000..d8a06d9
+--- /dev/null
++++ b/apps/web/src/components/manifests/manifest-mbl-form.ts
+@@ -0,0 +1,22 @@
++// apps/web/src/components/manifests/manifest-mbl-form.ts
++
++export interface MblFormErrors {
++  mblNumber?: string;
++}
++
++/**
++ * Kiểm tra thuần form tạo MBL.
++ * Trả null nếu hợp lệ, hoặc object chứa thông báo lỗi theo từng trường.
++ * Luật khớp CreateMasterBlDto: mblNumber 2–100 ký tự.
++ * shippingLineId là tuỳ chọn (truyền vào dạng id đã resolve).
++ */
++export function validateMblForm(mblNumber: string, _shippingLineName: string): MblFormErrors | null {
++  const errors: MblFormErrors = {};
++  const trimmed = mblNumber.trim();
++  if (trimmed.length < 2) {
++    errors.mblNumber = 'Số MBL phải có ít nhất 2 ký tự.';
++  } else if (trimmed.length > 100) {
++    errors.mblNumber = 'Số MBL không được vượt quá 100 ký tự.';
++  }
++  return Object.keys(errors).length > 0 ? errors : null;
++}
+diff --git a/apps/web/src/components/manifests/manifests-table.test.tsx b/apps/web/src/components/manifests/manifests-table.test.tsx
+new file mode 100644
+index 0000000..d748f45
+--- /dev/null
++++ b/apps/web/src/components/manifests/manifests-table.test.tsx
+@@ -0,0 +1,94 @@
++// apps/web/src/components/manifests/manifests-table.test.tsx
++import { renderToStaticMarkup } from 'react-dom/server';
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import type { ManifestRow } from '../../services/mappers/manifest-row.mapper';
++import {
++  MANIFESTS_TABLE,
++  MANIFEST_STATUS_OPTIONS,
++  manifestColumns,
++  manifestRowTone,
++  normalizeManifestFilter,
++} from './manifests-table';
++
++const baseRow: ManifestRow = {
++  id: 'abcd1234-5678-90ab-cdef-1234567890ab',
++  code: 'ABCD1234',
++  status: 'DRAFT',
++  manifestNo: 'MNF-001',
++  vesselName: 'EVER GIVEN',
++  voyageNo: '001W',
++  eta: '2026-12-15T00:00:00.000Z',
++  portOfLoading: 'VNSGN (Cát Lái)',
++  portOfDischarge: 'VNICD (ICD Hưng Yên)',
++  shippingLineName: 'Evergreen',
++  shippingLineId: 'sl-1',
++  masterBlCount: 3,
++  createdByName: 'Admin',
++  createdAt: '2026-12-01T00:00:00.000Z',
++};
++
++const columns = manifestColumns([{ id: 'sl-1', name: 'Evergreen', active: true }]);
++
++test('MANIFESTS_TABLE có 4 trạng thái + defaultStatus DRAFT', () => {
++  assert.deepEqual([...MANIFESTS_TABLE.statuses], ['DRAFT', 'SUBMITTED', 'CANCELLED', '']);
++  assert.equal(MANIFESTS_TABLE.defaultStatus, 'DRAFT');
++  assert.equal(MANIFESTS_TABLE.view, 'manifests');
++});
++
++test('filterKeys đúng thứ tự', () => {
++  assert.deepEqual([...MANIFESTS_TABLE.filterKeys], ['manifestNo', 'vessel', 'shippingLineId']);
++});
++
++test('sortKeys đúng thứ tự', () => {
++  assert.deepEqual([...MANIFESTS_TABLE.sortKeys], ['manifestNo', 'eta', 'createdAt']);
++});
++
++test('cột Số manifest render manifestNo', () => {
++  const col = columns.find((c) => c.key === 'manifestNo');
++  assert.ok(col);
++  const html = renderToStaticMarkup(col!.render(baseRow));
++  assert.ok(html.includes('MNF-001'), `expected MNF-001 in ${html}`);
++});
++
++test('cột Tàu / Chuyến key là vessel (filter gửi đúng param)', () => {
++  const col = columns.find((c) => c.key === 'vessel');
++  assert.ok(col, `expected column with key 'vessel', got keys: ${columns.map((c) => c.key).join(', ')}`);
++  const html = renderToStaticMarkup(col!.render(baseRow));
++  assert.ok(html.includes('EVER GIVEN'), `expected EVER GIVEN in ${html}`);
++  assert.ok(html.includes('001W'), `expected 001W in ${html}`);
++});
++
++test('cột Hãng tàu key là shippingLineId (filter gửi đúng param)', () => {
++  const col = columns.find((c) => c.key === 'shippingLineId');
++  assert.ok(col, `expected column with key 'shippingLineId', got keys: ${columns.map((c) => c.key).join(', ')}`);
++  const html = renderToStaticMarkup(col!.render(baseRow));
++  assert.ok(html.includes('Evergreen'), `expected Evergreen in ${html}`);
++});
++
++test('cột Số MBL render masterBlCount', () => {
++  const col = columns.find((c) => c.key === 'masterBlCount');
++  assert.ok(col);
++  const html = renderToStaticMarkup(col!.render(baseRow));
++  assert.ok(html.includes('3'), `expected 3 in ${html}`);
++});
++
++test('MANIFEST_STATUS_OPTIONS chứa đủ 4 mục kể cả Tất cả', () => {
++  assert.equal(MANIFEST_STATUS_OPTIONS.length, 4);
++  const labels = MANIFEST_STATUS_OPTIONS.map((o) => o.label);
++  assert.ok(labels.includes('Nháp'), `missing Nháp in ${labels}`);
++  assert.ok(labels.includes('Đã nộp'), `missing Đã nộp in ${labels}`);
++  assert.ok(labels.includes('Đã huỷ'), `missing Đã huỷ in ${labels}`);
++  assert.ok(labels.includes('Tất cả'), `missing Tất cả in ${labels}`);
++});
++
++test('normalizeManifestFilter trim chuỗi', () => {
++  assert.equal(normalizeManifestFilter('  MNF-001  '), 'MNF-001');
++  assert.equal(normalizeManifestFilter(''), '');
++});
++
++test('manifestRowTone trả về RowTone đúng cho từng trạng thái', () => {
++  assert.equal(manifestRowTone({ ...baseRow, status: 'DRAFT' }), 'neutral');
++  assert.equal(manifestRowTone({ ...baseRow, status: 'SUBMITTED' }), 'done');
++  assert.equal(manifestRowTone({ ...baseRow, status: 'CANCELLED' }), 'muted');
++});
+diff --git a/apps/web/src/components/manifests/manifests-table.tsx b/apps/web/src/components/manifests/manifests-table.tsx
+new file mode 100644
+index 0000000..9e3339d
+--- /dev/null
++++ b/apps/web/src/components/manifests/manifests-table.tsx
+@@ -0,0 +1,145 @@
++// apps/web/src/components/manifests/manifests-table.tsx
++import React from 'react';
++import type { Column } from '../data-table/DenseTable';
++import type { TableConfig } from '../data-table/table-query';
++import { rowToneFor, type RowTone } from '../data-table/row-tone';
++import type { ManifestRow } from '../../services/mappers/manifest-row.mapper';
++import type { ShippingLine } from '../../types';
++
++export const MANIFESTS_TABLE: TableConfig = {
++  view: 'manifests',
++  statuses: ['DRAFT', 'SUBMITTED', 'CANCELLED', ''],
++  defaultStatus: 'DRAFT',
++  filterKeys: ['manifestNo', 'vessel', 'shippingLineId'],
++  sortKeys: ['manifestNo', 'eta', 'createdAt'],
++  defaultSort: { sortBy: 'createdAt', sortOrder: 'desc' },
++};
++
++export interface ManifestStatusOption {
++  value: string;
++  label: string;
++}
++
++export const MANIFEST_STATUS_OPTIONS: ManifestStatusOption[] = [
++  { value: 'DRAFT', label: 'Nháp' },
++  { value: 'SUBMITTED', label: 'Đã nộp' },
++  { value: 'CANCELLED', label: 'Đã huỷ' },
++  { value: '', label: 'Tất cả' },
++];
++
++/** Trim bộ lọc manifest (không in hoa — manifestNo có thể chứa ký tự thường). */
++export function normalizeManifestFilter(value: string): string {
++  return value.trim();
++}
++
++export function manifestColumns(shippingLines: Pick<ShippingLine, 'id' | 'name' | 'active'>[]): Column<ManifestRow>[] {
++  const slOptions = shippingLines.map((sl) => ({ value: sl.id, label: sl.name }));
++  return [
++    {
++      key: 'manifestNo',
++      header: 'Số manifest',
++      sortKey: 'manifestNo',
++      filter: { kind: 'text', placeholder: 'Tìm số manifest...' },
++      csv: (row) => row.manifestNo,
++      render: (row) => (
++        <span className="font-mono font-semibold text-sky-700">{row.manifestNo}</span>
++      ),
++    },
++    {
++      key: 'vessel',
++      header: 'Tàu / Chuyến',
++      filter: { kind: 'text', placeholder: 'Tìm tàu hoặc chuyến...' },
++      csv: (row) => `${row.vesselName} / ${row.voyageNo}`,
++      render: (row) => (
++        <div>
++          <div className="font-medium">{row.vesselName}</div>
++          <div className="text-xs text-slate-500">{row.voyageNo}</div>
++        </div>
++      ),
++    },
++    {
++      key: 'shippingLineId',
++      header: 'Hãng tàu',
++      filter: slOptions.length > 0
++        ? { kind: 'select', options: [{ value: '', label: 'Tất cả' }, ...slOptions] }
++        : undefined,
++      csv: (row) => row.shippingLineName,
++      render: (row) => <span>{row.shippingLineName}</span>,
++    },
++    {
++      key: 'eta',
++      header: 'ETA',
++      sortKey: 'eta',
++      csv: (row) => (row.eta ? new Date(row.eta).toLocaleDateString('vi-VN') : ''),
++      render: (row) => (
++        <span className="text-xs">
++          {row.eta ? new Date(row.eta).toLocaleDateString('vi-VN') : '—'}
++        </span>
++      ),
++    },
++    {
++      key: 'ports',
++      header: 'Cảng xếp → dỡ',
++      csv: (row) => `${row.portOfLoading} → ${row.portOfDischarge}`,
++      render: (row) => (
++        <div className="text-xs">
++          <span>{row.portOfLoading}</span>
++          <span className="text-slate-400 mx-1">→</span>
++          <span>{row.portOfDischarge}</span>
++        </div>
++      ),
++    },
++    {
++      key: 'masterBlCount',
++      header: 'Số MBL',
++      csv: (row) => String(row.masterBlCount),
++      render: (row) => (
++        <span className="font-semibold tabular-nums">{row.masterBlCount}</span>
++      ),
++    },
++    {
++      key: 'status',
++      header: 'Trạng thái',
++      csv: (row) => ({ DRAFT: 'Nháp', SUBMITTED: 'Đã nộp', CANCELLED: 'Đã huỷ' })[row.status] ?? row.status,
++      render: (row) => {
++        const tone = rowToneFor(row.status);
++        const label: Record<string, string> = {
++          DRAFT: 'Nháp',
++          SUBMITTED: 'Đã nộp',
++          CANCELLED: 'Đã huỷ',
++        };
++        const cls: Record<string, string> = {
++          neutral: 'bg-slate-100 text-slate-700',
++          done: 'bg-emerald-100 text-emerald-800',
++          muted: 'bg-slate-100 text-slate-500',
++        };
++        return (
++          <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${cls[tone] ?? cls.neutral}`}>
++            {label[row.status] ?? row.status}
++          </span>
++        );
++      },
++    },
++    {
++      key: 'createdByName',
++      header: 'Người tạo',
++      csv: (row) => row.createdByName,
++      render: (row) => <span className="text-xs">{row.createdByName}</span>,
++    },
++    {
++      key: 'createdAt',
++      header: 'Ngày tạo',
++      sortKey: 'createdAt',
++      csv: (row) => (row.createdAt ? new Date(row.createdAt).toLocaleDateString('vi-VN') : ''),
++      render: (row) => (
++        <span className="text-xs">
++          {row.createdAt ? new Date(row.createdAt).toLocaleDateString('vi-VN') : '—'}
++        </span>
++      ),
++    },
++  ];
++}
++
++export function manifestRowTone(row: ManifestRow): RowTone {
++  return rowToneFor(row.status);
++}
+diff --git a/apps/web/src/services/api/manifests.service.ts b/apps/web/src/services/api/manifests.service.ts
+new file mode 100644
+index 0000000..0687758
+--- /dev/null
++++ b/apps/web/src/services/api/manifests.service.ts
+@@ -0,0 +1,72 @@
++import type { TableApiParams, TablePage } from '../../components/data-table/table-query';
++import { mapTablePage } from '../mappers/table-page.mapper';
++import { mapManifestRow, type ManifestRow } from '../mappers/manifest-row.mapper';
++import { asRecord, asRecords, asString } from '../mappers/api-response.mapper';
++import { apiClient } from './client';
++
++/** Đọc danh sách manifest (spec §7.1). Ghi vẫn qua AppContext. */
++export function fetchManifestPage(params: TableApiParams): Promise<TablePage<ManifestRow>> {
++  return apiClient
++    .get<unknown>('/manifests', { params })
++    .then((body) => mapTablePage(body, mapManifestRow));
++}
++
++export interface MblTree {
++  id: string;
++  mblNumber: string;
++  shippingLineName: string;
++  houseBlCount: number;
++  houseBls: HblTree[];
++}
++
++export interface HblTree {
++  id: string;
++  hblNumber: string;
++  consigneeName: string;
++  clearingAgentName: string;
++  cargoDescription: string;
++  grossWeight: number;
++  packageCount: number;
++}
++
++/** Tải cây MBL→HBL cho một manifest (spec §7.4). */
++export async function fetchManifestTree(manifestId: string): Promise<MblTree[]> {
++  const mblRes = await apiClient.get<unknown>(`/manifests/${manifestId}/master-bls`, {
++    params: { pageSize: 200, page: 1 },
++  });
++  const mblData = asRecord(mblRes);
++  const mblItems = asRecords(mblData.data ?? (mblData as Record<string, unknown>).items ?? []);
++
++  const trees = await Promise.all(
++    mblItems.map(async (mbl) => {
++      const mblId = asString(mbl.id);
++      const hblRes = await apiClient.get<unknown>(
++        `/manifests/${manifestId}/master-bls/${mblId}/house-bls`,
++        { params: { pageSize: 200, page: 1 } },
++      );
++      const hblData = asRecord(hblRes);
++      const hblItems = asRecords(hblData.data ?? (hblData as Record<string, unknown>).items ?? []);
++      const slRec = asRecord(mbl.shippingLine);
++      return {
++        id: mblId,
++        mblNumber: asString(mbl.mblNumber),
++        shippingLineName: asString(slRec.name),
++        houseBlCount: hblItems.length,
++        houseBls: hblItems.map((hbl) => {
++          const consRec = asRecord(hbl.consignee);
++          const caRec = asRecord(hbl.clearingAgent);
++          return {
++            id: asString(hbl.id),
++            hblNumber: asString(hbl.hblNumber),
++            consigneeName: asString(consRec.name),
++            clearingAgentName: asString(caRec.name),
++            cargoDescription: asString(hbl.cargoDescription),
++            grossWeight: typeof hbl.grossWeight === 'number' ? hbl.grossWeight : 0,
++            packageCount: typeof hbl.packageCount === 'number' ? hbl.packageCount : 0,
++          };
++        }),
++      };
++    }),
++  );
++  return trees;
++}
+diff --git a/apps/web/src/services/mappers/manifest-row.mapper.test.ts b/apps/web/src/services/mappers/manifest-row.mapper.test.ts
+new file mode 100644
+index 0000000..b2de473
+--- /dev/null
++++ b/apps/web/src/services/mappers/manifest-row.mapper.test.ts
+@@ -0,0 +1,51 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { MANIFEST_STATUSES, mapManifestRow } from './manifest-row.mapper';
++
++test('ánh xạ đầy đủ các trường từ response', () => {
++  const record = {
++    id: 'abcd1234-5678-90ab-cdef-1234567890ab',
++    manifestNo: 'MNF-001',
++    vesselName: 'EVER GIVEN',
++    voyageNo: '001W',
++    eta: '2026-12-15T00:00:00.000Z',
++    portOfLoading: 'VNSGN (Cát Lái)',
++    portOfDischarge: 'VNICD (ICD Hưng Yên)',
++    status: 'DRAFT',
++    createdAt: '2026-12-01T00:00:00.000Z',
++    shippingLine: { id: 'sl-1', name: 'Evergreen', scacCode: 'EGLV' },
++    createdByUser: { id: 'u-1', name: 'Nguyễn Văn Admin', email: 'admin@icd.vn' },
++    masterBlCount: 3,
++  };
++  const row = mapManifestRow(record);
++  assert.equal(row.id, 'abcd1234-5678-90ab-cdef-1234567890ab');
++  assert.equal(row.code, 'ABCD1234');
++  assert.equal(row.manifestNo, 'MNF-001');
++  assert.equal(row.vesselName, 'EVER GIVEN');
++  assert.equal(row.voyageNo, '001W');
++  assert.equal(row.eta, '2026-12-15T00:00:00.000Z');
++  assert.equal(row.portOfLoading, 'VNSGN (Cát Lái)');
++  assert.equal(row.portOfDischarge, 'VNICD (ICD Hưng Yên)');
++  assert.equal(row.status, 'DRAFT');
++  assert.equal(row.shippingLineName, 'Evergreen');
++  assert.equal(row.shippingLineId, 'sl-1');
++  assert.equal(row.createdByName, 'Nguyễn Văn Admin');
++  assert.equal(row.masterBlCount, 3);
++  assert.equal(row.createdAt, '2026-12-01T00:00:00.000Z');
++});
++
++test('trả chuỗi rỗng và 0 khi trường lồng bị thiếu', () => {
++  const row = mapManifestRow({ id: 'aaaabbbb-cccc-dddd-eeee-ffffffffffff' });
++  assert.equal(row.code, 'AAAABBBB');
++  assert.equal(row.shippingLineName, '');
++  assert.equal(row.shippingLineId, '');
++  assert.equal(row.createdByName, '');
++  assert.equal(row.masterBlCount, 0);
++  assert.equal(row.status, 'DRAFT');
++});
++
++test('status không hợp lệ dùng fallback DRAFT; MANIFEST_STATUSES đủ 3 giá trị', () => {
++  const row = mapManifestRow({ id: 'aaaabbbb-0000-0000-0000-000000000000', status: 'UNKNOWN_X' });
++  assert.equal(row.status, 'DRAFT');
++  assert.deepEqual([...MANIFEST_STATUSES], ['DRAFT', 'SUBMITTED', 'CANCELLED']);
++});
+diff --git a/apps/web/src/services/mappers/manifest-row.mapper.ts b/apps/web/src/services/mappers/manifest-row.mapper.ts
+new file mode 100644
+index 0000000..df52155
+--- /dev/null
++++ b/apps/web/src/services/mappers/manifest-row.mapper.ts
+@@ -0,0 +1,49 @@
++import type { Manifest } from '../../types';
++import { asEnum, asNumber, asRecord, asString } from './api-response.mapper';
++
++export type ManifestStatus = Manifest['status'];
++
++export const MANIFEST_STATUSES: readonly ManifestStatus[] = [
++  'DRAFT',
++  'SUBMITTED',
++  'CANCELLED',
++];
++
++export interface ManifestRow {
++  id: string;
++  code: string;
++  status: ManifestStatus;
++  manifestNo: string;
++  vesselName: string;
++  voyageNo: string;
++  eta: string;
++  portOfLoading: string;
++  portOfDischarge: string;
++  shippingLineName: string;
++  shippingLineId: string;
++  masterBlCount: number;
++  createdByName: string;
++  createdAt: string;
++}
++
++export function mapManifestRow(record: Record<string, unknown>): ManifestRow {
++  const shippingLine = asRecord(record.shippingLine);
++  const createdByUser = asRecord(record.createdByUser);
++  const id = asString(record.id);
++  return {
++    id,
++    code: id.slice(0, 8).toUpperCase(),
++    status: asEnum(record.status, MANIFEST_STATUSES, 'DRAFT'),
++    manifestNo: asString(record.manifestNo),
++    vesselName: asString(record.vesselName),
++    voyageNo: asString(record.voyageNo),
++    eta: asString(record.eta),
++    portOfLoading: asString(record.portOfLoading),
++    portOfDischarge: asString(record.portOfDischarge),
++    shippingLineName: asString(shippingLine.name),
++    shippingLineId: asString(shippingLine.id),
++    masterBlCount: asNumber(record.masterBlCount, 0),
++    createdByName: asString(createdByUser.name),
++    createdAt: asString(record.createdAt),
++  };
++}

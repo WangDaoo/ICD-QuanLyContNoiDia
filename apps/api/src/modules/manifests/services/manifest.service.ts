@@ -18,59 +18,27 @@ import { ManifestMapper } from '../mappers/manifest.mapper';
 import { ManifestStatePolicy } from '../policies/manifest-state.policy';
 
 import { generateManifestNumber } from '../utils/manifest-number.util';
+import { buildManifestListOrderBy, buildManifestListWhere } from '../utils/manifest-list-query.util';
+import { toStatusCounts } from '../../../common/utils/status-counts.util';
 
 @Injectable()
 export class ManifestService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(icdId: string, query: QueryManifestsDto) {
-    const { page, pageSize, search, status, shippingLineId, etaFrom, etaTo } = query;
-
+    const page = query.page || 1;
+    const pageSize = query.pageSize;
     const skip = (page - 1) * pageSize;
+    const where = buildManifestListWhere(icdId, query);
+    const countWhere = buildManifestListWhere(icdId, query, { includeStatus: false });
 
-    const where: Prisma.ManifestWhereInput = {
-      icdId,
-      ...(status ? { status } : {}),
-      ...(shippingLineId ? { shippingLineId } : {}),
-      ...(etaFrom || etaTo
-        ? {
-            eta: {
-              ...(etaFrom ? { gte: new Date(etaFrom) } : {}),
-              ...(etaTo ? { lte: new Date(etaTo) } : {}),
-            },
-          }
-        : {}),
-      ...(search
-        ? {
-            OR: [
-              {
-                manifestNo: {
-                  contains: search,
-                },
-              },
-              {
-                vesselName: {
-                  contains: search,
-                },
-              },
-              {
-                voyageNo: {
-                  contains: search,
-                },
-              },
-            ],
-          }
-        : {}),
-    };
-
-    const [items, total] = await Promise.all([
+    const [total, items] = await Promise.all([
+      this.prisma.manifest.count({ where }),
       this.prisma.manifest.findMany({
         where,
         skip,
         take: pageSize,
-        orderBy: {
-          createdAt: 'desc',
-        },
+        orderBy: buildManifestListOrderBy(query),
         include: {
           shippingLine: true,
           createdByUser: {
@@ -87,12 +55,19 @@ export class ManifestService {
           },
         },
       }),
-      this.prisma.manifest.count({ where }),
     ]);
+    const groups = await this.prisma.manifest.groupBy({
+      by: ['status'],
+      where: countWhere,
+      _count: { _all: true },
+    });
 
     return {
       data: items.map(ManifestMapper.toManifestResponse),
-      meta: getPaginationMeta(page, pageSize, total),
+      meta: {
+        ...getPaginationMeta(page, pageSize, total),
+        statusCounts: toStatusCounts(Object.values(ManifestStatus), groups),
+      },
     };
   }
 
