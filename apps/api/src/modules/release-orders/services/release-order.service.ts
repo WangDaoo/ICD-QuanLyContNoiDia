@@ -29,6 +29,7 @@ export const RELEASE_ORDER_ERROR_CODES = {
   RELEASE_ORDER_ALREADY_CANCELLED: 'RELEASE_ORDER_ALREADY_CANCELLED',
   RELEASE_ORDER_CANNOT_AUTHORIZE: 'RELEASE_ORDER_CANNOT_AUTHORIZE',
   RELEASE_ORDER_IN_USE: 'RELEASE_ORDER_IN_USE',
+  RELEASE_ORDER_CONTAINER_NOT_FOUND: 'RELEASE_ORDER_CONTAINER_NOT_FOUND',
 } as const;
 
 const RELEASE_ORDER_INCLUDE = {
@@ -138,7 +139,7 @@ export class ReleaseOrderService {
       });
     }
 
-    // Validate consignee belongs to same site
+    // Consignee là danh mục dùng chung (không gắn ICD), chỉ cần tồn tại.
     const consignee = await this.prisma.consignee.findFirst({
       where: { id: dto.consigneeId },
     });
@@ -148,6 +149,8 @@ export class ReleaseOrderService {
         message: `Không tìm thấy khách hàng ${dto.consigneeId}.`,
       });
     }
+
+    await this.assertItemVisitsAccessible(dto, actor);
 
     return this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const created = await tx.releaseOrder.create({
@@ -263,6 +266,57 @@ export class ReleaseOrderService {
       });
       return updated;
     });
+  }
+
+  /**
+   * Mỗi containerVisitId trong lệnh phải thuộc ICD của người tạo. Với khách
+   * (CONSIGNEE/AGENT), container còn phải thuộc chủ hàng của chính họ: mọi
+   * liên kết chủ hàng (visit, house B/L) khác null đều phải trùng, và phải có
+   * ít nhất một liên kết. Container không đạt trả cùng lỗi "không tìm thấy"
+   * để không lộ container của chủ hàng khác.
+   */
+  private async assertItemVisitsAccessible(
+    dto: CreateReleaseOrderDto,
+    actor: AuthenticatedUser,
+  ): Promise<void> {
+    const visitIds = [
+      ...new Set(
+        (dto.items ?? [])
+          .map((item) => item.containerVisitId)
+          .filter((value): value is string => Boolean(value)),
+      ),
+    ];
+    if (visitIds.length === 0) {
+      return;
+    }
+
+    const visits = await this.prisma.containerVisit.findMany({
+      where: { id: { in: visitIds }, icdId: actor.icdId },
+      select: { id: true, consigneeId: true, houseBl: { select: { consigneeId: true } } },
+    });
+    const visitsById = new Map(visits.map((visit) => [visit.id, visit]));
+    const customerConsigneeId = this.isPortalRole(actor) ? actor.consigneeId : undefined;
+
+    const inaccessible = visitIds.filter((visitId) => {
+      const visit = visitsById.get(visitId);
+      if (!visit) {
+        return true;
+      }
+      if (customerConsigneeId === undefined) {
+        return false;
+      }
+      const links = [visit.consigneeId, visit.houseBl?.consigneeId].filter(
+        (value): value is string => Boolean(value),
+      );
+      return links.length === 0 || links.some((link) => link !== customerConsigneeId);
+    });
+
+    if (inaccessible.length > 0) {
+      throw new BadRequestException({
+        code: RELEASE_ORDER_ERROR_CODES.RELEASE_ORDER_CONTAINER_NOT_FOUND,
+        message: 'Không tìm thấy container được chọn trong lệnh xuất hàng.',
+      });
+    }
   }
 
   /**

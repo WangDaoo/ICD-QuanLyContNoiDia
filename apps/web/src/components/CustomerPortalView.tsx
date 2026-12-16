@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Globe, Search, AlertCircle, Package, FileText, PackageCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { hasWebPermission } from '../services/permissions';
+import { portalScope } from '../services/customer-scope';
 import { portalService } from '../services/api/portal.service';
 
 type PortalTab = 'CONTAINERS' | 'INVOICES' | 'RELEASE_ORDERS';
@@ -15,10 +16,13 @@ const TAB_LABELS: Record<PortalTab, string> = {
 export const CustomerPortalView: React.FC = () => {
   const { currentUser } = useApp();
   const can = (p: string) => hasWebPermission(currentUser, p);
+  // Customer accounts only ever see their own consignee; staff look one up by id.
+  const scope = portalScope(currentUser);
 
   const [activeTab, setActiveTab] = useState<PortalTab>('CONTAINERS');
-  const [consigneeId, setConsigneeId] = useState('');
+  const [searchedId, setSearchedId] = useState('');
   const [inputId, setInputId] = useState('');
+  const consigneeId = scope.kind === 'customer' ? scope.consigneeId : scope.kind === 'staff' ? searchedId : '';
 
   const [data, setData] = useState<unknown[]>([]);
   const [loading, setLoading] = useState(false);
@@ -40,11 +44,15 @@ export const CustomerPortalView: React.FC = () => {
       }
       setData((res as { data: unknown[] }).data ?? []);
     } catch {
-      setError('Không tải được dữ liệu. Kiểm tra mã chủ hàng và thử lại.');
+      setError(
+        scope.kind === 'staff'
+          ? 'Không tải được dữ liệu. Kiểm tra mã chủ hàng và thử lại.'
+          : 'Không tải được dữ liệu. Vui lòng thử lại sau.',
+      );
     } finally {
       setLoading(false);
     }
-  }, [consigneeId, activeTab]);
+  }, [consigneeId, activeTab, scope.kind]);
 
   useEffect(() => {
     load();
@@ -52,7 +60,7 @@ export const CustomerPortalView: React.FC = () => {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    setConsigneeId(inputId.trim());
+    setSearchedId(inputId.trim());
   };
 
   const containers = activeTab === 'CONTAINERS' ? (data as Array<Record<string, unknown>>) : [];
@@ -69,6 +77,16 @@ export const CustomerPortalView: React.FC = () => {
     );
   }
 
+  if (scope.kind === 'unlinked') {
+    return (
+      <div className="flex flex-col items-center justify-center h-64 gap-3 text-slate-500">
+        <AlertCircle className="w-10 h-10 text-amber-400" />
+        <p className="text-base font-medium">Tài khoản chưa được liên kết với chủ hàng</p>
+        <p className="text-sm">Vui lòng liên hệ quản trị viên để liên kết tài khoản trước khi dùng cổng khách hàng.</p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -78,29 +96,33 @@ export const CustomerPortalView: React.FC = () => {
           <span>Cổng thông tin khách hàng</span>
         </h2>
         <p className="text-xs text-slate-500 mt-1">
-          Tra cứu tình trạng container, hóa đơn và lệnh xuất hàng theo mã chủ hàng.
+          {scope.kind === 'customer'
+            ? 'Tình trạng container, hóa đơn và lệnh xuất hàng của chủ hàng được liên kết với tài khoản.'
+            : 'Tra cứu tình trạng container, hóa đơn và lệnh xuất hàng theo mã chủ hàng.'}
         </p>
       </div>
 
-      {/* Consignee ID search */}
-      <form onSubmit={handleSearch} className="flex items-center gap-2 max-w-md">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            placeholder="Nhập mã chủ hàng (UUID)..."
-            value={inputId}
-            onChange={(e) => setInputId(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
-        </div>
-        <button
-          type="submit"
-          className="px-4 py-2 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-        >
-          Tra cứu
-        </button>
-      </form>
+      {/* Consignee ID search (staff only) */}
+      {scope.kind === 'staff' && (
+        <form onSubmit={handleSearch} className="flex items-center gap-2 max-w-md">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              placeholder="Nhập mã chủ hàng (UUID)..."
+              value={inputId}
+              onChange={(e) => setInputId(e.target.value)}
+              className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500"
+            />
+          </div>
+          <button
+            type="submit"
+            className="px-4 py-2 text-xs font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+          >
+            Tra cứu
+          </button>
+        </form>
+      )}
 
       {/* Tabs */}
       {consigneeId && (

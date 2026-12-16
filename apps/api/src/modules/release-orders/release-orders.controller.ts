@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
 import { PERMISSION_CODES } from '../../common/constants/permission-codes.constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { CustomerScoped } from '../../common/decorators/customer-scoped.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user.types';
 import { CreateReleaseOrderDto } from './dtos/create-release-order.dto';
@@ -11,12 +12,14 @@ import { ReleaseOrderService } from './services/release-order.service';
 export class ReleaseOrdersController {
   constructor(private readonly releaseOrderService: ReleaseOrderService) {}
 
+  @CustomerScoped()
   @Permissions(PERMISSION_CODES.RELEASE_ORDER_READ)
   @Get()
   async findMany(@Query() query: QueryReleaseOrdersDto, @CurrentUser() actor: AuthenticatedUser) {
     return this.releaseOrderService.findMany(query, actor);
   }
 
+  @CustomerScoped()
   @Permissions(PERMISSION_CODES.RELEASE_ORDER_READ)
   @Get(':id')
   async findById(@Param('id') id: string, @CurrentUser() actor: AuthenticatedUser) {
@@ -24,6 +27,7 @@ export class ReleaseOrdersController {
     return { data };
   }
 
+  @CustomerScoped()
   @Permissions(PERMISSION_CODES.RELEASE_ORDER_CREATE)
   @Post()
   async create(@Body() dto: CreateReleaseOrderDto, @CurrentUser() actor: AuthenticatedUser) {

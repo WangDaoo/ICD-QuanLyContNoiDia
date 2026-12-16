@@ -1,3 +1,5 @@
+import { isExternalOnly } from './customer-scope';
+
 const TAB_PERMISSIONS: Record<string, string[]> = {
   dashboard: [],
   'work-queue': [
@@ -45,7 +47,19 @@ const TAB_PERMISSIONS_ALL_OF: Record<string, string[]> = {
 export function hasWebPermission(user: { permissionCodes?: string[] }, permission: string): boolean {
   return user.permissionCodes?.some(code => code === '*' || code === permission) ?? false;
 }
-export function canAccessWebTab(user: { permissionCodes?: string[]; role?: string }, tab: string) {
+/**
+ * Tabs a pure customer account (CONSIGNEE/AGENT without an internal role) may open. Their pages
+ * only call @CustomerScoped() endpoints; the API guard rejects customers everywhere else, even when
+ * an administrator granted extra permissions to the customer roles. A customer not yet linked to a
+ * consignee only gets the portal, which tells them to ask an administrator for the link.
+ */
+const CUSTOMER_TABS: ReadonlySet<string> = new Set(['dashboard', 'release-orders', 'customer-portal']);
+const UNLINKED_CUSTOMER_TABS: ReadonlySet<string> = new Set(['dashboard', 'customer-portal']);
+export function canAccessWebTab(
+  user: { permissionCodes?: string[]; role?: string; roleCodes?: string[]; consigneeId?: string | null },
+  tab: string,
+) {
+  if (isExternalOnly(user) && !(user.consigneeId ? CUSTOMER_TABS : UNLINKED_CUSTOMER_TABS).has(tab)) return false;
   const allOf = TAB_PERMISSIONS_ALL_OF[tab];
   if (allOf) return allOf.every((permission) => hasWebPermission(user, permission));
   const required = TAB_PERMISSIONS[tab];

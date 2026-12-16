@@ -309,6 +309,115 @@ describe('ReleaseOrderService', () => {
     });
   });
 
+  describe('create — containerVisitId items must belong to the caller', () => {
+    const consigneeActor = {
+      id: USER_ID,
+      icdId: SITE_ID,
+      roleCodes: ['CONSIGNEE'],
+      consigneeId: 'cons-001',
+    } as unknown as AuthenticatedUser;
+    const internalActor = {
+      id: USER_ID,
+      icdId: SITE_ID,
+      roleCodes: ['OPERATOR'],
+      consigneeId: null,
+    } as unknown as AuthenticatedUser;
+
+    let txCreate: jest.Mock;
+    let visitFindMany: jest.Mock;
+
+    beforeEach(() => {
+      prisma.consignee.findFirst.mockResolvedValue({ id: 'cons-001' });
+      visitFindMany = jest.fn().mockResolvedValue([]);
+      prisma.containerVisit = { findMany: visitFindMany };
+      txCreate = jest.fn().mockResolvedValue({ id: ORDER_ID });
+      prisma.$transaction.mockImplementation((fn: (tx: unknown) => Promise<unknown>) =>
+        fn({ releaseOrder: { create: txCreate } }),
+      );
+    });
+
+    const dtoWithVisits = (...ids: string[]) => ({
+      consigneeId: 'cons-001',
+      items: ids.map((containerVisitId) => ({ containerVisitId })),
+    });
+
+    it('looks up the visits inside the caller ICD only', async () => {
+      visitFindMany.mockResolvedValue([
+        { id: 'visit-1', consigneeId: 'cons-001', houseBl: { consigneeId: 'cons-001' } },
+      ]);
+      await service.create(dtoWithVisits('visit-1'), consigneeActor);
+      expect(visitFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: { in: ['visit-1'] }, icdId: SITE_ID } }),
+      );
+      expect(txCreate).toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a customer', consigneeActor],
+      ['internal staff', internalActor],
+    ])('rejects a visit from another ICD or one that does not exist for %s', async (_label, actor) => {
+      visitFindMany.mockResolvedValue([]);
+      await expect(service.create(dtoWithVisits('visit-elsewhere'), actor)).rejects.toMatchObject({
+        response: { code: 'RELEASE_ORDER_CONTAINER_NOT_FOUND' },
+      });
+      expect(txCreate).not.toHaveBeenCalled();
+    });
+
+    it("rejects another consignee's container for a customer, without revealing that it exists", async () => {
+      visitFindMany.mockResolvedValue([
+        { id: 'visit-2', consigneeId: 'cons-999', houseBl: { consigneeId: 'cons-999' } },
+      ]);
+      await expect(service.create(dtoWithVisits('visit-2'), consigneeActor)).rejects.toMatchObject({
+        response: { code: 'RELEASE_ORDER_CONTAINER_NOT_FOUND' },
+      });
+      expect(txCreate).not.toHaveBeenCalled();
+    });
+
+    it('rejects a container with no consignee link for a customer', async () => {
+      visitFindMany.mockResolvedValue([{ id: 'visit-3', consigneeId: null, houseBl: null }]);
+      await expect(service.create(dtoWithVisits('visit-3'), consigneeActor)).rejects.toMatchObject({
+        response: { code: 'RELEASE_ORDER_CONTAINER_NOT_FOUND' },
+      });
+    });
+
+    it('rejects a container whose visit and house B/L point at different consignees', async () => {
+      visitFindMany.mockResolvedValue([
+        { id: 'visit-4', consigneeId: 'cons-999', houseBl: { consigneeId: 'cons-001' } },
+      ]);
+      await expect(service.create(dtoWithVisits('visit-4'), consigneeActor)).rejects.toMatchObject({
+        response: { code: 'RELEASE_ORDER_CONTAINER_NOT_FOUND' },
+      });
+    });
+
+    it.each([
+      ['house B/L', { consigneeId: null, houseBl: { consigneeId: 'cons-001' } }],
+      ['visit', { consigneeId: 'cons-001', houseBl: null }],
+    ])("accepts the customer's own container linked through the %s", async (_label, links) => {
+      visitFindMany.mockResolvedValue([{ id: 'visit-5', ...links }]);
+      await expect(service.create(dtoWithVisits('visit-5'), consigneeActor)).resolves.toMatchObject({
+        id: ORDER_ID,
+      });
+    });
+
+    it('lets internal staff attach a visit of the same ICD regardless of its consignee', async () => {
+      visitFindMany.mockResolvedValue([
+        { id: 'visit-6', consigneeId: 'cons-999', houseBl: { consigneeId: 'cons-999' } },
+      ]);
+      await expect(service.create(dtoWithVisits('visit-6'), internalActor)).resolves.toMatchObject({
+        id: ORDER_ID,
+      });
+    });
+
+    it('does not query visits when no item references one', async () => {
+      await service.create(
+        { consigneeId: 'cons-001', items: [{ containerNumber: 'MSCU1234565' }] },
+        consigneeActor,
+      );
+      expect(visitFindMany).not.toHaveBeenCalled();
+      expect(txCreate).toHaveBeenCalled();
+    });
+  });
+
   describe('CONSIGNEE/AGENT scoping (defects 12 & 13)', () => {
     const consigneeActor = {
       id: USER_ID,

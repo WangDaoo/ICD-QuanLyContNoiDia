@@ -37,7 +37,7 @@ export interface NavModule {
   tabs: readonly NavTabId[];
 }
 
-export type NavUser = { permissionCodes?: string[]; role?: string };
+export type NavUser = { permissionCodes?: string[]; role?: string; roleCodes?: string[]; consigneeId?: string | null };
 
 /** Spec §13.1 — module order is the order of the module bar, tab order is the order of the tab strip. */
 export const MODULES: readonly NavModule[] = [

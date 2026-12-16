@@ -1,6 +1,7 @@
 import { Controller, Get, Post, Body, Query, BadRequestException } from '@nestjs/common';
 import { PERMISSION_CODES } from '../../common/constants/permission-codes.constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { CustomerScoped } from '../../common/decorators/customer-scoped.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user.types';
 import { PortalService } from './portal.service';
@@ -26,6 +27,7 @@ export class PortalController {
   /**
    * GET /portal/containers — Danh sách container của consignee.
    */
+  @CustomerScoped()
   @Permissions(PERMISSION_CODES.PORTAL_READ)
   @Get('containers')
   async getContainers(@Query() query: PortalQueryDto, @CurrentUser() actor: AuthenticatedUser) {
@@ -41,6 +43,7 @@ export class PortalController {
   /**
    * GET /portal/invoices — Danh sách hóa đơn của consignee.
    */
+  @CustomerScoped()
   @Permissions(PERMISSION_CODES.PORTAL_READ)
   @Get('invoices')
   async getInvoices(@Query() query: PortalQueryDto, @CurrentUser() actor: AuthenticatedUser) {
@@ -56,6 +59,7 @@ export class PortalController {
   /**
    * GET /portal/release-orders — Danh sách lệnh xuất hàng của consignee.
    */
+  @CustomerScoped()
   @Permissions(PERMISSION_CODES.PORTAL_READ)
   @Get('release-orders')
   async getReleaseOrders(
@@ -74,6 +78,7 @@ export class PortalController {
   /**
    * POST /portal/release-orders — Consignee tự tạo lệnh xuất hàng.
    */
+  @CustomerScoped()
   @Permissions(PERMISSION_CODES.RELEASE_ORDER_CREATE)
   @Post('release-orders')
   async createReleaseOrder(

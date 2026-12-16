@@ -37,6 +37,28 @@ assert.deepEqual(requiredReadPermissions('/handovers/some-uuid'), ['handover.rea
 // External-only CONSIGNEE is denied permissioned routes.
 const consignee = { permissionCodes: ['container.read'], roleCodes: ['CONSIGNEE'] };
 assert.equal(canReadRoute(consignee, '/containers'), false);
+
+// A customer account linked to a consignee reads only the routes the API filters by consignee
+// (mirrors @CustomerScoped() on the API); everything else stays denied even with the permission.
+const linkedConsignee = {
+  permissionCodes: ['container.read', 'handover.read', 'portal.read', 'release_order.read'],
+  roleCodes: ['CONSIGNEE'],
+  consigneeId: 'c-1',
+};
+assert.equal(canReadRoute(linkedConsignee, '/portal/containers?consigneeId=c-1&page=1'), true);
+assert.equal(canReadRoute(linkedConsignee, '/portal/invoices'), true);
+assert.equal(canReadRoute(linkedConsignee, '/portal/release-orders'), true);
+assert.equal(canReadRoute(linkedConsignee, '/release-orders?page=1'), true);
+assert.equal(canReadRoute(linkedConsignee, '/release-orders/ro-1'), true);
+assert.equal(canReadRoute(linkedConsignee, '/containers'), false);
+assert.equal(canReadRoute(linkedConsignee, '/handovers'), false);
+assert.equal(canReadRoute(linkedConsignee, '/containers/work-queue'), false);
+assert.equal(canReadRoute(linkedConsignee, '/notifications/history'), true);
+// Customer-scoped routes still need the permission itself.
+assert.equal(canReadRoute({ ...linkedConsignee, permissionCodes: ['release_order.read'] }, '/portal/containers'), false);
+// Without a linked consignee every permissioned route stays denied, including the portal.
+assert.equal(canReadRoute({ ...linkedConsignee, consigneeId: undefined }, '/portal/containers'), false);
+assert.equal(canReadRoute({ ...linkedConsignee, consigneeId: undefined }, '/release-orders'), false);
 // Login-only routes remain accessible to external accounts.
 assert.equal(canReadRoute(consignee, '/notifications/history'), true);
 // Unknown routes are always allowed.
