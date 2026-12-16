@@ -11,6 +11,12 @@ const READ_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = [
     ]
   ],
   [
+    "/admin/master-data/cedex-codes",
+    [
+      "master_data.read"
+    ]
+  ],
+  [
     "/admin/master-data/clearing-agents",
     [
       "master_data.read"
@@ -159,6 +165,24 @@ const READ_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = [
     []
   ],
   [
+    "/billing/proforma",
+    [
+      "billing.read"
+    ]
+  ],
+  [
+    "/container-damages",
+    [
+      "container.read"
+    ]
+  ],
+  [
+    "/container-damages/:id",
+    [
+      "container.read"
+    ]
+  ],
+  [
     "/containers",
     [
       "container.read"
@@ -225,6 +249,12 @@ const READ_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = [
     ]
   ],
   [
+    "/containers/:visitId/workflow",
+    [
+      "container.read"
+    ]
+  ],
+  [
     "/containers/:visitId/yard/location",
     [
       "yard.read"
@@ -260,6 +290,54 @@ const READ_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = [
     "/customer-warehouses/:id",
     [
       "master_data.read"
+    ]
+  ],
+  [
+    "/depot-orders",
+    [
+      "depot_order.read"
+    ]
+  ],
+  [
+    "/depot-orders/:id",
+    [
+      "depot_order.read"
+    ]
+  ],
+  [
+    "/edi-templates",
+    [
+      "edi_template.manage"
+    ]
+  ],
+  [
+    "/edi-templates/:id",
+    [
+      "edi_template.manage"
+    ]
+  ],
+  [
+    "/eir",
+    [
+      "eir.read"
+    ]
+  ],
+  [
+    "/eir/:id",
+    [
+      "eir.read"
+    ]
+  ],
+  [
+    "/field-evidence/:id",
+    [
+      "container.read"
+    ]
+  ],
+  [
+    "/field-evidence/visits/:id",
+    [
+      "container.read"
     ]
   ],
   [
@@ -359,6 +437,12 @@ const READ_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = [
     ]
   ],
   [
+    "/invoices/:id/proforma",
+    [
+      "billing.read"
+    ]
+  ],
+  [
     "/manifests",
     [
       "manifest.read"
@@ -414,6 +498,60 @@ const READ_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = [
     "/payments/:id",
     [
       "billing.read"
+    ]
+  ],
+  [
+    "/portal/containers",
+    [
+      "portal.read"
+    ]
+  ],
+  [
+    "/portal/invoices",
+    [
+      "portal.read"
+    ]
+  ],
+  [
+    "/portal/release-orders",
+    [
+      "portal.read"
+    ]
+  ],
+  [
+    "/release-orders",
+    [
+      "release_order.read"
+    ]
+  ],
+  [
+    "/release-orders/:id",
+    [
+      "release_order.read"
+    ]
+  ],
+  [
+    "/repair-estimates",
+    [
+      "repair.read"
+    ]
+  ],
+  [
+    "/repair-estimates/:id",
+    [
+      "repair.read"
+    ]
+  ],
+  [
+    "/repair-work-orders",
+    [
+      "repair.read"
+    ]
+  ],
+  [
+    "/repair-work-orders/:id",
+    [
+      "repair.read"
     ]
   ],
   [
@@ -483,6 +621,58 @@ const READ_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = [
     ]
   ],
   [
+    "/trouble-gate",
+    [
+      "container.read"
+    ]
+  ],
+  [
+    "/truck-appointments",
+    [
+      "truck_appointment.manage"
+    ]
+  ],
+  [
+    "/truck-appointments/:id",
+    [
+      "truck_appointment.manage"
+    ]
+  ],
+  [
+    "/user-saved-filters",
+    []
+  ],
+  [
+    "/work-instructions",
+    [
+      "work_instruction.execute"
+    ]
+  ],
+  [
+    "/work-instructions/:id",
+    [
+      "work_instruction.execute"
+    ]
+  ],
+  [
+    "/workflow/stage-summary",
+    [
+      "container.read"
+    ]
+  ],
+  [
+    "/yard-zones",
+    [
+      "yard.configure"
+    ]
+  ],
+  [
+    "/yard-zones/:id",
+    [
+      "yard.configure"
+    ]
+  ],
+  [
     "/yard/blocks",
     [
       "yard.read"
@@ -513,6 +703,12 @@ const READ_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = [
     ]
   ],
   [
+    "/yard/inventory",
+    [
+      "yard.read"
+    ]
+  ],
+  [
     "/yard/movements",
     [
       "yard.read"
@@ -529,33 +725,7 @@ const READ_ROUTES: ReadonlyArray<readonly [string, readonly string[]]> = [
     [
       "yard.read"
     ]
-  ],
-  // ContPark alignment — new GET endpoints
-  ["/admin/master-data/cedex-codes", ["master_data.read"]],
-  ["/eir", ["eir.read"]],
-  ["/eir/:id", ["eir.read"]],
-  ["/eir/:id/damages", ["eir.read"]],
-  ["/containers/:visitId/eir", ["eir.read"]],
-  ["/repair-estimates", ["repair.read"]],
-  ["/repair-estimates/:id", ["repair.read"]],
-  ["/repair-work-orders", ["repair.read"]],
-  ["/repair-work-orders/:id", ["repair.read"]],
-  ["/release-orders", ["release_order.read"]],
-  ["/release-orders/:id", ["release_order.read"]],
-  ["/depot-orders", ["depot_order.read"]],
-  ["/depot-orders/:id", ["depot_order.read"]],
-  ["/portal/containers", ["portal.read"]],
-  ["/portal/containers/:visitId", ["portal.read"]],
-  ["/portal/invoices", ["portal.read"]],
-  ["/portal/release-orders", ["portal.read"]],
-  ["/truck-appointments", ["truck_appointment.manage"]],
-  ["/truck-appointments/:id", ["truck_appointment.manage"]],
-  ["/edi-templates", ["edi_template.manage"]],
-  ["/edi-templates/:id", ["edi_template.manage"]],
-  ["/yard-zones", ["yard.configure"]],
-  ["/yard-zones/:id", ["yard.configure"]],
-  ["/work-instructions", ["work_instruction.execute"]],
-  ["/work-instructions/:id", ["work_instruction.execute"]]
+  ]
 ];
 
 // Login-only routes that the service still refuses to external-only accounts.
