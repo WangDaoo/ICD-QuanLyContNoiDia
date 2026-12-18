@@ -7,11 +7,8 @@ import {
   type RepairEstimate,
   type RepairEstimateItem,
   type RepairWorkOrder,
-  type QueryRepairEstimatesParams,
 } from '../services/api/repair.service';
-
-// --- Types ---
-type EstimateStatusTab = 'ALL' | 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'IN_PROGRESS';
+import { repairEstimateQuery, type EstimateStatusTab } from './repair/repair-estimate-query';
 
 // --- Helpers ---
 const ESTIMATE_STATUS_LABELS: Record<string, string> = {
@@ -406,8 +403,8 @@ interface RepairViewProps {
   targetVisitId?: string;
 }
 
-export const RepairView: React.FC<RepairViewProps> = ({ targetEstimateId, targetWorkOrderId }) => {
-  const { currentUser } = useApp();
+export const RepairView: React.FC<RepairViewProps> = ({ targetEstimateId, targetWorkOrderId, targetVisitId }) => {
+  const { currentUser, containerVisits } = useApp();
 
   // Permission checks
   const canRead = canAccessWebTab(currentUser, 'repair');
@@ -418,6 +415,8 @@ export const RepairView: React.FC<RepairViewProps> = ({ targetEstimateId, target
   // Filter state
   const [statusTab, setStatusTab] = useState<EstimateStatusTab>('ALL');
   const [page, setPage] = useState(1);
+  // Arriving from a task or container narrows the list to that container visit until the user clears it.
+  const [visitFilter, setVisitFilter] = useState<string | undefined>(targetVisitId);
 
   // Data state
   const [estimates, setEstimates] = useState<RepairEstimate[]>([]);
@@ -439,13 +438,7 @@ export const RepairView: React.FC<RepairViewProps> = ({ targetEstimateId, target
     setLoading(true);
     setError(null);
     try {
-      const params: QueryRepairEstimatesParams = {
-        page,
-        pageSize: 20,
-        ...(statusTab !== 'ALL' && statusTab !== 'IN_PROGRESS' ? { status: statusTab } : {}),
-        ...(statusTab === 'IN_PROGRESS' ? { workOrderStatus: 'IN_PROGRESS' } : {}),
-      };
-      const result = await repairService.findAll(params);
+      const result = await repairService.findAll(repairEstimateQuery({ page, statusTab, visitId: visitFilter }));
       if (ticket !== requestRef.current) return;
       setEstimates(result.data);
       setTotalPages(result.meta.totalPages);
@@ -456,7 +449,7 @@ export const RepairView: React.FC<RepairViewProps> = ({ targetEstimateId, target
     } finally {
       if (ticket === requestRef.current) setLoading(false);
     }
-  }, [canRead, page, statusTab]);
+  }, [canRead, page, statusTab, visitFilter]);
 
   useEffect(() => {
     void fetchData();
@@ -464,6 +457,17 @@ export const RepairView: React.FC<RepairViewProps> = ({ targetEstimateId, target
 
   // Reset page on tab change
   useEffect(() => { setPage(1); }, [statusTab]);
+
+  // A new navigation target replaces the container filter
+  useEffect(() => {
+    setVisitFilter(targetVisitId);
+    setPage(1);
+  }, [targetVisitId]);
+
+  const visitFilterContainer = visitFilter
+    ? containerVisits.find((v) => v.id === visitFilter)?.containerNumber ??
+      estimates.find((e) => e.containerVisitId === visitFilter)?.containerVisit?.container?.containerNumber
+    : undefined;
 
   // Auto-select estimate when navigated here from a task
   useEffect(() => {
@@ -569,6 +573,21 @@ export const RepairView: React.FC<RepairViewProps> = ({ targetEstimateId, target
             />
           ))}
         </div>
+
+        {visitFilter && (
+          <div className="flex items-center gap-3 px-4 py-2 border-b border-slate-100 bg-blue-50 text-sm text-blue-800">
+            <span>
+              Đang lọc theo container <strong className="font-mono">{visitFilterContainer ?? 'đã chọn'}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => { setVisitFilter(undefined); setPage(1); }}
+              className="ml-auto text-xs font-semibold text-blue-700 underline"
+            >
+              Xem tất cả phiếu
+            </button>
+          </div>
+        )}
 
         {/* Table */}
         {loading ? (

@@ -51,7 +51,7 @@ export const ManifestsView: React.FC = () => {
 
   const can = (p: string) => hasWebPermission(currentUser, p);
 
-  const { state, rows, meta, loading, error, setStatus, setFilter, setSort, setPage, setPageSize, reload } =
+  const { state, rows, meta, loading, error, setStatus, setFilter, patchState, setSort, setPage, setPageSize, reload } =
     useTableQuery(MANIFESTS_TABLE, fetchManifestPage);
 
   const [drawer, setDrawer] = useState<DrawerState>(null);
@@ -154,6 +154,7 @@ export const ManifestsView: React.FC = () => {
         onSort={setSort}
         filters={state.filters}
         onFilterChange={handleFilter}
+        onClearFilters={() => patchState({ filters: {} })}
         rowTone={manifestRowTone}
         rowActions={rowActions}
         onRetry={reload}
