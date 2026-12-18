@@ -26,7 +26,15 @@ export function useCommandAction() {
       setPending(false);
     }
   };
-  return { pending, notice, run, isPending: () => inFlight.current, clear: () => setNotice(null) };
+  return {
+    pending,
+    notice,
+    run,
+    isPending: () => inFlight.current,
+    clear: () => setNotice(null),
+    /** Shows a result produced outside run() in the same notice slot. */
+    show: (result: CommandResult) => setNotice(result),
+  };
 }
 
 export function CommandNotice({ notice }: { notice: CommandResult | null }) {

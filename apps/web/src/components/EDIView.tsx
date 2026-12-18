@@ -7,6 +7,9 @@ import { ediTemplatesService } from '../services/api/edi-templates.service';
 
 import { useCommandAction, CommandNotice } from './useCommandAction';
 import { CollectionState } from './CollectionState';
+import { ConfirmDialog } from './data-table/ConfirmDialog';
+import { RESOLVE_EDI_ALERT_INPUT } from './reason-inputs';
+import type { EdiAlert } from '../types';
 
 export const EDIView: React.FC = () => {
   const {
@@ -45,6 +48,7 @@ export const EDIView: React.FC = () => {
   );
   const selectedEdi = ediMessages.find((m) => m.id === selectedEdiId) || null;
   const [copied, setCopied] = useState(false);
+  const [resolveTarget, setResolveTarget] = useState<EdiAlert | null>(null);
   const [filterType, setFilterType] = useViewQueryState('edi', 'type', 'ALL');
 
   const filteredEdi = ediMessages.filter((m) => {
@@ -58,7 +62,7 @@ export const EDIView: React.FC = () => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      alert('Không thể sao chép nội dung.');
+      action.show({ success: false, message: 'Không thể sao chép nội dung.' });
     }
   };
 
@@ -255,9 +259,10 @@ export const EDIView: React.FC = () => {
                     </button>
                   )}
                   <button
+                    disabled={action.pending || !can('edi.alert.manage')}
                     onClick={() => {
-                      const note = window.prompt('Ghi chú xử lý:');
-                      if (note) void action.run(() => resolveEdiAlert(a.id, note));
+                      action.clear();
+                      setResolveTarget(a);
                     }}
                     className="px-3 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-md font-bold border border-emerald-200"
                   >
@@ -542,6 +547,31 @@ export const EDIView: React.FC = () => {
             )}
           </div>
         </div>
+      )}
+
+      {resolveTarget && (
+        <ConfirmDialog
+          title={`Đánh dấu đã xử lý cảnh báo ${resolveTarget.containerNumber}?`}
+          message={
+            <>
+              <p>{resolveTarget.message}</p>
+              {action.notice && !action.notice.success && (
+                <div className="mt-2">
+                  <CommandNotice notice={action.notice} />
+                </div>
+              )}
+            </>
+          }
+          confirmLabel="Đánh dấu đã xử lý"
+          input={RESOLVE_EDI_ALERT_INPUT}
+          pending={action.pending}
+          onConfirm={(note) =>
+            void action.run(() => resolveEdiAlert(resolveTarget.id, note)).then((result) => {
+              if (result?.success) setResolveTarget(null);
+            })
+          }
+          onCancel={() => setResolveTarget(null)}
+        />
       )}
     </div>
   );

@@ -155,7 +155,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
         setPaymentError(result.message);
         return;
       }
-      alert(result.message);
+      action.show(result);
       setShowPayModal(false);
       setSelectedInvoice(null);
     } catch (error) {

@@ -39,7 +39,7 @@ export const PartnerManagementView: React.FC<PartnerManagementViewProps> = ({ mo
       setCopiedKey(text);
       setTimeout(() => setCopiedKey(null), 2000);
     } catch {
-      alert('Không thể sao chép. Vui lòng chọn và sao chép khóa thủ công.');
+      action.show({ success: false, message: 'Không thể sao chép. Vui lòng chọn và sao chép khóa thủ công.' });
     }
   };
 
@@ -47,10 +47,8 @@ export const PartnerManagementView: React.FC<PartnerManagementViewProps> = ({ mo
     if (!window.confirm(`Thu hồi khóa hiện tại và cấp khóa mới cho ${client.partnerName}?`)) return;
     const res = await action.run(() => rotatePartnerApiKey(client.id));
     if (!res) return;
-    if (!res.success || !res.plainApiKey) {
-      alert(res.message);
-      return;
-    }
+    // run() has already put res.message in the page notice.
+    if (!res.success || !res.plainApiKey) return;
     setNewApiKeyResult(res.plainApiKey);
     setShowAddModal(true);
   };

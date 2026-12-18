@@ -3,7 +3,7 @@ import { ModalOverlay } from './ModalOverlay';
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { readinessLabel } from '../services/readiness-labels';
-import { ContainerVisit, ContainerState, HoldType } from '../types';
+import { ContainerVisit, ContainerState, HoldType, OperationalHold } from '../types';
 import {
   Boxes,
   Search,
@@ -37,6 +37,8 @@ import { WORKFLOW_STAGES, WORKFLOW_STAGE_LABELS, isWorkflowStage } from '../serv
 import { SavedFilterBar } from './SavedFilterBar';
 import { csvFileName, downloadCsv } from './data-table/csv';
 import { containerVisitsCsv } from './containers/container-csv';
+import { ConfirmDialog } from './data-table/ConfirmDialog';
+import { CANCEL_CONTAINER_VISIT_INPUT, RELEASE_HOLD_INPUT } from './reason-inputs';
 import type { UserSavedFilter } from '../services/api/saved-filters.service';
 
 interface ContainersViewProps {
@@ -146,6 +148,8 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
 
   // New Hold Form
   const [showAddHold, setShowAddHold] = useState(false);
+  const [cancelVisitTarget, setCancelVisitTarget] = useState<ContainerVisit | null>(null);
+  const [releaseHoldTarget, setReleaseHoldTarget] = useState<OperationalHold | null>(null);
   const [newHoldType, setNewHoldType] = useState<HoldType>('CUSTOMS');
   const [newHoldReason, setNewHoldReason] = useState('');
 
@@ -858,14 +862,9 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                         <button
                           hidden={!can('container.cancel')}
                           disabled={action.pending}
-                          onClick={async () => {
-                            const reason = window.prompt('Lý do hủy Container Visit:');
-                            if (reason) {
-                              const res = await action.run(() =>
-                                cancelContainerVisit(activeVisit.id, reason),
-                              );
-                              if (res?.success) setActiveModalVisitId(null);
-                            }
+                          onClick={() => {
+                            action.clear();
+                            setCancelVisitTarget(activeVisit);
                           }}
                           className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg font-bold border border-rose-200"
                         >
@@ -1371,15 +1370,9 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                           <button
                             hidden={!can('operational_hold.manage')}
                             disabled={action.pending}
-                            onClick={async () => {
-                              const note = prompt('Nhập lý do giải phóng lệnh giữ:');
-                              if (
-                                note &&
-                                window.confirm(
-                                  `Giải phóng lệnh giữ ${h.holdType} cho ${activeVisit.containerNumber}?`,
-                                )
-                              )
-                                await action.run(() => releaseOperationalHold(h.id, note));
+                            onClick={() => {
+                              action.clear();
+                              setReleaseHoldTarget(h);
                             }}
                             className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg"
                           >
@@ -1708,6 +1701,59 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
             </form>
           </div>
         </ModalOverlay>
+      )}
+
+      {cancelVisitTarget && (
+        <ConfirmDialog
+          title={`Hủy Container Visit ${cancelVisitTarget.containerNumber}?`}
+          message={
+            <>
+              <p>Container Visit đã hủy không thể khôi phục.</p>
+              {action.notice && !action.notice.success && (
+                <div className="mt-2">
+                  <CommandNotice notice={action.notice} />
+                </div>
+              )}
+            </>
+          }
+          confirmLabel="Hủy Container Visit"
+          tone="danger"
+          input={CANCEL_CONTAINER_VISIT_INPUT}
+          pending={action.pending}
+          onConfirm={(reason) =>
+            void action.run(() => cancelContainerVisit(cancelVisitTarget.id, reason)).then((result) => {
+              if (!result?.success) return;
+              setCancelVisitTarget(null);
+              setActiveModalVisitId(null);
+            })
+          }
+          onCancel={() => setCancelVisitTarget(null)}
+        />
+      )}
+
+      {releaseHoldTarget && (
+        <ConfirmDialog
+          title={`Giải phóng lệnh giữ ${releaseHoldTarget.holdType}${activeVisit ? ` cho ${activeVisit.containerNumber}` : ''}?`}
+          message={
+            <>
+              <p>{releaseHoldTarget.reason}</p>
+              {action.notice && !action.notice.success && (
+                <div className="mt-2">
+                  <CommandNotice notice={action.notice} />
+                </div>
+              )}
+            </>
+          }
+          confirmLabel="Giải phóng"
+          input={RELEASE_HOLD_INPUT}
+          pending={action.pending}
+          onConfirm={(reason) =>
+            void action.run(() => releaseOperationalHold(releaseHoldTarget.id, reason)).then((result) => {
+              if (result?.success) setReleaseHoldTarget(null);
+            })
+          }
+          onCancel={() => setReleaseHoldTarget(null)}
+        />
       )}
     </div>
   );
