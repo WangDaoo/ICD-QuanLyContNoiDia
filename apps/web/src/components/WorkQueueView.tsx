@@ -8,6 +8,7 @@ import {
   Filter,
   CheckCircle2,
   AlertTriangle,
+  Download,
 } from 'lucide-react';
 import { canAccessWebTab } from '../services/permissions';
 import { taskDestination, type NavigationContext } from '../navigation';
@@ -16,7 +17,8 @@ import { useViewQueryState } from '../context/useViewQueryState';
 import { CollectionState, ConfirmedResourceValue } from './CollectionState';
 import type { NavTabId } from '../navigation-modules';
 import { SavedFilterBar } from './SavedFilterBar';
-import { ExportButton } from './ExportButton';
+import { csvFileName, downloadCsv } from './data-table/csv';
+import { workQueueCsv } from './work-queue/work-queue-csv';
 import type { UserSavedFilter } from '../services/api/saved-filters.service';
 
 interface WorkQueueViewProps {
@@ -107,15 +109,16 @@ export const WorkQueueView: React.FC<WorkQueueViewProps> = ({
             <span className="text-blue-600 font-bold">{workQueue.length}</span> Tổng việc
           </div>
           </ConfirmedResourceValue>
-          <ExportButton
-            label="Xuất CSV"
-            path="/work-queue/export"
-            params={{
-              urgency: urgencyFilter !== 'ALL' ? urgencyFilter : undefined,
-              type: taskTypeFilter !== 'ALL' ? taskTypeFilter : undefined,
-            }}
-            filename={`cong-viec-${new Date().toISOString().slice(0, 10)}.csv`}
-          />
+          <button
+            type="button"
+            disabled={filteredTasks.length === 0}
+            onClick={() => downloadCsv(csvFileName('cong-viec'), workQueueCsv(filteredTasks))}
+            title="Xuất các tác vụ đang hiển thị theo bộ lọc"
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60"
+          >
+            <Download className="w-4 h-4 shrink-0" />
+            Xuất CSV
+          </button>
         </div>
       </div>
 

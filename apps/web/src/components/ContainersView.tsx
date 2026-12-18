@@ -15,6 +15,7 @@ import {
   Send,
   Plus,
   ChevronRight,
+  Download,
 } from 'lucide-react';
 import type { NavTabId } from '../navigation-modules';
 import { useBackendReadiness } from './useBackendReadiness';
@@ -34,7 +35,8 @@ import { ContainerInspector } from './ContainerInspector';
 import { WorkflowStageChip } from './WorkflowStageChip';
 import { WORKFLOW_STAGES, WORKFLOW_STAGE_LABELS, isWorkflowStage } from '../services/workflow';
 import { SavedFilterBar } from './SavedFilterBar';
-import { ExportButton } from './ExportButton';
+import { csvFileName, downloadCsv } from './data-table/csv';
+import { containerVisitsCsv } from './containers/container-csv';
 import type { UserSavedFilter } from '../services/api/saved-filters.service';
 
 interface ContainersViewProps {
@@ -340,16 +342,16 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
               Tổng cộng: {containerVisits.length} containers
             </ConfirmedResourceValue>
           </span>
-          <ExportButton
-            label="Xuất CSV"
-            path="/containers/export"
-            params={{
-              search: searchTerm || undefined,
-              state: stateFilter !== 'ALL' ? stateFilter : undefined,
-              hasBlockerOnly: hasBlockerOnly || undefined,
-            }}
-            filename={`containers-${new Date().toISOString().slice(0, 10)}.csv`}
-          />
+          <button
+            type="button"
+            disabled={filteredVisits.length === 0}
+            onClick={() => downloadCsv(csvFileName('container'), containerVisitsCsv(filteredVisits))}
+            title="Xuất các container đang hiển thị theo bộ lọc"
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60"
+          >
+            <Download className="w-4 h-4 shrink-0" />
+            Xuất CSV
+          </button>
           <button
             hidden={!can('container.create')}
             onClick={() => setShowCreateVisit(true)}

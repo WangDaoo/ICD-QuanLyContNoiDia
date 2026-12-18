@@ -12,7 +12,6 @@ import { vietnamDateInput } from '../lib/time';
 import { CollectionState, ConfirmedResourceValue, ResourceContent } from './CollectionState';
 import { isValidPaymentAmount, PAYMENT_AMOUNT_ERROR } from '../services/payment-amount';
 import { billingExtrasService, type ProformaResult } from '../services/api/billing-extras.service';
-import { ExportButton } from './ExportButton';
 
 interface BillingViewProps {
   onNavigate: (tab: NavTabId, contextId?: string) => void;
