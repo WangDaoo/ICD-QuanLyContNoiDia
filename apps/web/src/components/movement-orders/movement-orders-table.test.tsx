@@ -33,6 +33,7 @@ const baseRow: MovementOrderRow = {
   expiresAt: null,
   authorizedAt: null,
   authorizedByName: '',
+  cancelReason: null,
 };
 
 const columns = movementOrderColumns(NOW);

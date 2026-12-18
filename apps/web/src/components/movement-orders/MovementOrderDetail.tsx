@@ -31,6 +31,7 @@ export function MovementOrderDetail({ row, now }: { row: MovementOrderRow; now?:
     { label: 'Người duyệt', value: row.authorizedByName || '—' },
     { label: 'Duyệt lúc', value: formatVietnamDateTime(row.authorizedAt) },
     { label: 'Hạn lệnh', value: formatVietnamDateTime(row.expiresAt) },
+    ...(row.status === 'CANCELLED' ? [{ label: 'Lý do huỷ', value: row.cancelReason || '—' }] : []),
   ];
   return (
     <dl className="grid grid-cols-[9rem_1fr] gap-x-3 gap-y-1 text-sm">

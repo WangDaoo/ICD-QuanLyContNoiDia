@@ -6,19 +6,21 @@ import { QueryMovementOrdersDto } from './dto/query-movement-orders.dto';
 import { MovementOrderStatePolicy } from './policies/movement-order-state.policy';
 import { MovementOrdersService } from './movement-orders.service';
 
-function setup() {
+function setup(orders: unknown[] = [], events: unknown[] = []) {
   const movementOrder = {
     count: jest.fn(async () => 2),
-    findMany: jest.fn(async () => []),
+    findMany: jest.fn(async () => orders),
+    findFirst: jest.fn(async () => orders[0] ?? null),
     groupBy: jest.fn(async () => [{ status: 'DRAFT', _count: { _all: 2 } }]),
   };
+  const containerEvent = { findMany: jest.fn(async () => events) };
   const service = Reflect.construct(MovementOrdersService, [
-    { movementOrder },
+    { movementOrder, containerEvent },
     new MovementOrderStatePolicy(),
     {},
     {},
   ]) as MovementOrdersService;
-  return { service, movementOrder };
+  return { service, movementOrder, containerEvent };
 }
 
 const query = (values: Partial<QueryMovementOrdersDto>) =>
@@ -70,5 +72,64 @@ describe('MovementOrdersService.findAll', () => {
         include: MOVEMENT_ORDER_LIST_INCLUDE,
       }),
     );
+  });
+});
+
+const order = (id: string, containerVisitId: string, status: MovementOrderStatus) => ({
+  id,
+  containerVisitId,
+  status,
+});
+const cancelEvent = (referenceId: string, note: string) => ({
+  metadata: { referenceType: 'movement_order', referenceId },
+  note,
+});
+
+describe('MovementOrdersService lý do huỷ', () => {
+  it('mỗi lệnh đã huỷ mang lý do ghi trong sự kiện huỷ của chính nó', async () => {
+    const { service, containerEvent } = setup(
+      [
+        order('mo-1', 'cv-1', MovementOrderStatus.CANCELLED),
+        order('mo-2', 'cv-1', MovementOrderStatus.DRAFT),
+        order('mo-3', 'cv-2', MovementOrderStatus.CANCELLED),
+      ],
+      [cancelEvent('mo-3', 'Hãng tàu đổi lịch'), cancelEvent('mo-1', 'Sai số container')],
+    );
+    const result = await service.findAll('icd-1', query({}));
+    expect(result.data.map((o) => [o.id, o.cancelReason])).toEqual([
+      ['mo-1', 'Sai số container'],
+      ['mo-2', null],
+      ['mo-3', 'Hãng tàu đổi lịch'],
+    ]);
+    expect(containerEvent.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { visitId: { in: ['cv-1', 'cv-2'] }, eventType: 'MOVEMENT_ORDER_CANCELLED' },
+      }),
+    );
+  });
+
+  it('lệnh huỷ không nhập lý do thì không hiện ghi chú mặc định', async () => {
+    const { service } = setup(
+      [order('mo-1', 'cv-1', MovementOrderStatus.CANCELLED)],
+      [cancelEvent('mo-1', 'Hủy Movement Order')],
+    );
+    const result = await service.findAll('icd-1', query({}));
+    expect(result.data[0]?.cancelReason).toBeNull();
+  });
+
+  it('trang không có lệnh huỷ thì không đọc nhật ký sự kiện', async () => {
+    const { service, containerEvent } = setup([order('mo-1', 'cv-1', MovementOrderStatus.DRAFT)]);
+    const result = await service.findAll('icd-1', query({}));
+    expect(result.data[0]?.cancelReason).toBeNull();
+    expect(containerEvent.findMany).not.toHaveBeenCalled();
+  });
+
+  it('chi tiết lệnh đã huỷ trả lý do huỷ', async () => {
+    const { service } = setup(
+      [order('mo-1', 'cv-1', MovementOrderStatus.CANCELLED)],
+      [cancelEvent('mo-1', 'Sai số container')],
+    );
+    const detail = await service.findById('icd-1', 'mo-1');
+    expect(detail.cancelReason).toBe('Sai số container');
   });
 });

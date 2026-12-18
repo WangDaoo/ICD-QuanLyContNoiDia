@@ -24,6 +24,8 @@ export interface MovementOrderRow {
   expiresAt: string | null;
   authorizedAt: string | null;
   authorizedByName: string;
+  /** Set only for CANCELLED orders that were cancelled with a reason. */
+  cancelReason: string | null;
 }
 
 export function mapMovementOrderRow(record: Record<string, unknown>): MovementOrderRow {
@@ -51,5 +53,6 @@ export function mapMovementOrderRow(record: Record<string, unknown>): MovementOr
     expiresAt: asOptionalString(record.expiresAt) ?? null,
     authorizedAt: asOptionalString(record.authorizedAt) ?? null,
     authorizedByName: asString(authorizedByUser.name),
+    cancelReason: asOptionalString(record.cancelReason) ?? null,
   };
 }

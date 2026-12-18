@@ -20,6 +20,9 @@ import { MovementOrderStatePolicy } from './policies/movement-order-state.policy
 import { buildMovementOrderListOrderBy, buildMovementOrderListWhere } from './utils/movement-order-list-query.util';
 import { toStatusCounts } from '../../common/utils/status-counts.util';
 
+/** Note recorded on the cancel event when the user gave no reason; not shown as a reason. */
+export const MOVEMENT_ORDER_DEFAULT_CANCEL_NOTE = 'Hủy Movement Order';
+
 @Injectable()
 export class MovementOrdersService {
   constructor(
@@ -52,8 +55,10 @@ export class MovementOrdersService {
       _count: { _all: true },
     });
 
+    const cancelReasons = await this.cancelReasonsFor(items);
+
     return {
-      data: items,
+      data: items.map((item) => ({ ...item, cancelReason: cancelReasons.get(item.id) ?? null })),
       meta: {
         ...getPaginationMeta(page, pageSize, total),
         statusCounts: toStatusCounts(Object.values(MovementOrderStatus), groups),
@@ -79,7 +84,38 @@ export class MovementOrdersService {
       });
     }
 
-    return order;
+    const cancelReasons = await this.cancelReasonsFor([order]);
+    return { ...order, cancelReason: cancelReasons.get(order.id) ?? null };
+  }
+
+  /**
+   * The cancel reason is not a MovementOrder column: cancel() writes it as the note of the
+   * MOVEMENT_ORDER_CANCELLED container event, with the order id in metadata.referenceId.
+   */
+  private async cancelReasonsFor(
+    orders: readonly { id: string; containerVisitId: string; status: MovementOrderStatus }[],
+  ): Promise<Map<string, string | null>> {
+    const reasons = new Map<string, string | null>();
+    const cancelled = orders.filter((order) => order.status === MovementOrderStatus.CANCELLED);
+    if (cancelled.length === 0) return reasons;
+
+    const events = await this.prisma.containerEvent.findMany({
+      where: {
+        visitId: { in: [...new Set(cancelled.map((order) => order.containerVisitId))] },
+        eventType: CONTAINER_EVENT_TYPES.MOVEMENT_ORDER_CANCELLED,
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { metadata: true, note: true },
+    });
+    for (const event of events) {
+      const metadata = event.metadata;
+      const orderId =
+        metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? metadata.referenceId : undefined;
+      if (typeof orderId !== 'string' || reasons.has(orderId)) continue;
+      const note = event.note?.trim();
+      reasons.set(orderId, note && note !== MOVEMENT_ORDER_DEFAULT_CANCEL_NOTE ? note : null);
+    }
+    return reasons;
   }
 
   async create(icdId: string, visitId: string, actorId: string, dto: CreateMovementOrderDto) {
@@ -256,10 +292,10 @@ export class MovementOrdersService {
         actorUserId: actorId,
         referenceType: 'movement_order',
         referenceId: order.id,
-        note: dto.reason || 'Hủy Movement Order',
+        note: dto.reason || MOVEMENT_ORDER_DEFAULT_CANCEL_NOTE,
       });
 
-      return updated;
+      return { ...updated, cancelReason: dto.reason?.trim() || null };
     });
   }
 

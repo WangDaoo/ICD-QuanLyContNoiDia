@@ -62,3 +62,9 @@ test('status không hợp lệ dùng fallback DRAFT; MOVEMENT_ORDER_STATUSES đ�
   assert.equal(row.status, 'DRAFT');
   assert.deepEqual([...MOVEMENT_ORDER_STATUSES], ['DRAFT', 'AUTHORIZED', 'EXPIRED', 'CANCELLED']);
 });
+
+test('lý do huỷ lấy từ cancelReason của API; thiếu thì null', () => {
+  const cancelled = mapMovementOrderRow({ id: 'x', status: 'CANCELLED', cancelReason: 'Sai số container' });
+  assert.equal(cancelled.cancelReason, 'Sai số container');
+  assert.equal(mapMovementOrderRow({ id: 'x' }).cancelReason, null);
+});

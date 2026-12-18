@@ -21,6 +21,7 @@ const baseRow: MovementOrderRow = {
   expiresAt: null,
   authorizedAt: null,
   authorizedByName: '',
+  cancelReason: null,
 };
 
 test('detail hiển thị các trường cơ bản', () => {
@@ -50,4 +51,20 @@ test('detail hiển thị badge Quá hạn khi AUTHORIZED và đã qua hạn', (
   assert.ok(html.includes('Quá hạn'), 'badge quá hạn');
   assert.ok(html.includes('Đã duyệt'), 'nhãn AUTHORIZED');
   assert.ok(html.includes('Trần Văn B'), 'authorizedByName');
+});
+
+test('detail lệnh đã huỷ hiển thị lý do huỷ', () => {
+  const html = renderToStaticMarkup(
+    <MovementOrderDetail row={{ ...baseRow, status: 'CANCELLED', cancelReason: 'Sai số container' }} />,
+  );
+  assert.match(html, /<dt[^>]*>Lý do huỷ<\/dt><dd[^>]*>Sai số container<\/dd>/);
+});
+
+test('detail lệnh đã huỷ không ghi lý do hiển thị gạch ngang', () => {
+  const html = renderToStaticMarkup(<MovementOrderDetail row={{ ...baseRow, status: 'CANCELLED' }} />);
+  assert.match(html, /<dt[^>]*>Lý do huỷ<\/dt><dd[^>]*>—<\/dd>/);
+});
+
+test('detail lệnh chưa huỷ không có dòng lý do huỷ', () => {
+  assert.doesNotMatch(renderToStaticMarkup(<MovementOrderDetail row={baseRow} />), /Lý do huỷ/);
 });
