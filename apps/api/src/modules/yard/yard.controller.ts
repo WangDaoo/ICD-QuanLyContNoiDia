@@ -19,6 +19,7 @@ import { QueryYardMovementsDto } from './dto/query-yard-movements.dto';
 import { QueryYardSlotsDto } from './dto/query-yard-slots.dto';
 import { RequestContainerInspectionDto } from './dto/request-container-inspection.dto';
 import { RequestYardMovementDto } from './dto/request-yard-movement.dto';
+import { ResolveInspectionHoldDto } from './dto/resolve-inspection-hold.dto';
 import { UpdateYardBlockDto } from './dto/update-yard-block.dto';
 import { UpdateYardSlotDto } from './dto/update-yard-slot.dto';
 import { ContainerInspectionService } from './services/container-inspection.service';
@@ -288,6 +289,18 @@ export class YardController {
   ) {
     return {
       data: await this.inspectionService.cancelInspection(id, dto, actor),
+    };
+  }
+
+  @Permissions(PERMISSION_CODES.YARD_INSPECT)
+  @Post('inspections/:id/resolve-hold')
+  async resolveInspectionHold(
+    @Param('id') id: string,
+    @Body() dto: ResolveInspectionHoldDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return {
+      data: await this.inspectionService.resolveInspectionHold(id, dto, actor),
     };
   }
 
