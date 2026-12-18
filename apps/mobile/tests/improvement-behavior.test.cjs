@@ -201,6 +201,9 @@ test('viewed container detail restores only the exact scoped visit after network
     '../api/container.api': { containerApi: { detail: async () => { throw new TypeError('offline'); } } },
     '../../handover/api/handover.api': { handoverApi: {} },
     '../../handover/components/HandoverSummary': { HandoverSummary: 'HandoverSummary' },
+    '../../workflow/workflow.api': { workflowApi: { visit: async () => { throw new TypeError('offline'); } } },
+    '../../workflow/WorkflowChecklistCard': { WorkflowChecklistCard: 'WorkflowChecklistCard' },
+    '../../../components/VisitEvidence': { VisitEvidence: 'VisitEvidence' },
     '../../../storage/read-cache-store': { cacheScope: user => ({ userId: user.id, icdId: user.icdId }), readCache: { read: async (_scope, kind, query) => { assert.equal(kind, 'container'); assert.match(query, /visit-1/); return { savedAt: Date.now(), data: { record: { id: 'visit-1', state: 'IN_YARD', container: { containerNumber: 'MSCU6639870', isoCode: '22G1', size: '20', type: 'DRY' } }, sections: { readiness: { ready: true } } } }; } } },
   });
   const first = f.render(); first.props.onRefresh();
@@ -208,6 +211,8 @@ test('viewed container detail restores only the exact scoped visit after network
   assert.match(text(tree), /MSCU6639870/);
   assert.match(text(tree), /Dữ liệu đã lưu|dữ liệu cũ/i);
   assert.doesNotMatch(text(tree), /ĐỦ ĐIỀU KIỆN CẤP PHIẾU/);
+  // Cached sections never carry the workflow checkpoint, so no blank workflow-stage badge may render.
+  for (const badge of nodes(tree, node => node.type === 'StatusBadge')) assert.equal(typeof badge.props.label, 'string', 'every status badge needs a label');
 });
 test('guarded Expo Go links accept only supported entity routes and reject credentials or permissionless destinations', () => {
   const links = load('src/navigation/deep-links.ts');

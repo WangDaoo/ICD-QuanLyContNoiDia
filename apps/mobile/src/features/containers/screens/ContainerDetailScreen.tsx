@@ -94,7 +94,8 @@ export function ContainerDetailScreen() {
   useFocusEffect(useCallback(() => { void load(); return () => { request.current++; }; }, [load]));
   const slot = sections.location?.slotCode || sections.location?.yardSlot?.slotCode;
   const readiness = sections.readiness;
-  const stageBadge = workflowStageDisplay(sections.workflow?.workflowStage);
+  const stage = sections.workflow?.workflowStage;
+  const stageBadge = stage ? workflowStageDisplay(stage) : null;
   return <ScreenLayout title="Chi tiết container" subtitle={record?.container.containerNumber || params?.containerNo} onBack={() => navigation.goBack()} onRefresh={() => void load()} refreshing={loading}>
     {cachedAt !== null ? <><Text accessibilityLiveRegion="polite" style={styles.muted}>Dữ liệu đã lưu lúc {new Date(cachedAt).toLocaleString('vi-VN')} có thể đã cũ. Kết nối lại và tải mới để xem điều kiện cấp phiếu hiện tại.</Text><PrimaryButton title="Tải lại hồ sơ" variant="secondary" onPress={() => void load()} /></> : null}
     {loading && !record ? <LoadingState /> : error && cachedAt === null ? <ErrorState message={error} onRetry={() => void load()} /> : record ? <>
