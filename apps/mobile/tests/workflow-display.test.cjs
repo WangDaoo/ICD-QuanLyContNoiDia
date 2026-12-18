@@ -28,27 +28,40 @@ test('workflowStageDisplay maps every stage', () => {
   }
 });
 
-test('parseCheckpointFailure extracts mobile envelope stored in body', () => {
-  const err = {
-    body: {
-      type: 'CHECKPOINT_BLOCKED',
-      stage: 'GATE_IN',
-      message: 'Bị chặn.',
-      failures: [
-        { code: 'APPOINTMENT_MISSING', message: 'Chưa có lịch hẹn.', overridable: true, troubleCaseId: 'tc1' },
-        { code: 'OPERATIONAL_HOLD', message: 'Container bị giữ.', overridable: false, troubleCaseId: null },
-      ],
-    },
-  };
-  const result = wd.parseCheckpointFailure(err);
+// ApiError.body is the raw API response: GlobalExceptionFilter wraps CheckpointService's 409 as
+// { error: { code: 'CHECKPOINT_FAILED', message, details: { stage, failures } }, requestId }.
+const checkpointConflict = (details, code = 'CHECKPOINT_FAILED') => ({
+  name: 'ApiError',
+  status: 409,
+  message: 'Container chưa qua được chốt kiểm soát cổng vào.',
+  body: { error: { code, message: 'Container chưa qua được chốt kiểm soát cổng vào.', details }, requestId: 'req-1' },
+});
+
+test('parseCheckpointFailure reads the 409 CHECKPOINT_FAILED envelope the API actually sends', () => {
+  const result = wd.parseCheckpointFailure(checkpointConflict({
+    stage: 'GATE_IN',
+    failures: [
+      { code: 'APPOINTMENT_MISSING', message: 'Chưa có lịch hẹn.', overridable: true, troubleCaseId: 'tc1' },
+      { code: 'OPERATIONAL_HOLD', message: 'Container bị giữ.', overridable: false, troubleCaseId: null },
+    ],
+  }));
   assert.ok(result !== null);
   assert.equal(result.stage, 'GATE_IN');
+  assert.equal(result.message, 'Container chưa qua được chốt kiểm soát cổng vào.');
   assert.equal(result.failures.length, 2);
   assert.equal(result.failures[0].code, 'APPOINTMENT_MISSING');
   assert.equal(result.failures[0].overridable, true);
   assert.equal(result.failures[0].troubleCaseId, 'tc1');
   assert.equal(result.failures[1].overridable, false);
   assert.equal(result.failures[1].troubleCaseId, null);
+});
+
+test('parseCheckpointFailure rejects other conflicts, unknown stages and empty failure lists', () => {
+  const failures = [{ code: 'APPOINTMENT_MISSING', message: 'Chưa có lịch hẹn.', overridable: true }];
+  assert.equal(wd.parseCheckpointFailure(checkpointConflict({ stage: 'GATE_IN', failures }, 'CONFLICT')), null);
+  assert.equal(wd.parseCheckpointFailure(checkpointConflict({ stage: 'YARD', failures })), null);
+  assert.equal(wd.parseCheckpointFailure(checkpointConflict({ stage: 'GATE_IN', failures: [] })), null);
+  assert.equal(wd.parseCheckpointFailure(checkpointConflict(undefined)), null);
 });
 
 test('parseCheckpointFailure returns null for unrelated or missing errors', () => {

@@ -111,38 +111,60 @@ export function checkpointLabel(stage: CheckpointStage): string {
   return CHECKPOINT_LABELS[stage];
 }
 
-function errorBody(root: unknown): unknown {
-  if (root === null || typeof root !== 'object') return root;
-  const r = root as Record<string, unknown>;
-  if (r['body'] !== undefined) return r['body'];
-  if (r['payload'] !== undefined) return r['payload'];
-  return root;
+type UnknownRecord = Record<string, unknown>;
+
+function asRecord(value: unknown): UnknownRecord | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as UnknownRecord) : null;
 }
 
+/**
+ * ApiError.body is the raw API response. GlobalExceptionFilter wraps every error as
+ * { error: { code, message, details }, requestId }; accept that envelope or a bare { code, ... }.
+ */
+function errorBody(root: unknown): UnknownRecord | null {
+  const record = asRecord(root);
+  if (!record) return null;
+  for (const candidate of [record['payload'], record['body'], record]) {
+    const container = asRecord(candidate);
+    if (!container) continue;
+    const nested = asRecord(container['error']);
+    if (nested && typeof nested['code'] === 'string') return nested;
+    if (typeof container['code'] === 'string') return container;
+  }
+  return null;
+}
+
+function isCheckpointStage(value: unknown): value is CheckpointStage {
+  return typeof value === 'string' && (CHECKPOINT_STAGES as readonly string[]).includes(value);
+}
+
+/** Reads the API's 409 CHECKPOINT_FAILED error (CheckpointService.checkpointFailed). */
 export function parseCheckpointFailure(err: unknown): CheckpointFailure | null {
-  if (err === null || err === undefined) return null;
   const body = errorBody(err);
-  if (body === null || typeof body !== 'object') return null;
-  const b = body as Record<string, unknown>;
-  if (b['type'] !== 'CHECKPOINT_BLOCKED') return null;
-  const stage = b['stage'];
-  const message = b['message'];
-  const failures = b['failures'];
-  if (typeof stage !== 'string' || typeof message !== 'string' || !Array.isArray(failures))
-    return null;
+  if (!body || body['code'] !== 'CHECKPOINT_FAILED') return null;
+  const details = asRecord(body['details']);
+  if (!details) return null;
+  const stage = details['stage'];
+  const failures = details['failures'];
+  if (!isCheckpointStage(stage) || !Array.isArray(failures)) return null;
   const items: CheckpointFailureItem[] = [];
-  for (const item of failures) {
-    if (item === null || typeof item !== 'object') continue;
-    const { code, message: msg, overridable, troubleCaseId } = item as Record<string, unknown>;
-    if (typeof code !== 'string' || typeof msg !== 'string') continue;
+  for (const raw of failures) {
+    const item = asRecord(raw);
+    if (!item || typeof item['code'] !== 'string' || !item['code']) continue;
+    const msg = item['message'];
+    const troubleCaseId = item['troubleCaseId'];
     items.push({
-      code,
-      message: msg,
-      overridable: overridable === true,
-      troubleCaseId: typeof troubleCaseId === 'string' ? troubleCaseId : null,
+      code: item['code'],
+      message: typeof msg === 'string' && msg.trim() ? msg : item['code'],
+      overridable: item['overridable'] === true,
+      troubleCaseId: typeof troubleCaseId === 'string' && troubleCaseId ? troubleCaseId : null,
     });
   }
-  return { stage: stage as CheckpointStage, message, failures: items };
+  if (items.length === 0) return null;
+  const message = typeof body['message'] === 'string' && body['message'].trim()
+    ? body['message']
+    : 'Bị chặn tại ' + CHECKPOINT_LABELS[stage].toLowerCase();
+  return { stage, message, failures: items };
 }
 
 export function checkpointRows(workflow: VisitWorkflowDto): CheckpointRow[] {
