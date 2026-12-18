@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Wrench, X, AlertTriangle, CheckCircle2, Clock, XCircle, RotateCcw } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { ViewQueryContext } from '../context/useViewQueryState';
 import { canAccessWebTab, hasWebPermission } from '../services/permissions';
 import {
   repairService,
@@ -8,7 +9,7 @@ import {
   type RepairEstimateItem,
   type RepairWorkOrder,
 } from '../services/api/repair.service';
-import { repairEstimateQuery, type EstimateStatusTab } from './repair/repair-estimate-query';
+import { clearRepairVisitTarget, repairEstimateQuery, type EstimateStatusTab } from './repair/repair-estimate-query';
 
 // --- Helpers ---
 const ESTIMATE_STATUS_LABELS: Record<string, string> = {
@@ -464,6 +465,13 @@ export const RepairView: React.FC<RepairViewProps> = ({ targetEstimateId, target
     setPage(1);
   }, [targetVisitId]);
 
+  const viewQuery = useContext(ViewQueryContext);
+  const showAllEstimates = () => {
+    setVisitFilter(undefined);
+    setPage(1);
+    clearRepairVisitTarget(viewQuery);
+  };
+
   const visitFilterContainer = visitFilter
     ? containerVisits.find((v) => v.id === visitFilter)?.containerNumber ??
       estimates.find((e) => e.containerVisitId === visitFilter)?.containerVisit?.container?.containerNumber
@@ -581,7 +589,7 @@ export const RepairView: React.FC<RepairViewProps> = ({ targetEstimateId, target
             </span>
             <button
               type="button"
-              onClick={() => { setVisitFilter(undefined); setPage(1); }}
+              onClick={showAllEstimates}
               className="ml-auto text-xs font-semibold text-blue-700 underline"
             >
               Xem tất cả phiếu

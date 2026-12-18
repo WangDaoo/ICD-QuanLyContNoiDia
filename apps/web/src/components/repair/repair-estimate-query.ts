@@ -22,3 +22,17 @@ export function repairEstimateQuery({
     ...(visitId ? { containerVisitId: visitId } : {}),
   };
 }
+
+/**
+ * Drops the container target from the M&R address. Without this, re-opening the same
+ * work-queue task keeps an unchanged `visitId` prop, so the container filter is not re-applied.
+ */
+export function clearRepairVisitTarget(
+  viewQuery: { view: string; search: string; replaceSearch: (search: string) => void } | undefined,
+): void {
+  if (viewQuery?.view !== 'repair') return;
+  const params = new URLSearchParams(viewQuery.search);
+  if (!params.has('visitId')) return;
+  params.delete('visitId');
+  viewQuery.replaceSearch(params.toString());
+}
