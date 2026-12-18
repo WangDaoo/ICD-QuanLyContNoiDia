@@ -36,10 +36,24 @@ import { WorkflowStageChip } from './WorkflowStageChip';
 import { WORKFLOW_STAGES, WORKFLOW_STAGE_LABELS, isWorkflowStage } from '../services/workflow';
 import { SavedFilterBar } from './SavedFilterBar';
 import { csvFileName, downloadCsv } from './data-table/csv';
-import { containerVisitsCsv } from './containers/container-csv';
+import { CONTAINER_STATE_LABELS, containerVisitsCsv } from './containers/container-csv';
 import { ConfirmDialog } from './data-table/ConfirmDialog';
 import { CANCEL_CONTAINER_VISIT_INPUT, RELEASE_HOLD_INPUT } from './reason-inputs';
 import type { UserSavedFilter } from '../services/api/saved-filters.service';
+
+/** Every state is listed so the badge never falls back to the raw state code. */
+const STATE_BADGE_CLASSES: Record<ContainerState, string> = {
+  PENDING: 'bg-slate-100 text-slate-700',
+  AUTHORIZED: 'bg-blue-100 text-blue-800',
+  IN_YARD: 'bg-emerald-100 text-emerald-800',
+  IN_STRIPPING: 'bg-purple-100 text-purple-800',
+  STRIPPED: 'bg-purple-50 text-purple-700',
+  UNDER_INSPECTION: 'bg-amber-100 text-amber-800',
+  GATE_PASS_ISSUED: 'bg-indigo-100 text-indigo-800',
+  EXITED: 'bg-slate-200 text-slate-800',
+  CANCELLED: 'bg-slate-100 text-slate-600',
+};
+const CONTAINER_STATES = Object.keys(CONTAINER_STATE_LABELS) as ContainerState[];
 
 interface ContainersViewProps {
   onNavigate: (tab: NavTabId, contextId?: string) => void;
@@ -259,60 +273,11 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
     }
   };
 
-  const getStateBadge = (state: ContainerState) => {
-    switch (state) {
-      case 'PENDING':
-        return (
-          <span className="container-state-badge px-2 py-1 rounded-full text-caption font-bold bg-slate-100 text-slate-700">
-            Chờ tiếp nhận
-          </span>
-        );
-      case 'AUTHORIZED':
-        return (
-          <span className="container-state-badge px-2 py-1 rounded-full text-caption font-bold bg-blue-100 text-blue-800">
-            Đã duyệt
-          </span>
-        );
-      case 'IN_YARD':
-        return (
-          <span className="container-state-badge px-2 py-1 rounded-full text-caption font-bold bg-emerald-100 text-emerald-800">
-            Đang ở bãi
-          </span>
-        );
-      case 'UNDER_INSPECTION':
-        return (
-          <span className="container-state-badge px-2 py-1 rounded-full text-caption font-bold bg-amber-100 text-amber-800">
-            Đang kiểm định
-          </span>
-        );
-      case 'IN_STRIPPING':
-        return (
-          <span className="container-state-badge px-2 py-1 rounded-full text-caption font-bold bg-purple-100 text-purple-800">
-            Đang rút hàng
-          </span>
-        );
-      case 'GATE_PASS_ISSUED':
-        return (
-          <span className="container-state-badge px-2 py-1 rounded-full text-caption font-bold bg-indigo-100 text-indigo-800">
-            Đã cấp phiếu
-          </span>
-        );
-      case 'EXITED':
-        return (
-          <span className="container-state-badge px-2 py-1 rounded-full text-caption font-bold bg-slate-200 text-slate-800">
-            Đã ra cổng
-          </span>
-        );
-      case 'CANCELLED':
-        return <span className="container-state-badge px-2 py-1 rounded-full bg-slate-100 text-slate-600 text-caption font-bold">Đã hủy</span>;
-      default:
-        return (
-          <span className="container-state-badge px-2 py-1 rounded-full text-caption font-bold bg-slate-100 text-slate-600">
-            {state}
-          </span>
-        );
-    }
-  };
+  const getStateBadge = (state: ContainerState) => (
+    <span className={`container-state-badge px-2 py-1 rounded-full text-caption font-bold ${STATE_BADGE_CLASSES[state] ?? 'bg-slate-100 text-slate-600'}`}>
+      {CONTAINER_STATE_LABELS[state] ?? state}
+    </span>
+  );
 
   return (
     <div className={`space-y-5 transition-all ${inspectorVisit ? 'md:mr-96' : ''}`}>
@@ -404,12 +369,11 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
             className="border border-slate-200 rounded-lg px-3 py-2 bg-slate-50 text-slate-700 font-medium"
           >
             <option value="ALL">Tất cả trạng thái</option>
-            <option value="PENDING">Pending</option>
-            <option value="AUTHORIZED">Authorized (Chờ cổng)</option>
-            <option value="IN_YARD">In Yard (Trong bãi)</option>
-            <option value="UNDER_INSPECTION">Under Inspection</option>
-            <option value="GATE_PASS_ISSUED">Gate Pass Issued</option>
-            <option value="EXITED">Exited (Đã ra cổng)</option>
+            {CONTAINER_STATES.map((state) => (
+              <option key={state} value={state}>
+                {CONTAINER_STATE_LABELS[state]}
+              </option>
+            ))}
           </select>
 
           <select

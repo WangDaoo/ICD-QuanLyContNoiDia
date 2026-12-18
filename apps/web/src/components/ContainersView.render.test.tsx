@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AppContext } from '../context/app-context.shared';
 import type { AppContextType } from '../context/AppContext';
-import type { ContainerVisit, User } from '../types';
+import type { ContainerState, ContainerVisit, User } from '../types';
 import { ContainersView } from './ContainersView';
+import { CONTAINER_STATE_LABELS } from './containers/container-csv';
 
 const currentUser: User = {
   id: 'u-1',
@@ -33,7 +34,7 @@ const visit = {
   grossWeightKg: 21000,
 } as ContainerVisit;
 
-function exportButton(containerVisits: ContainerVisit[]): string {
+function renderContainers(containerVisits: ContainerVisit[]): string {
   const value = {
     currentUser,
     containerVisits,
@@ -47,11 +48,15 @@ function exportButton(containerVisits: ContainerVisit[]): string {
     resourceStatus: {},
     isLoading: false,
   } as unknown as AppContextType;
-  const html = renderToStaticMarkup(
+  return renderToStaticMarkup(
     <AppContext.Provider value={value}>
       <ContainersView onNavigate={() => {}} />
     </AppContext.Provider>,
   );
+}
+
+function exportButton(containerVisits: ContainerVisit[]): string {
+  const html = renderContainers(containerVisits);
   const button = html.match(/<button[^>]*>(?:(?!<\/button>).)*Xuất CSV(?:(?!<\/button>).)*<\/button>/s)?.[0];
   assert.ok(button, 'the container list offers a CSV export');
   return button;
@@ -63,4 +68,19 @@ test('container CSV export is disabled when no container is listed, since it exp
 
 test('container CSV export is enabled when containers are listed', () => {
   assert.doesNotMatch(exportButton([visit]), /disabled=""/);
+});
+
+const ALL_STATES = Object.keys(CONTAINER_STATE_LABELS) as ContainerState[];
+
+test('every container state shows its Vietnamese badge, never the raw state code', () => {
+  const visits = ALL_STATES.map((state, index) => ({ ...visit, id: `visit-${index}`, containerNumber: `MSCU000000${index}`, state }));
+  const badges = [...renderContainers(visits).matchAll(/class="container-state-badge[^"]*">([^<]*)<\/span>/g)].map((match) => match[1]);
+  assert.deepEqual([...badges].sort(), ALL_STATES.map((state) => CONTAINER_STATE_LABELS[state]).sort());
+});
+
+test('the container state filter offers every state, including stripping and cancelled', () => {
+  const select = renderContainers([visit]).match(/<select aria-label="Lọc trạng thái container"[\s\S]*?<\/select>/)?.[0];
+  assert.ok(select, 'the container list has a state filter');
+  const values = [...select.matchAll(/<option value="([^"]*)"/g)].map((match) => match[1]);
+  assert.deepEqual(values, ['ALL', ...ALL_STATES]);
 });
