@@ -136,6 +136,6 @@ export class PortalService {
 
   async createReleaseOrder(dto: CreateReleaseOrderDto, actor: AuthenticatedUser) {
     this.assertConsigneeAccess(dto.consigneeId, actor);
-    return this.releaseOrderService.create(dto, actor);
+    return this.releaseOrderService.create(dto, actor, { createdByPortal: true });
   }
 }

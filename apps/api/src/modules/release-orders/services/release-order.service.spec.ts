@@ -95,7 +95,25 @@ describe('ReleaseOrderService', () => {
       prisma.$transaction.mockImplementation((fn: (tx: unknown) => Promise<unknown>) => fn(txMock));
       const result = await service.create({ consigneeId: 'cons-001', items: [] }, mockActor);
       expect(txMock.releaseOrder.create).toHaveBeenCalled();
+      expect(txMock.releaseOrder.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ createdByPortal: false }) }),
+      );
       expect(result).toMatchObject({ id: ORDER_ID });
+    });
+
+    it('marks an order submitted through the portal as createdByPortal', async () => {
+      prisma.consignee.findFirst.mockResolvedValue({ id: 'cons-001' });
+      const txMock = {
+        releaseOrder: { create: jest.fn().mockResolvedValue({ id: ORDER_ID }) },
+        $queryRaw: jest.fn(),
+      };
+      prisma.$transaction.mockImplementation((fn: (tx: unknown) => Promise<unknown>) => fn(txMock));
+
+      await service.create({ consigneeId: 'cons-001', items: [] }, mockActor, { createdByPortal: true });
+
+      expect(txMock.releaseOrder.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ createdByPortal: true }) }),
+      );
     });
   });
 

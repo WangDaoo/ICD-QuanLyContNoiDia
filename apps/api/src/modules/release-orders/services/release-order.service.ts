@@ -130,7 +130,11 @@ export class ReleaseOrderService {
     return record;
   }
 
-  async create(dto: CreateReleaseOrderDto, actor: AuthenticatedUser) {
+  async create(
+    dto: CreateReleaseOrderDto,
+    actor: AuthenticatedUser,
+    options: { createdByPortal?: boolean } = {},
+  ) {
     // CONSIGNEE/AGENT may only create orders for their own consignee
     if (this.isPortalRole(actor) && dto.consigneeId !== actor.consigneeId) {
       throw new BadRequestException({
@@ -160,7 +164,7 @@ export class ReleaseOrderService {
           referenceNumber: dto.referenceNumber ?? null,
           validUntil: dto.validUntil ? new Date(dto.validUntil) : null,
           notes: dto.notes ?? null,
-          createdByPortal: false,
+          createdByPortal: options.createdByPortal ?? false,
           items: dto.items?.length
             ? {
                 create: dto.items.map((item) => ({
