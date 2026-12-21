@@ -203,17 +203,34 @@ export class GateInService {
           ? SealStatus.MISSING
           : SealStatus.NOT_APPLICABLE;
 
-      const eirRecord = await tx.eirRecord.create({
-        data: {
-          siteId: actor.icdId,
-          containerVisitId: visitId,
-          eirType: EirType.GATE_IN,
-          conditionCode: dto.conditionCode ?? ContainerConditionCode.SOUND,
-          sealStatus: derivedSealStatus,
-          sealNumber: sealResult.actualSeal,
-          createdById: actor.id,
-        },
+      // Thiết bị hiện trường có thể đã lập phiếu EIR GATE_IN (kèm hư hỏng) trước khi
+      // xác nhận vào cổng — dùng lại phiếu đó thay vì tạo phiếu thứ hai.
+      const preRecordedEir = await tx.eirRecord.findFirst({
+        where: { containerVisitId: visitId, siteId: actor.icdId, eirType: EirType.GATE_IN },
+        orderBy: { createdAt: 'desc' },
       });
+
+      const eirRecord = preRecordedEir
+        ? await tx.eirRecord.update({
+            where: { id: preRecordedEir.id },
+            data: {
+              conditionCode:
+                dto.conditionCode ?? preRecordedEir.conditionCode ?? ContainerConditionCode.SOUND,
+              sealStatus: derivedSealStatus,
+              sealNumber: sealResult.actualSeal,
+            },
+          })
+        : await tx.eirRecord.create({
+            data: {
+              siteId: actor.icdId,
+              containerVisitId: visitId,
+              eirType: EirType.GATE_IN,
+              conditionCode: dto.conditionCode ?? ContainerConditionCode.SOUND,
+              sealStatus: derivedSealStatus,
+              sealNumber: sealResult.actualSeal,
+              createdById: actor.id,
+            },
+          });
 
       const reception = await tx.containerReception.create({
         data: {

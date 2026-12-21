@@ -59,7 +59,9 @@ function buildMocks(holdCount = 0, matchedAppointmentId: string | null = null) {
       create: jest.fn().mockResolvedValue(reception),
     },
     eirRecord: {
+      findFirst: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue(eirRecord),
+      update: jest.fn(),
     },
     containerVisit: {
       update: jest.fn().mockResolvedValue({}),
@@ -243,6 +245,76 @@ describe('GateInService.gateIn Phase 2 — EirRecord creation', () => {
     const service = makeService(mocks);
 
     await expect(service.gateIn('visit-1', dto, actor)).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+describe('GateInService.gateIn — EIR recorded on the device before gate-in', () => {
+  const preRecorded = {
+    id: 'eir-pre',
+    siteId: 'site-1',
+    containerVisitId: 'visit-1',
+    eirType: EirType.GATE_IN,
+    conditionCode: ContainerConditionCode.MINOR_DAMAGE,
+    sealStatus: SealStatus.INTACT,
+    createdAt: new Date(),
+  };
+
+  it('reuses the existing GATE_IN EIR instead of creating a second one', async () => {
+    const mocks = buildMocks(0);
+    mocks.tx.eirRecord.findFirst.mockResolvedValue(preRecorded);
+    mocks.tx.eirRecord.update.mockResolvedValue(preRecorded);
+    const service = makeService(mocks);
+
+    const result = await service.gateIn('visit-1', dto, actor);
+
+    expect(mocks.tx.eirRecord.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { containerVisitId: 'visit-1', siteId: 'site-1', eirType: EirType.GATE_IN },
+      }),
+    );
+    expect(mocks.tx.eirRecord.create).not.toHaveBeenCalled();
+    expect(mocks.tx.eirRecord.update).toHaveBeenCalledWith({
+      where: { id: 'eir-pre' },
+      data: {
+        conditionCode: ContainerConditionCode.SOUND,
+        sealStatus: SealStatus.INTACT,
+        sealNumber: 'SEAL001',
+      },
+    });
+    expect(mocks.tx.containerReception.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ eirRecordId: 'eir-pre' }) }),
+    );
+    expect(mocks.gateInAutomationService.afterGateInTx).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ eirRecordId: 'eir-pre' }),
+    );
+    expect(result.eirRecordId).toBe('eir-pre');
+  });
+
+  it('keeps the condition recorded on the device when gate-in sends none', async () => {
+    const mocks = buildMocks(0);
+    mocks.tx.eirRecord.findFirst.mockResolvedValue(preRecorded);
+    mocks.tx.eirRecord.update.mockResolvedValue(preRecorded);
+    const service = makeService(mocks);
+
+    await service.gateIn('visit-1', { ...dto, conditionCode: undefined }, actor);
+
+    expect(mocks.tx.eirRecord.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ conditionCode: ContainerConditionCode.MINOR_DAMAGE }),
+      }),
+    );
+  });
+
+  it('still creates the EIR when none was recorded before gate-in', async () => {
+    const mocks = buildMocks(0);
+    const service = makeService(mocks);
+
+    const result = await service.gateIn('visit-1', dto, actor);
+
+    expect(mocks.tx.eirRecord.update).not.toHaveBeenCalled();
+    expect(mocks.tx.eirRecord.create).toHaveBeenCalledTimes(1);
+    expect(result.eirRecordId).toBe('eir-1');
   });
 });
 
