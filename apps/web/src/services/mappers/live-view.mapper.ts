@@ -91,6 +91,11 @@ export interface LiveCollections {
   notifications: View.AppNotification[];
 }
 
+function auditDetails(data: unknown, reason: unknown): string {
+  if (data !== null && typeof data === 'object') return JSON.stringify(data);
+  return asString(reason);
+}
+
 export function isJsonValue(value: unknown): value is View.JsonValue {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
   if (typeof value === 'number') return Number.isFinite(value);
@@ -422,11 +427,15 @@ export function mapLiveCollections(
     })),
     auditLogs: rows('auditLogs').map((d) => ({
       id: asString(d.id),
-      actor: asString(d.actorName ?? asRecord(d.actor).name ?? d.actorId, '-'),
+      // API: actorUser { id, name, email } + actorUserId; tên cũ giữ làm dự phòng.
+      actor: asString(
+        asRecord(d.actorUser).name ?? d.actorUserId ?? d.actorName ?? asRecord(d.actor).name ?? d.actorId,
+        '-',
+      ),
       action: asString(d.action),
       entityType: asString(d.entityType),
       entityId: asString(d.entityId),
-      details: typeof d.afterData === 'object' ? JSON.stringify(d.afterData) : asString(d.note),
+      details: auditDetails(d.newDataJson ?? d.afterData, d.reason ?? d.note),
       requestId: asString(d.requestId),
       timestamp: asString(d.createdAt),
     })),
