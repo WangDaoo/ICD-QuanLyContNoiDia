@@ -495,7 +495,9 @@ export const EDIView: React.FC = () => {
                       )}
                       <span>{copied ? 'Đã sao chép' : 'Copy'}</span>
                     </button>
-                    {selectedEdi.status !== 'SENT' && can('edi.manage') && (
+                    {/* API chỉ cho gửi lại tin FAILED/DEAD (EdiOutboxService.retryOutbox) */}
+                    {(selectedEdi.status === 'FAILED' || selectedEdi.status === 'DEAD') &&
+                      can('edi.manage') && (
                       <button
                         disabled={action.pending}
                         onClick={() => handleResend(selectedEdi.id)}
