@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
 import { PERMISSION_CODES } from '../../common/constants/permission-codes.constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Permissions } from '../../common/decorators/permissions.decorator';
@@ -254,9 +254,10 @@ export class YardController {
     @Param('visitId') visitId: string,
     @Body() dto: RequestContainerInspectionDto,
     @CurrentUser() actor: AuthenticatedUser,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
     return {
-      data: await this.inspectionService.requestInspection(visitId, dto, actor),
+      data: await this.inspectionService.requestInspection(visitId, dto, actor, idempotencyKey),
     };
   }
 
@@ -328,9 +329,10 @@ export class YardController {
     @Param('visitId') visitId: string,
     @Body() dto: CreateInYardBookingDto,
     @CurrentUser() actor: AuthenticatedUser,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
     return {
-      data: await this.bookingService.createBooking(visitId, dto, actor),
+      data: await this.bookingService.createBooking(visitId, dto, actor, idempotencyKey),
     };
   }
 
