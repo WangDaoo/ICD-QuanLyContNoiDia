@@ -8,25 +8,39 @@ import type { SavedFilterView } from './dtos/create-user-saved-filter.dto';
 import { UserSavedFiltersService } from './services/user-saved-filters.service';
 
 /**
- * Maps each saved-filter view to the permission code required to access it.
- * Keeps the permission boundary aligned with the view's data domain so that
- * a user cannot save or read filters for a view they cannot see.
+ * Maps each saved-filter view to the permission codes that grant access to it
+ * (any one is enough). Keeps the permission boundary aligned with the view's
+ * data domain so that a user cannot save or read filters for a view they
+ * cannot see.
  *
- * Note: there is no dedicated 'work_queue.read' code — MOVEMENT_ORDER_READ is
- * the closest domain permission for work-queue content (movement orders /
- * work instructions).
+ * There is no dedicated 'work_queue.read' code: the work queue shows a task
+ * type to whoever holds one of the permissions that WorkQueueService.getWorkQueue
+ * checks for that type, so the same list gates its saved filters.
  */
-const VIEW_PERMISSION_MAP: Record<SavedFilterView, string> = {
-  containers:    PERMISSION_CODES.CONTAINER_READ,
-  'work-queue':  PERMISSION_CODES.MOVEMENT_ORDER_READ,
-  'truck-visits': PERMISSION_CODES.TRUCK_VISIT_READ,
+const VIEW_PERMISSION_MAP: Record<SavedFilterView, readonly string[]> = {
+  containers: [PERMISSION_CODES.CONTAINER_READ],
+  'work-queue': [
+    PERMISSION_CODES.GATE_IN_CREATE,
+    PERMISSION_CODES.TRUCK_VISIT_READ,
+    PERMISSION_CODES.YARD_UPDATE,
+    PERMISSION_CODES.YARD_READ,
+    PERMISSION_CODES.YARD_MOVE,
+    PERMISSION_CODES.YARD_INSPECT,
+    PERMISSION_CODES.YARD_BOOKING,
+    PERMISSION_CODES.BILLING_READ,
+    PERMISSION_CODES.BILLING_MANAGE,
+    PERMISSION_CODES.GATE_PASS_USE,
+    PERMISSION_CODES.TROUBLE_GATE_OVERRIDE,
+  ],
+  'truck-visits': [PERMISSION_CODES.TRUCK_VISIT_READ],
 };
 
 function assertViewPermission(view: SavedFilterView, actor: AuthenticatedUser): void {
   const required = VIEW_PERMISSION_MAP[view];
   if (!required) return; // unknown view — service will reject it
   const hasPerm =
-    actor.permissionCodes.includes('*') || actor.permissionCodes.includes(required);
+    actor.permissionCodes.includes('*') ||
+    required.some((code) => actor.permissionCodes.includes(code));
   if (!hasPerm) {
     throw new ForbiddenException({
       code: 'INSUFFICIENT_PERMISSION',
