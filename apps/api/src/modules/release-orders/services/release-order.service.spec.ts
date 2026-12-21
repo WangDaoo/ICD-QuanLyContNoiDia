@@ -161,9 +161,70 @@ describe('ReleaseOrderService', () => {
   });
 
   describe('cancel', () => {
+    const sqlText = (call: unknown[]) => (call[0] as Prisma.Sql).sql;
+    const sqlValues = (call: unknown[]) => (call[0] as Prisma.Sql).values;
+
+    it('locks the release order row before its first plain read', async () => {
+      const order = { id: ORDER_ID, siteId: SITE_ID, status: ReleaseOrderStatus.PENDING };
+      const txMock = {
+        $queryRaw: jest.fn().mockResolvedValue([{ status: ReleaseOrderStatus.PENDING }]),
+        releaseOrder: {
+          findFirst: jest.fn().mockResolvedValue(order),
+          update: jest.fn().mockResolvedValue({ ...order, status: ReleaseOrderStatus.CANCELLED }),
+        },
+      };
+      prisma.$transaction.mockImplementation((fn: (tx: unknown) => Promise<unknown>) => fn(txMock));
+
+      await service.cancel(ORDER_ID, mockActor);
+
+      const firstCall = txMock.$queryRaw.mock.calls[0] ?? [];
+      expect(sqlText(firstCall)).toMatch(/FROM release_order\s+WHERE id = \? AND site_id = \? FOR UPDATE/);
+      expect(sqlValues(firstCall)).toEqual([ORDER_ID, SITE_ID]);
+      expect(txMock.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        txMock.releaseOrder.findFirst.mock.invocationCallOrder[0] ?? 0,
+      );
+      // PENDING order: no gate pass can exist yet, so no container lock is taken
+      expect(txMock.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('locks the container visits of an AUTHORIZED order before reading anything', async () => {
+      const order = { id: ORDER_ID, siteId: SITE_ID, status: ReleaseOrderStatus.AUTHORIZED };
+      const txMock = {
+        $queryRaw: jest
+          .fn()
+          .mockResolvedValueOnce([{ status: ReleaseOrderStatus.AUTHORIZED }])
+          .mockResolvedValueOnce([
+            { containerVisitId: 'visit-1', containerNumber: null },
+            { containerVisitId: null, containerNumber: 'MSCU1234565' },
+          ])
+          .mockResolvedValue([]),
+        releaseOrder: {
+          findFirst: jest.fn().mockResolvedValue(order),
+          update: jest.fn().mockResolvedValue({ ...order, status: ReleaseOrderStatus.CANCELLED }),
+        },
+        releaseOrderItem: { findMany: jest.fn().mockResolvedValue([]) },
+        gatePass: { findFirst: jest.fn().mockResolvedValue(null) },
+      };
+      prisma.$transaction.mockImplementation((fn: (tx: unknown) => Promise<unknown>) => fn(txMock));
+
+      await service.cancel(ORDER_ID, mockActor);
+
+      const calls = txMock.$queryRaw.mock.calls;
+      expect(calls).toHaveLength(4);
+      expect(sqlText(calls[1] ?? [])).toMatch(/FROM release_order_item[\s\S]*FOR SHARE/);
+      expect(sqlValues(calls[1] ?? [])).toEqual([ORDER_ID, ReleaseOrderItemStatus.PENDING]);
+      expect(sqlText(calls[2] ?? [])).toMatch(/FROM container_visit[\s\S]*id IN \(\?\)[\s\S]*FOR SHARE/);
+      expect(sqlValues(calls[2] ?? [])).toEqual([SITE_ID, 'visit-1']);
+      expect(sqlText(calls[3] ?? [])).toMatch(/JOIN container c[\s\S]*container_number IN \(\?\)[\s\S]*FOR SHARE/);
+      expect(sqlValues(calls[3] ?? [])).toEqual([SITE_ID, 'MSCU1234565']);
+      const lastLock = txMock.$queryRaw.mock.invocationCallOrder[3] ?? Infinity;
+      expect(lastLock).toBeLessThan(txMock.releaseOrder.findFirst.mock.invocationCallOrder[0] ?? 0);
+    });
+
     it('cancels a PENDING order', async () => {
       const order = { id: ORDER_ID, siteId: SITE_ID, status: ReleaseOrderStatus.PENDING };
       const txMock = {
+        $queryRaw: jest.fn().mockResolvedValue([{ status: ReleaseOrderStatus.PENDING }]),
         releaseOrder: {
           findFirst: jest.fn().mockResolvedValue(order),
           update: jest.fn().mockResolvedValue({ ...order, status: ReleaseOrderStatus.CANCELLED }),
@@ -177,6 +238,7 @@ describe('ReleaseOrderService', () => {
     it('throws ConflictException when order already cancelled', async () => {
       const order = { id: ORDER_ID, siteId: SITE_ID, status: ReleaseOrderStatus.CANCELLED };
       const txMock = {
+        $queryRaw: jest.fn().mockResolvedValue([{ status: ReleaseOrderStatus.CANCELLED }]),
         releaseOrder: { findFirst: jest.fn().mockResolvedValue(order) },
       };
       prisma.$transaction.mockImplementation((fn: (tx: unknown) => Promise<unknown>) => fn(txMock));
@@ -186,6 +248,7 @@ describe('ReleaseOrderService', () => {
     it('rejects cancelling an AUTHORIZED order whose container holds an active gate pass', async () => {
       const order = { id: ORDER_ID, siteId: SITE_ID, status: ReleaseOrderStatus.AUTHORIZED };
       const txMock = {
+        $queryRaw: jest.fn().mockResolvedValue([{ status: ReleaseOrderStatus.AUTHORIZED }]),
         releaseOrder: { findFirst: jest.fn().mockResolvedValue(order), update: jest.fn() },
         releaseOrderItem: {
           findMany: jest
@@ -228,6 +291,7 @@ describe('ReleaseOrderService', () => {
     it('cancels an AUTHORIZED order when no active gate pass uses its containers', async () => {
       const order = { id: ORDER_ID, siteId: SITE_ID, status: ReleaseOrderStatus.AUTHORIZED };
       const txMock = {
+        $queryRaw: jest.fn().mockResolvedValue([{ status: ReleaseOrderStatus.AUTHORIZED }]),
         releaseOrder: {
           findFirst: jest.fn().mockResolvedValue(order),
           update: jest.fn().mockResolvedValue({ ...order, status: ReleaseOrderStatus.CANCELLED }),
@@ -257,6 +321,7 @@ describe('ReleaseOrderService', () => {
     it('skips the gate pass lookup when the AUTHORIZED order has no pending item', async () => {
       const order = { id: ORDER_ID, siteId: SITE_ID, status: ReleaseOrderStatus.AUTHORIZED };
       const txMock = {
+        $queryRaw: jest.fn().mockResolvedValue([{ status: ReleaseOrderStatus.AUTHORIZED }]),
         releaseOrder: {
           findFirst: jest.fn().mockResolvedValue(order),
           update: jest.fn().mockResolvedValue({ ...order, status: ReleaseOrderStatus.CANCELLED }),

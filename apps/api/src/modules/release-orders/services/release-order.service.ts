@@ -229,6 +229,16 @@ export class ReleaseOrderService {
 
   async cancel(id: string, actor: AuthenticatedUser) {
     return this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      // Mọi khóa phải lấy TRƯỚC lần đọc thường đầu tiên: snapshot REPEATABLE READ
+      // của MySQL mở ở lần đọc thường đầu tiên, nên các kiểm tra phía dưới chỉ
+      // thấy Gate Pass vừa phát hành song song khi snapshot mở sau khi chờ khóa.
+      const [locked] = await tx.$queryRaw<Array<{ status: ReleaseOrderStatus }>>(
+        Prisma.sql`SELECT status FROM release_order WHERE id = ${id} AND site_id = ${actor.icdId} FOR UPDATE`,
+      );
+      if (locked?.status === ReleaseOrderStatus.AUTHORIZED) {
+        await this.lockPendingItemVisits(tx, id, actor.icdId);
+      }
+
       const order = await tx.releaseOrder.findFirst({
         where: { id, siteId: actor.icdId },
       });
@@ -361,6 +371,50 @@ export class ReleaseOrderService {
         where: { id: releaseOrderId },
         data: { status: ReleaseOrderStatus.FULFILLED },
       });
+    }
+  }
+
+  /**
+   * GatePassService.issue phát hành Gate Pass dưới khóa FOR UPDATE của dòng
+   * container_visit. Khóa chia sẻ cùng các dòng đó để chờ giao dịch phát hành
+   * đang chạy kết thúc, và chặn phát hành mới cho tới khi lệnh huỷ xong.
+   * Chỉ dùng locking read để không mở snapshot sớm.
+   */
+  private async lockPendingItemVisits(
+    tx: Prisma.TransactionClient,
+    releaseOrderId: string,
+    icdId: string,
+  ): Promise<void> {
+    const items = await tx.$queryRaw<
+      Array<{ containerVisitId: string | null; containerNumber: string | null }>
+    >(
+      Prisma.sql`SELECT container_visit_id AS containerVisitId, container_number AS containerNumber
+        FROM release_order_item
+        WHERE release_order_id = ${releaseOrderId} AND status = ${ReleaseOrderItemStatus.PENDING}
+        FOR SHARE`,
+    );
+
+    const visitIds = items
+      .map((item) => item.containerVisitId)
+      .filter((value): value is string => Boolean(value));
+    const containerNumbers = items
+      .map((item) => item.containerNumber)
+      .filter((value): value is string => Boolean(value));
+
+    if (visitIds.length > 0) {
+      await tx.$queryRaw(
+        Prisma.sql`SELECT id FROM container_visit
+          WHERE icd_id = ${icdId} AND id IN (${Prisma.join(visitIds)})
+          FOR SHARE`,
+      );
+    }
+    if (containerNumbers.length > 0) {
+      await tx.$queryRaw(
+        Prisma.sql`SELECT cv.id FROM container_visit cv
+          JOIN container c ON c.id = cv.container_id
+          WHERE cv.icd_id = ${icdId} AND c.container_number IN (${Prisma.join(containerNumbers)})
+          FOR SHARE`,
+      );
     }
   }
 
