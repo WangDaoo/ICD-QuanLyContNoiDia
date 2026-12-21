@@ -56,6 +56,50 @@ test('AUTHORIZED không có hạn → truck-visit được hiện (deadline null
   );
 });
 
+test('AUTHORIZED quá hạn, container chưa vào cổng → cancel (thu hồi) để tạo lệnh mới', () => {
+  assert.deepEqual(
+    movementOrderActions(
+      { status: 'AUTHORIZED', expiresAt: EXPIRED_AT, containerVisitState: 'AUTHORIZED' },
+      all,
+      NOW,
+    ),
+    ['cancel', 'view'],
+  );
+});
+
+test('AUTHORIZED còn hạn, container chưa vào cổng → truck-visit, cancel, view', () => {
+  assert.deepEqual(
+    movementOrderActions(
+      { status: 'AUTHORIZED', expiresAt: FUTURE_AT, containerVisitState: 'AUTHORIZED' },
+      all,
+      NOW,
+    ),
+    ['truck-visit', 'cancel', 'view'],
+  );
+});
+
+test('AUTHORIZED nhưng container đã vào cổng → không cho huỷ', () => {
+  assert.deepEqual(
+    movementOrderActions(
+      { status: 'AUTHORIZED', expiresAt: EXPIRED_AT, containerVisitState: 'IN_YARD' },
+      all,
+      NOW,
+    ),
+    ['view'],
+  );
+});
+
+test('AUTHORIZED chưa vào cổng nhưng thiếu quyền movement_order.cancel → không có cancel', () => {
+  assert.deepEqual(
+    movementOrderActions(
+      { status: 'AUTHORIZED', expiresAt: EXPIRED_AT, containerVisitState: 'AUTHORIZED' },
+      user('movement_order.read'),
+      NOW,
+    ),
+    ['view'],
+  );
+});
+
 test('EXPIRED và CANCELLED → chỉ view', () => {
   assert.deepEqual(movementOrderActions({ status: 'EXPIRED', expiresAt: null }, all, NOW), ['view']);
   assert.deepEqual(movementOrderActions({ status: 'CANCELLED', expiresAt: null }, all, NOW), ['view']);

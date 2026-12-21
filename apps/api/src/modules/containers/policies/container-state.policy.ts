@@ -35,6 +35,8 @@ export class ContainerStatePolicy {
     ],
     [ContainerVisitStatus.AUTHORIZED]: [
       ContainerVisitStatus.IN_YARD,
+      // Movement Order đã duyệt bị thu hồi trước Gate-in → chờ lệnh mới.
+      ContainerVisitStatus.PENDING,
       ContainerVisitStatus.CANCELLED,
     ],
     [ContainerVisitStatus.IN_YARD]: [ContainerVisitStatus.GATE_PASS_ISSUED],

@@ -260,7 +260,11 @@ export function MovementOrdersView({ onNavigate, targetVisitId }: MovementOrders
       {confirm?.kind === 'cancel' && (
         <ConfirmDialog
           title={`Huỷ lệnh ${confirm.row.code}?`}
-          message="Lệnh đã huỷ không thể khôi phục."
+          message={
+            confirm.row.status === 'AUTHORIZED'
+              ? 'Lệnh đã duyệt sẽ bị thu hồi; container trở về trạng thái chờ để tạo lệnh mới. Lệnh đã huỷ không thể khôi phục.'
+              : 'Lệnh đã huỷ không thể khôi phục.'
+          }
           confirmLabel="Huỷ lệnh"
           tone="danger"
           input={{ label: 'Lý do huỷ', required: true, multiline: true, maxLength: 255 }}

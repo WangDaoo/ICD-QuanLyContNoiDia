@@ -14,6 +14,8 @@ export interface MovementOrderRow {
   code: string;
   status: MovementOrderStatus;
   containerVisitId: string;
+  /** Trạng thái Container Visit — AUTHORIZED nghĩa là chưa Gate-in theo lệnh này. */
+  containerVisitState: string;
   containerNumber: string;
   manifestNo: string;
   mblNumber: string;
@@ -43,6 +45,7 @@ export function mapMovementOrderRow(record: Record<string, unknown>): MovementOr
     code: id.slice(0, 8).toUpperCase(),
     status: asEnum(record.status, MOVEMENT_ORDER_STATUSES, 'DRAFT'),
     containerVisitId: asString(record.containerVisitId),
+    containerVisitState: asString(visit.state),
     containerNumber: asString(container.containerNumber),
     manifestNo: asString(manifest.manifestNo),
     mblNumber: asString(masterBl.mblNumber),

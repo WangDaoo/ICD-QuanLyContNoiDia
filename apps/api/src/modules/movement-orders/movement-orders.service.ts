@@ -278,11 +278,40 @@ export class MovementOrdersService {
 
       this.statePolicy.assertCanCancel(order.status);
 
-      const updated = await tx.movementOrder.update({
-        where: { id: orderId },
+      // Lock visit trước để serialize với authorize / Gate-in cùng container.
+      const visit = await this.containerVisitTransitionService.lockForMovementOrder(
+        tx,
+        order.containerVisitId,
+        icdId,
+      );
+
+      if (order.status === MovementOrderStatus.AUTHORIZED) {
+        this.statePolicy.assertNotGatedIn(visit.state);
+        await this.containerVisitTransitionService.revokeMovementAuthorization(tx, {
+          visitId: order.containerVisitId,
+          icdId,
+          movementOrderId: order.id,
+          actorUserId: actorId,
+        });
+      }
+
+      // Chỉ hủy nếu lệnh vẫn đúng trạng thái đã đọc (vd. không vừa được duyệt).
+      const cancelled = await tx.movementOrder.updateMany({
+        where: { id: orderId, status: order.status },
         data: {
           status: MovementOrderStatus.CANCELLED,
         },
+      });
+
+      if (cancelled.count !== 1) {
+        throw new ConflictException({
+          code: MOVEMENT_ORDER_ERROR_CODES.STATE_CHANGED,
+          message: 'Movement Order vừa thay đổi trạng thái. Vui lòng tải lại dữ liệu.',
+        });
+      }
+
+      const updated = await tx.movementOrder.findUniqueOrThrow({
+        where: { id: orderId },
         include: MOVEMENT_ORDER_DETAIL_INCLUDE,
       });
 

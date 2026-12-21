@@ -11,6 +11,7 @@ const baseRow: MovementOrderRow = {
   code: 'AAAAAAAA',
   status: 'DRAFT',
   containerVisitId: 'cv-1',
+  containerVisitState: 'PENDING',
   containerNumber: 'MSCU1234567',
   manifestNo: 'MF001',
   mblNumber: 'MBL001',

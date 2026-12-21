@@ -14,6 +14,7 @@ test('ánh xạ đầy đủ các trường từ include lồng nhau', () => {
     createdByUser: { id: 'u-1', name: 'Nguyễn Văn Admin', email: 'admin@icd.vn' },
     authorizedByUser: { id: 'u-2', name: 'Trần Thị Manager', email: 'mgr@icd.vn' },
     containerVisit: {
+      state: 'AUTHORIZED',
       container: { containerNumber: 'MSCU1234567' },
       houseBl: {
         hblNumber: 'HBL-001',
@@ -30,6 +31,7 @@ test('ánh xạ đầy đủ các trường từ include lồng nhau', () => {
   assert.equal(row.code, 'ABCD1234');
   assert.equal(row.status, 'AUTHORIZED');
   assert.equal(row.containerVisitId, 'cv-001');
+  assert.equal(row.containerVisitState, 'AUTHORIZED');
   assert.equal(row.containerNumber, 'MSCU1234567');
   assert.equal(row.manifestNo, 'MAN-001');
   assert.equal(row.mblNumber, 'MBL-001');

@@ -16,6 +16,7 @@ describe('ContainerStatePolicy v1.7 contract', () => {
   it.each([
     [ContainerVisitStatus.PENDING, ContainerVisitStatus.AUTHORIZED],
     [ContainerVisitStatus.AUTHORIZED, ContainerVisitStatus.IN_YARD],
+    [ContainerVisitStatus.AUTHORIZED, ContainerVisitStatus.PENDING],
     [ContainerVisitStatus.IN_YARD, ContainerVisitStatus.GATE_PASS_ISSUED],
     [ContainerVisitStatus.GATE_PASS_ISSUED, ContainerVisitStatus.IN_YARD],
     [ContainerVisitStatus.GATE_PASS_ISSUED, ContainerVisitStatus.EXITED],

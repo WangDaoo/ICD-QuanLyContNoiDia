@@ -62,11 +62,24 @@ export class MovementOrderStatePolicy {
     }
   }
 
+  /**
+   * DRAFT hủy thẳng; AUTHORIZED được hủy (thu hồi) khi container chưa Gate-in —
+   * service kiểm tra điều kiện Gate-in sau khi lock Container Visit.
+   */
   assertCanCancel(status: MovementOrderStatus): void {
-    if (status !== MovementOrderStatus.DRAFT) {
+    if (status !== MovementOrderStatus.DRAFT && status !== MovementOrderStatus.AUTHORIZED) {
       throw new ConflictException({
-        code: MOVEMENT_ORDER_ERROR_CODES.NOT_DRAFT,
-        message: 'Chỉ Movement Order ở trạng thái DRAFT mới được hủy.',
+        code: MOVEMENT_ORDER_ERROR_CODES.NOT_CANCELLABLE,
+        message: 'Chỉ Movement Order ở trạng thái DRAFT hoặc AUTHORIZED mới được hủy.',
+      });
+    }
+  }
+
+  assertNotGatedIn(visitState: ContainerVisitStatus): void {
+    if (visitState !== ContainerVisitStatus.AUTHORIZED) {
+      throw new ConflictException({
+        code: MOVEMENT_ORDER_ERROR_CODES.ALREADY_GATED_IN,
+        message: 'Container đã Gate-in theo Movement Order này nên không thể hủy lệnh.',
       });
     }
   }

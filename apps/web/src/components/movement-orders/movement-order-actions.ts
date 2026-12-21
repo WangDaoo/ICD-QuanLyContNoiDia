@@ -19,7 +19,8 @@ export const MOVEMENT_ORDER_ACTION_LABELS: Record<MovementOrderActionKind, strin
  */
 export const MOVEMENT_ORDER_ACTIVE_STATUSES = ['DRAFT', 'AUTHORIZED'] as const;
 
-type ActionRow = Pick<MovementOrderRow, 'status' | 'expiresAt'>;
+type ActionRow = Pick<MovementOrderRow, 'status' | 'expiresAt'> &
+  Partial<Pick<MovementOrderRow, 'containerVisitState'>>;
 
 /** Nút nào hiện trên dòng lệnh di chuyển, theo đúng thứ tự (spec §4.3). */
 export function movementOrderActions(
@@ -38,6 +39,15 @@ export function movementOrderActions(
     !isOverdue(row.status, row.expiresAt, MOVEMENT_ORDER_ACTIVE_STATUSES, now)
   ) {
     if (can('truck_visit.create')) actions.push('truck-visit');
+  }
+  // Lệnh đã duyệt nhưng container chưa Gate-in (thường do quá hạn) được thu hồi để
+  // container quay về chờ lệnh mới; lệnh đã dùng để Gate-in thì không huỷ được.
+  if (
+    row.status === 'AUTHORIZED' &&
+    row.containerVisitState === 'AUTHORIZED' &&
+    can('movement_order.cancel')
+  ) {
+    actions.push('cancel');
   }
   if (can('movement_order.read')) actions.push('view');
   return actions;

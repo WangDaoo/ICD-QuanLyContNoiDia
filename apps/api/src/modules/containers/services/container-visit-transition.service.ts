@@ -220,6 +220,53 @@ export class ContainerVisitTransitionService {
   }
 
   /**
+   * Thu hồi quyền vào cổng khi Movement Order đã duyệt bị hủy trước Gate-in
+   * (thường do lệnh quá hạn): AUTHORIZED → PENDING để tạo được lệnh mới.
+   *
+   * Điều kiện state + gateInAt được kiểm tra ngay tại câu UPDATE nên một
+   * Gate-in vừa commit sẽ làm lệnh thu hồi thất bại thay vì ghi đè.
+   */
+  async revokeMovementAuthorization(
+    tx: Prisma.TransactionClient,
+    input: {
+      visitId: string;
+      icdId: string;
+      movementOrderId: string;
+      actorUserId: string;
+    },
+  ): Promise<void> {
+    const result = await tx.containerVisit.updateMany({
+      where: {
+        id: input.visitId,
+        icdId: input.icdId,
+        state: ContainerVisitStatus.AUTHORIZED,
+        gateInAt: null,
+      },
+      data: {
+        state: ContainerVisitStatus.PENDING,
+      },
+    });
+
+    if (result.count !== 1) {
+      throw new ConflictException({
+        code: CONTAINER_ERROR_CODES.INVALID_STATE,
+        message: 'Container Visit đã Gate-in hoặc đổi trạng thái. Không thể thu hồi Movement Order.',
+      });
+    }
+
+    await this.eventService.record(tx, {
+      containerVisitId: input.visitId,
+      eventType: CONTAINER_EVENT_TYPES.MOVEMENT_AUTHORIZATION_REVOKED,
+      fromState: ContainerVisitStatus.AUTHORIZED,
+      toState: ContainerVisitStatus.PENDING,
+      actorUserId: input.actorUserId,
+      referenceType: 'movement_order',
+      referenceId: input.movementOrderId,
+      note: 'Thu hồi Movement Order đã duyệt trước Gate-in',
+    });
+  }
+
+  /**
    * Re-check state ngay tại write và chuyển state sang IN_YARD.
    */
   async markInYardByGateIn(
