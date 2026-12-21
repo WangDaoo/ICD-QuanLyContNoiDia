@@ -19,6 +19,13 @@ export const MOVEMENT_ORDER_ACTION_LABELS: Record<MovementOrderActionKind, strin
  */
 export const MOVEMENT_ORDER_ACTIVE_STATUSES = ['DRAFT', 'AUTHORIZED'] as const;
 
+/**
+ * Trạng thái Container Visit mà container chưa Gate-in — lệnh AUTHORIZED còn huỷ được
+ * (khớp MovementOrderStatePolicy.assertNotGatedIn phía API). CANCELLED: visit đã bị huỷ
+ * trước, lệnh còn treo cần dọn.
+ */
+const NOT_GATED_IN_VISIT_STATES: ReadonlySet<string> = new Set(['PENDING', 'AUTHORIZED', 'CANCELLED']);
+
 type ActionRow = Pick<MovementOrderRow, 'status' | 'expiresAt'> &
   Partial<Pick<MovementOrderRow, 'containerVisitState'>>;
 
@@ -44,7 +51,8 @@ export function movementOrderActions(
   // container quay về chờ lệnh mới; lệnh đã dùng để Gate-in thì không huỷ được.
   if (
     row.status === 'AUTHORIZED' &&
-    row.containerVisitState === 'AUTHORIZED' &&
+    row.containerVisitState !== undefined &&
+    NOT_GATED_IN_VISIT_STATES.has(row.containerVisitState) &&
     can('movement_order.cancel')
   ) {
     actions.push('cancel');

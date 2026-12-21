@@ -78,6 +78,32 @@ test('AUTHORIZED còn hạn, container chưa vào cổng → truck-visit, cancel
   );
 });
 
+for (const visitState of ['CANCELLED', 'PENDING']) {
+  test(`AUTHORIZED, Container Visit ${visitState} (chưa vào cổng) → cancel để dọn lệnh treo`, () => {
+    assert.deepEqual(
+      movementOrderActions(
+        { status: 'AUTHORIZED', expiresAt: EXPIRED_AT, containerVisitState: visitState },
+        all,
+        NOW,
+      ),
+      ['cancel', 'view'],
+    );
+  });
+}
+
+for (const visitState of ['GATE_PASS_ISSUED', 'EXITED']) {
+  test(`AUTHORIZED, Container Visit ${visitState} (đã vào cổng) → không cho huỷ`, () => {
+    assert.deepEqual(
+      movementOrderActions(
+        { status: 'AUTHORIZED', expiresAt: EXPIRED_AT, containerVisitState: visitState },
+        all,
+        NOW,
+      ),
+      ['view'],
+    );
+  });
+}
+
 test('AUTHORIZED nhưng container đã vào cổng → không cho huỷ', () => {
   assert.deepEqual(
     movementOrderActions(

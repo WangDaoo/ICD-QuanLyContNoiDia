@@ -62,11 +62,12 @@ describe('MovementOrdersService.cancel', () => {
     );
   });
 
-  it('từ chối hủy lệnh AUTHORIZED khi container đã Gate-in', async () => {
-    const { service, tx, transitions } = setup(
-      MovementOrderStatus.AUTHORIZED,
-      ContainerVisitStatus.IN_YARD,
-    );
+  it.each([
+    ContainerVisitStatus.IN_YARD,
+    ContainerVisitStatus.GATE_PASS_ISSUED,
+    ContainerVisitStatus.EXITED,
+  ])('từ chối hủy lệnh AUTHORIZED khi container đã Gate-in (visit %s)', async (visitState) => {
+    const { service, tx, transitions } = setup(MovementOrderStatus.AUTHORIZED, visitState);
 
     await expect(service.cancel('icd-1', ORDER_ID, 'user-1', {})).rejects.toMatchObject({
       response: { code: MOVEMENT_ORDER_ERROR_CODES.ALREADY_GATED_IN },
@@ -74,6 +75,28 @@ describe('MovementOrdersService.cancel', () => {
     expect(transitions.revokeMovementAuthorization).not.toHaveBeenCalled();
     expect(tx.movementOrder.updateMany).not.toHaveBeenCalled();
   });
+
+  it.each([ContainerVisitStatus.CANCELLED, ContainerVisitStatus.PENDING])(
+    'hủy được lệnh AUTHORIZED khi container chưa Gate-in và visit không còn AUTHORIZED (visit %s)',
+    async (visitState) => {
+      // Ví dụ: visit đã bị hủy trước (cancelVisit) — lệnh còn treo AUTHORIZED phải dọn được,
+      // và không có gì để thu hồi trên visit.
+      const { service, tx, transitions, events } = setup(MovementOrderStatus.AUTHORIZED, visitState);
+
+      const result = await service.cancel('icd-1', ORDER_ID, 'user-1', {});
+
+      expect(transitions.revokeMovementAuthorization).not.toHaveBeenCalled();
+      expect(tx.movementOrder.updateMany).toHaveBeenCalledWith({
+        where: { id: ORDER_ID, status: MovementOrderStatus.AUTHORIZED },
+        data: { status: MovementOrderStatus.CANCELLED },
+      });
+      expect(events.record).toHaveBeenCalledWith(
+        tx,
+        expect.objectContaining({ eventType: 'MOVEMENT_ORDER_CANCELLED' }),
+      );
+      expect(result).toEqual(expect.objectContaining({ status: MovementOrderStatus.CANCELLED }));
+    },
+  );
 
   it('hủy lệnh DRAFT không đổi trạng thái container', async () => {
     const { service, tx, transitions } = setup(MovementOrderStatus.DRAFT, ContainerVisitStatus.PENDING);

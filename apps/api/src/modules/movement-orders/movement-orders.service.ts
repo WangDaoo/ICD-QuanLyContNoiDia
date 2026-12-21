@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 
-import { MovementOrderStatus, Prisma } from '../../generated/prisma/client';
+import { ContainerVisitStatus, MovementOrderStatus, Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { getPaginationMeta } from '../../common/dto/pagination-query.dto';
 import { CONTAINER_EVENT_TYPES } from '../containers/constants/container-event-types.constants';
@@ -287,12 +287,16 @@ export class MovementOrdersService {
 
       if (order.status === MovementOrderStatus.AUTHORIZED) {
         this.statePolicy.assertNotGatedIn(visit.state);
-        await this.containerVisitTransitionService.revokeMovementAuthorization(tx, {
-          visitId: order.containerVisitId,
-          icdId,
-          movementOrderId: order.id,
-          actorUserId: actorId,
-        });
+        // Visit đã bị hủy (hoặc không còn giữ quyền vào bãi) thì không còn gì để thu hồi —
+        // chỉ hủy lệnh còn treo.
+        if (visit.state === ContainerVisitStatus.AUTHORIZED) {
+          await this.containerVisitTransitionService.revokeMovementAuthorization(tx, {
+            visitId: order.containerVisitId,
+            icdId,
+            movementOrderId: order.id,
+            actorUserId: actorId,
+          });
+        }
       }
 
       // Chỉ hủy nếu lệnh vẫn đúng trạng thái đã đọc (vd. không vừa được duyệt).

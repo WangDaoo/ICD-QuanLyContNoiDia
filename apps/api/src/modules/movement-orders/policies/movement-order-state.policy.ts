@@ -8,6 +8,13 @@ import {
 
 import { MOVEMENT_ORDER_ERROR_CODES } from '../constants/movement-order-error-codes.constants';
 
+/** Trạng thái Container Visit cho biết container đã Gate-in (đã dùng lệnh vào bãi). */
+const GATED_IN_VISIT_STATES: ReadonlySet<ContainerVisitStatus> = new Set([
+  ContainerVisitStatus.IN_YARD,
+  ContainerVisitStatus.GATE_PASS_ISSUED,
+  ContainerVisitStatus.EXITED,
+]);
+
 @Injectable()
 export class MovementOrderStatePolicy {
   assertCanCreate(visitState: ContainerVisitStatus, manifestStatus: ManifestStatus | null): void {
@@ -76,7 +83,7 @@ export class MovementOrderStatePolicy {
   }
 
   assertNotGatedIn(visitState: ContainerVisitStatus): void {
-    if (visitState !== ContainerVisitStatus.AUTHORIZED) {
+    if (GATED_IN_VISIT_STATES.has(visitState)) {
       throw new ConflictException({
         code: MOVEMENT_ORDER_ERROR_CODES.ALREADY_GATED_IN,
         message: 'Container đã Gate-in theo Movement Order này nên không thể hủy lệnh.',

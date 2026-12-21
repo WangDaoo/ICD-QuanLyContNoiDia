@@ -390,7 +390,7 @@ SCHEDULED → ARRIVED → IN_PROGRESS → COMPLETED
 - Container đã `IN_YARD` hoặc `EXITED` không được Gate-in lại trong cùng visit.
 - Khi toàn bộ container trên chuyến đã xử lý xong, Truck Visit có thể tự chuyển `COMPLETED`.
 - Nếu không dùng Truck Visit trong tình huống đặc biệt, backend vẫn phải validate Movement Order và container state trước khi tạo Reception.
-- Movement Order `AUTHORIZED` mà container chưa Gate-in (ví dụ lệnh quá hạn) được hủy/thu hồi: Container Visit quay về `PENDING` để tạo lệnh mới. Lệnh đã dùng để Gate-in không được hủy.
+- Movement Order `AUTHORIZED` mà container chưa Gate-in (ví dụ lệnh quá hạn) được hủy/thu hồi: Container Visit quay về `PENDING` để tạo lệnh mới. Nếu Container Visit đã bị hủy trước đó thì chỉ hủy lệnh (không còn gì để thu hồi). Lệnh đã dùng để Gate-in không được hủy.
 
 ---
 
