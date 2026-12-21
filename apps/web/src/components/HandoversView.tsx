@@ -20,6 +20,7 @@ import { useCommandAction, CommandNotice } from './useCommandAction';
 import { useFormValidation, FormErrors } from './useFormValidation';
 import { CollectionState, ConfirmedResourceValue, DetailAvailability } from './CollectionState';
 import { API_BASE_URL } from '../services/api/client';
+import { handoverExceptionActions } from './handover-exception-actions';
 
 interface HandoversViewProps {
   onNavigate: (tab: NavTabId, contextId?: string) => void;
@@ -32,8 +33,7 @@ function HandoverExceptionForm({ handover }: { handover: TransportHandover }) {
   const [choice, setChoice] = useState('');
   const [reasonCode, setReasonCode] = useState('');
   const [note, setNote] = useState('');
-  const mayDispute = ['IN_TRANSIT', 'PARTNER_CONFIRMED', 'DELIVERY_FAILED', 'ICD_CONFIRMED'].includes(handover.status);
-  const mayCancel = ['DELIVERY_FAILED', 'PARTNER_REJECTED', 'DISPUTED'].includes(handover.status);
+  const { mayDispute, mayCancel } = handoverExceptionActions(handover.status);
   if (!mayDispute && !mayCancel) return null;
 
   const submit = async (event: React.FormEvent) => {

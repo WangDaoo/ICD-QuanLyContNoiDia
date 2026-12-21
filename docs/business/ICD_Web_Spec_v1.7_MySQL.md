@@ -898,7 +898,7 @@ Note: Container nguyên trạng
 - confirm dialog;
 - backend re-check current state;
 - ghi actor/time/note;
-- `PARTNER_CONFIRMED → ICD_CONFIRMED → COMPLETED`.
+- `PARTNER_CONFIRMED → COMPLETED` (hoặc `DISPUTED → COMPLETED`), ghi confirmation loại `ICD_CONFIRMED`.
 
 **Dispute:** bắt buộc reason + note; optional attachment. Kết quả `DISPUTED`, không xóa Partner confirmation cũ.
 

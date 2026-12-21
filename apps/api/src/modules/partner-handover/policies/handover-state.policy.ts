@@ -24,21 +24,21 @@ export class TransportHandoverStatePolicy {
       TransportHandoverStatus.DELIVERY_FAILED,
       TransportHandoverStatus.DISPUTED,
     ],
+    // ICD confirm (HandoverService.icdConfirm) records an ICD_CONFIRMED
+    // confirmation and moves the handover straight to COMPLETED.
     [TransportHandoverStatus.PARTNER_CONFIRMED]: [
-      TransportHandoverStatus.ICD_CONFIRMED,
-      TransportHandoverStatus.DISPUTED,
-    ],
-    [TransportHandoverStatus.ICD_CONFIRMED]: [
       TransportHandoverStatus.COMPLETED,
       TransportHandoverStatus.DISPUTED,
     ],
+    // Kept only because the enum still has it: no handover is ever written
+    // with this status, so it has no transitions in or out.
+    [TransportHandoverStatus.ICD_CONFIRMED]: [],
     [TransportHandoverStatus.DELIVERY_FAILED]: [
       TransportHandoverStatus.IN_TRANSIT,
       TransportHandoverStatus.DISPUTED,
       TransportHandoverStatus.CANCELLED,
     ],
     [TransportHandoverStatus.DISPUTED]: [
-      TransportHandoverStatus.ICD_CONFIRMED,
       TransportHandoverStatus.COMPLETED,
       TransportHandoverStatus.CANCELLED,
     ],
@@ -86,11 +86,10 @@ export class TransportHandoverStatePolicy {
       TransportHandoverStatus.IN_TRANSIT,
       TransportHandoverStatus.PARTNER_CONFIRMED,
       TransportHandoverStatus.DELIVERY_FAILED,
-      TransportHandoverStatus.ICD_CONFIRMED,
     ];
     if (!allowed.includes(current)) {
       throw new BadRequestException(
-        `Chỉ có thể khiếu nại (DISPUTED) khi bàn giao ở trạng thái IN_TRANSIT, PARTNER_CONFIRMED, DELIVERY_FAILED hoặc ICD_CONFIRMED. Trạng thái hiện tại: ${current}.`,
+        `Chỉ có thể khiếu nại (DISPUTED) khi bàn giao ở trạng thái IN_TRANSIT, PARTNER_CONFIRMED hoặc DELIVERY_FAILED. Trạng thái hiện tại: ${current}.`,
       );
     }
   }

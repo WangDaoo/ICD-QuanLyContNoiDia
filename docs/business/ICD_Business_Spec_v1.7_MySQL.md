@@ -212,9 +212,7 @@ PARTNER_ACCEPTED
 IN_TRANSIT
   ↓  Partner xác nhận kho đã nhận
 PARTNER_CONFIRMED
-  ↓  ICD review/xác nhận
-ICD_CONFIRMED
-  ↓
+  ↓  ICD review/xác nhận (ghi confirmation loại ICD_CONFIRMED)
 COMPLETED
 ```
 
@@ -232,7 +230,7 @@ DRAFT / READY      → CANCELLED (theo quyền và policy)
 - `PARTNER_ACCEPTED`: Partner xác nhận nhận nhiệm vụ/dữ liệu.
 - `IN_TRANSIT`: Partner xác nhận đang vận chuyển container tới kho.
 - `PARTNER_CONFIRMED`: Partner xác nhận kho đã nhận; chưa phải bước đóng cuối.
-- `ICD_CONFIRMED`: nhân viên ICD đã review và chấp nhận confirmation.
+- `ICD_CONFIRMED`: loại confirmation ghi lại việc nhân viên ICD đã review và chấp nhận. Bước ICD Confirm chuyển Handover thẳng sang `COMPLETED`; enum status vẫn còn giá trị `ICD_CONFIRMED` nhưng không Handover nào được ghi trạng thái này.
 - `COMPLETED`: kết thúc Handover.
 - `DISPUTED`: dữ liệu Partner cần đối soát.
 
@@ -838,7 +836,7 @@ Operator/Manager mở Handover Detail và review:
 Nếu chấp nhận:
 
 ```text
-PARTNER_CONFIRMED → ICD_CONFIRMED → COMPLETED
+PARTNER_CONFIRMED → COMPLETED   (confirmation loại ICD_CONFIRMED)
 ```
 
 Lưu `icd_confirmed_by`, `icd_confirmed_at`, note và audit.
