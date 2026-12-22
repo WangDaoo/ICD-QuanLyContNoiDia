@@ -21,6 +21,7 @@ import { useFormValidation, FormErrors } from './useFormValidation';
 import { CollectionState, ConfirmedResourceValue, DetailAvailability } from './CollectionState';
 import { API_BASE_URL } from '../services/api/client';
 import { handoverExceptionActions } from './handover-exception-actions';
+import { HANDOVER_STATUS_LABELS, handoverStatusLabel } from './handover-status';
 
 interface HandoversViewProps {
   onNavigate: (tab: NavTabId, contextId?: string) => void;
@@ -245,44 +246,44 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
       case 'DRAFT':
         return (
           <span className="status-frame px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
-            DRAFT
+            {handoverStatusLabel(status)}
           </span>
         );
       case 'READY_FOR_HANDOVER':
         return (
           <span className="status-frame px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800">
-            READY_FOR_HANDOVER
+            {handoverStatusLabel(status)}
           </span>
         );
       case 'PARTNER_ACCEPTED':
         return (
           <span className="status-frame px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800">
-            PARTNER_ACCEPTED
+            {handoverStatusLabel(status)}
           </span>
         );
       case 'IN_TRANSIT':
         return (
           <span className="status-frame px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 animate-pulse">
-            IN_TRANSIT
+            {handoverStatusLabel(status)}
           </span>
         );
       case 'PARTNER_CONFIRMED':
         return (
           <span className="status-frame px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800">
-            CONFIRMED (CHỜ DUYỆT)
+            {handoverStatusLabel(status)}
           </span>
         );
       case 'ICD_CONFIRMED':
       case 'COMPLETED':
         return (
           <span className="status-frame px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
-            COMPLETED
+            {handoverStatusLabel(status)}
           </span>
         );
       default:
         return (
           <span className="status-frame px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600">
-            {status}
+            {handoverStatusLabel(status)}
           </span>
         );
     }
@@ -319,7 +320,7 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
               BÀN GIAO ĐỐI TÁC
             </span>
             <h2 className="text-lg font-bold text-slate-900">
-              Bàn giao Vận chuyển Ngoài ICD (Partner Handover)
+              Bàn giao vận chuyển ngoài ICD
             </h2>
           </div>
           <p className="text-xs text-slate-500 mt-1">
@@ -371,17 +372,9 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
             className="border border-slate-200 rounded-lg px-3 py-2 bg-slate-50 text-slate-700 font-medium"
           >
             <option value="ALL">Tất cả trạng thái</option>
-            <option value="DRAFT">DRAFT (Nháp)</option>
-            <option value="READY_FOR_HANDOVER">READY_FOR_HANDOVER (Chờ đối tác nhận)</option>
-            <option value="PARTNER_ACCEPTED">PARTNER_ACCEPTED (Đã nhận)</option>
-            <option value="IN_TRANSIT">IN_TRANSIT (Đang vận chuyển)</option>
-            <option value="PARTNER_CONFIRMED">PARTNER_CONFIRMED (Chờ duyệt POD)</option>
-            <option value="ICD_CONFIRMED">ICD_CONFIRMED (Đã nghiệm thu)</option>
-            <option value="COMPLETED">COMPLETED (Đã hoàn tất)</option>
-            <option value="PARTNER_REJECTED">Đối tác đã từ chối</option>
-            <option value="DELIVERY_FAILED">Giao thất bại</option>
-            <option value="DISPUTED">Đang tranh chấp</option>
-            <option value="CANCELLED">Đã hủy</option>
+            {Object.entries(HANDOVER_STATUS_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
           </select>
         </div>
 

@@ -27,6 +27,8 @@ import { hasWebPermission } from '../services/permissions';
 // Stream A delivers `apps/web/src/components/yard/ContainerDiagram.tsx`.
 import { ContainerDiagram as ContainerDiagramComponent } from './yard/ContainerDiagram';
 import type { FaceDamageSummary } from './yard/ContainerDiagram';
+import { containerEventLabel } from './containers/container-event-labels';
+import { inspectorListState } from './containers/inspector-list-state';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -122,6 +124,7 @@ export const ContainerInspector: React.FC<ContainerInspectorProps> = ({
   // Events
   const [events, setEvents] = useState<ContainerEventEntry[]>([]);
   const [eventsLoading, setEventsLoading] = useState(false);
+  const [eventsError, setEventsError] = useState<string | null>(null);
 
   // Damages
   const [damages, setDamages] = useState<ContainerDamageEntry[]>([]);
@@ -135,6 +138,7 @@ export const ContainerInspector: React.FC<ContainerInspectorProps> = ({
   const visitHolds = holds.filter((h) => h.containerVisitId === visit.id);
   const visitInvoices = invoices.filter((i) => i.containerVisitId === visit.id);
   const activeHolds = visitHolds.filter((h) => h.status === 'ACTIVE');
+  const eventsState = inspectorListState({ loading: eventsLoading, error: eventsError, count: events.length });
 
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -153,6 +157,7 @@ export const ContainerInspector: React.FC<ContainerInspectorProps> = ({
   const loadEvents = useCallback(async (signal: AbortSignal) => {
     if (!hasWebPermission(currentUser, 'container.read')) return;
     setEventsLoading(true);
+    setEventsError(null);
     try {
       const res = await apiClient.get<{ data: ContainerEventEntry[] }>(
         `/containers/${visit.id}/events`,
@@ -162,7 +167,7 @@ export const ContainerInspector: React.FC<ContainerInspectorProps> = ({
         setEvents(((res as { data: ContainerEventEntry[] }).data) ?? []);
       }
     } catch {
-      // silent — AbortError or non-critical fetch failure
+      if (!signal.aborted) setEventsError('Không tải được lịch sử sự kiện.');
     } finally {
       if (!signal.aborted) setEventsLoading(false);
     }
@@ -370,16 +375,21 @@ export const ContainerInspector: React.FC<ContainerInspectorProps> = ({
         {/* ── EVENTS ────────────────────────────────────────────────────────── */}
         {tab === 'EVENTS' && (
           <div>
-            {eventsLoading && <LoadingState label="Đang tải sự kiện..." />}
-            {!eventsLoading && events.length === 0 && (
+            {eventsState === 'loading' && <LoadingState label="Đang tải sự kiện..." />}
+            {eventsState === 'error' && (
+              <div className="text-rose-600 text-xs flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4" /> {eventsError}
+              </div>
+            )}
+            {eventsState === 'empty' && (
               <EmptyState label="Chưa có sự kiện nào." />
             )}
-            {!eventsLoading && events.length > 0 && (
+            {eventsState === 'list' && (
               <ol className="relative border-l border-slate-200 space-y-4 pl-4">
                 {events.map((ev) => (
                   <li key={ev.id} className="relative">
                     <span className="absolute -left-[21px] w-3 h-3 bg-blue-500 rounded-full border-2 border-white top-0.5" />
-                    <p className="font-semibold text-slate-800">{ev.eventType}</p>
+                    <p className="font-semibold text-slate-800">{containerEventLabel(ev.eventType)}</p>
                     {ev.actorName && (
                       <p className="text-slate-500">Bởi: {ev.actorName}</p>
                     )}
@@ -471,7 +481,7 @@ export const ContainerInspector: React.FC<ContainerInspectorProps> = ({
                   <>
                     <Row label="Khối" value={yardSlot.blockCode} />
                     <Row label="Hàng" value={String(yardSlot.rowNo)} />
-                    <Row label="Vịnh" value={String(yardSlot.bayNo)} />
+                    <Row label="Bay" value={String(yardSlot.bayNo)} />
                     <Row label="Tầng" value={String(yardSlot.tierNo)} />
                     <Row label="Mã ô bãi" value={yardSlot.slotCode} mono />
                     {yardSlot.reeferPower && (

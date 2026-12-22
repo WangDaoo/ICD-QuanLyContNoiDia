@@ -30,10 +30,10 @@ function render(initialContainerNumber?: string): string {
 
 test('create form opens in a drawer with the container prefilled and Gate-in selected', () => {
   const html = render('MSCU1234567');
-  assert.ok(html.includes('Tạo Lịch hẹn Chuyến xe (Truck Visit)'));
+  assert.ok(html.includes('Tạo lịch hẹn chuyến xe'));
   assert.match(html, /id="truck-visits-selected-conts"[^>]*value="MSCU1234567"/);
-  assert.match(html, /aria-pressed="true"[^>]*>Vào cổng \(Gate-in\)/);
-  assert.match(html, /aria-pressed="false"[^>]*>Ra cổng \(Gate-out\)/);
+  assert.match(html, /aria-pressed="true"[^>]*>Vào cổng</);
+  assert.match(html, /aria-pressed="false"[^>]*>Ra cổng</);
   assert.ok(html.includes('Lưu Chuyến Xe'));
 });
 

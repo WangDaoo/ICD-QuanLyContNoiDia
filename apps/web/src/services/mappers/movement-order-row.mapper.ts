@@ -9,6 +9,11 @@ export const MOVEMENT_ORDER_STATUSES: readonly MovementOrderStatus[] = [
   'CANCELLED',
 ];
 
+/** Movement orders have no order number column; every screen shows this short code derived from the id. */
+export function movementOrderCode(id: string): string {
+  return id.slice(0, 8).toUpperCase();
+}
+
 export interface MovementOrderRow {
   id: string;
   code: string;
@@ -42,7 +47,7 @@ export function mapMovementOrderRow(record: Record<string, unknown>): MovementOr
   const id = asString(record.id);
   return {
     id,
-    code: id.slice(0, 8).toUpperCase(),
+    code: movementOrderCode(id),
     status: asEnum(record.status, MOVEMENT_ORDER_STATUSES, 'DRAFT'),
     containerVisitId: asString(record.containerVisitId),
     containerVisitState: asString(visit.state),

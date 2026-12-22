@@ -14,7 +14,7 @@ export function CriticalDataNotice({
   );
   if (statuses.every((status) => status === 'ready')) return null;
   const forbidden = statuses.some((status) => status === 'forbidden');
-  const name = kind === 'holds' ? 'lệnh giữ (Holds)' : 'phiếu ra cổng (Gate Pass)';
+  const name = kind === 'holds' ? 'lệnh giữ' : 'phiếu ra cổng';
   return (
     <div
       role="alert"

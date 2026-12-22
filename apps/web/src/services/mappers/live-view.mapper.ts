@@ -17,6 +17,7 @@ import {
   mapYardBlockDto,
   mapYardSlotDto,
 } from './icd-view.mapper';
+import { movementOrderCode } from './movement-order-row.mapper';
 
 const financialAmount = (value: unknown): number => {
   const amount = asOptionalNumber(value);
@@ -190,7 +191,7 @@ export function mapLiveCollections(
     })),
     movementOrders: rows('movementOrders').map((d) => ({
       id: asString(d.id),
-      orderCode: asString(d.orderCode ?? d.orderNumber ?? d.id),
+      orderCode: asString(d.orderCode ?? d.orderNumber ?? movementOrderCode(asString(d.id))),
       containerVisitId: asString(d.containerVisitId),
       containerNumber: containerNumber(enrich(d)),
       status: asEnum(d.status, ['DRAFT', 'AUTHORIZED', 'EXPIRED', 'CANCELLED'], 'DRAFT'),

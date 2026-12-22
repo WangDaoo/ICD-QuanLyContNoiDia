@@ -31,6 +31,10 @@ export const MOVEMENT_ORDER_STATUS_LABELS: Record<MovementOrderStatus, string> =
   CANCELLED: 'Đã huỷ',
 };
 
+export function movementOrderSummary(order: { orderCode: string; status: MovementOrderStatus }): string {
+  return `${order.orderCode} · ${MOVEMENT_ORDER_STATUS_LABELS[order.status]}`;
+}
+
 export const MOVEMENT_ORDER_STATUS_OPTIONS: readonly StatusTabOption[] = [
   ...MOVEMENT_ORDER_STATUSES.map((status) => ({
     value: status,

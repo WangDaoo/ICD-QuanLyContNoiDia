@@ -147,7 +147,7 @@ export function YardBlockGrid({
                           {displaySize && <span className="text-xs opacity-80">{displaySize}'</span>}
                           {slot.occupiedByContainerId &&
                             visitSafetyStatus[slot.occupiedByContainerId]?.holds !== 'ready' && (
-                              <span className="block font-semibold text-xs mt-0.5">Holds chưa kiểm tra</span>
+                              <span className="block font-semibold text-xs mt-0.5">Chưa kiểm tra lệnh giữ</span>
                             )}
                         </>
                       ) : !slot.operational ? (

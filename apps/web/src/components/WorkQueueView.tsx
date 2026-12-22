@@ -149,11 +149,11 @@ export const WorkQueueView: React.FC<WorkQueueViewProps> = ({
             className="border border-slate-200 rounded-lg px-3 py-2 bg-slate-50 text-slate-700 font-medium"
           >
             <option value="ALL">Tất cả loại nghiệp vụ</option>
-            <option value="GATE_IN">Tiếp nhận vào cổng (Gate-in)</option>
+            <option value="GATE_IN">Tiếp nhận vào cổng</option>
             <option value="YARD_ASSIGN">Xếp vị trí bãi (Yard Assign)</option>
             <option value="YARD_OPERATIONS">Tác nghiệp tại bãi</option>
             <option value="BILLING">Thu phí dịch vụ (Billing)</option>
-            <option value="GATE_OUT">Xác nhận ra cổng (Gate-out)</option>
+            <option value="GATE_OUT">Xác nhận ra cổng</option>
             <option value="HANDOVER_REVIEW">Duyệt bàn giao đối tác (Review POD)</option>
             <option value="TROUBLE_CASE">Duyệt sự cố chốt chặn</option>
           </select>

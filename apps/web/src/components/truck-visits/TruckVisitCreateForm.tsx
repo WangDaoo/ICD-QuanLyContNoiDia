@@ -13,12 +13,12 @@ const FIELD = 'w-full px-3 py-2 border border-slate-300 rounded-lg';
 const TYPE_OPTIONS: readonly { value: TruckVisitType; label: string; activeClass: string }[] = [
   {
     value: 'GATE_IN',
-    label: 'Vào cổng (Gate-in)',
+    label: 'Vào cổng',
     activeClass: 'bg-emerald-50 border-emerald-600 text-emerald-800',
   },
   {
     value: 'GATE_OUT',
-    label: 'Ra cổng (Gate-out)',
+    label: 'Ra cổng',
     activeClass: 'bg-blue-50 border-blue-600 text-blue-800',
   },
 ];
@@ -80,7 +80,7 @@ export function TruckVisitCreateForm({
   };
 
   return (
-    <RowDrawer title="Tạo Lịch hẹn Chuyến xe (Truck Visit)" pending={action.pending} onClose={close}>
+    <RowDrawer title="Tạo lịch hẹn chuyến xe" pending={action.pending} onClose={close}>
       <form noValidate onSubmit={handleCreate} className="space-y-3 text-xs">
         <FormErrors errors={validation.errors} />
         <CommandNotice notice={action.notice} />

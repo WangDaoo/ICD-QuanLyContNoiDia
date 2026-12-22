@@ -47,3 +47,38 @@ test('release orders are called "lệnh xuất hàng" everywhere, never "Release
   );
   assert.deepEqual(offenders, []);
 });
+
+test('movement orders and handovers use their Vietnamese names on screen', () => {
+  const offenders = sourceFiles(srcDir)
+    // mockData.ts is not imported by the app.
+    .filter((file) => !file.endsWith('mockData.ts'))
+    .flatMap((file) =>
+      readFileSync(file, 'utf8')
+        .split('\n')
+        .flatMap((line, index) =>
+          /Movement Order|\bHandover\b|\bHolds\b|\bExited\b|Readiness Checklist|& Readiness|Release Hold|\(Hold\)/.test(withoutComments(line))
+            ? [`${relative(srcDir, file)}:${index + 1}: ${line.trim()}`]
+            : [],
+        ),
+    );
+  assert.deepEqual(offenders, []);
+});
+
+test('a yard bay is called "Bay" everywhere, as on the yard map', () => {
+  const offenders = sourceFiles(srcDir).flatMap((file) =>
+    readFileSync(file, 'utf8').split('\n').flatMap((line, index) =>
+      /\bVịnh\b/.test(withoutComments(line)) ? [`${relative(srcDir, file)}:${index + 1}: ${line.trim()}`] : []));
+  assert.deepEqual(offenders, []);
+});
+
+test('Vietnamese labels are not followed by an English gloss in brackets', () => {
+  const offenders = sourceFiles(srcDir)
+    // mockData.ts is not imported by the app.
+    .filter((file) => !file.endsWith('mockData.ts'))
+    .flatMap((file) =>
+      readFileSync(file, 'utf8').split('\n').flatMap((line, index) =>
+        /\((Gate Pass|Readiness Pass|IN_YARD|Container Lifecycle Events|Gate-in|Gate-out|Yard Staff|Truck Visit)\)/.test(withoutComments(line))
+          ? [`${relative(srcDir, file)}:${index + 1}: ${line.trim()}`]
+          : []));
+  assert.deepEqual(offenders, []);
+});

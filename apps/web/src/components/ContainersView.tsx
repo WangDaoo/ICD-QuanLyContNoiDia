@@ -28,6 +28,10 @@ import { effectiveGatePassStatus } from '../lib/gate-pass';
 import { useFormValidation, FormErrors } from './useFormValidation';
 import { CollectionState, ConfirmedResourceValue } from './CollectionState';
 import { ReadinessNotice } from './ReadinessNotice';
+import { movementOrderSummary } from './movement-orders/movement-orders-table';
+import { handoverStatusLabel } from './handover-status';
+import { invoiceStatusLabel } from './billing-labels';
+import { holdStatusLabel, holdTypeLabel } from './containers/container-detail-labels';
 import { useGatePassExpiry } from './useGatePassExpiry';
 import { hasWebPermission } from '../services/permissions';
 import { ReadOnlyNotice } from './ReadOnlyNotice';
@@ -506,12 +510,12 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                       <div className="flex items-center space-x-2">
                         {visitSafetyStatus[v.id]?.holds !== 'ready' && (
                           <span className="text-amber-900" title="Chưa xác minh lệnh giữ">
-                            Holds chưa kiểm tra
+                            Chưa kiểm tra lệnh giữ
                           </span>
                         )}
                         {visitSafetyStatus[v.id]?.holds === 'ready' && activeHoldsCount > 0 && (
                           <span
-                            title="Có lệnh giữ (Hold)"
+                            title="Có lệnh giữ"
                             className="p-1 bg-amber-100 text-amber-800 rounded-md inline-flex items-center"
                           >
                             <ShieldAlert className="w-3.5 h-3.5" />
@@ -614,7 +618,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                     : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
-                Tổng quan & Readiness
+                Tổng quan & điều kiện ra cổng
               </button>
               <button
                 disabled={action.pending}
@@ -662,7 +666,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                     : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
-                Lệnh giữ Holds (
+                Lệnh giữ (
                 {holdsReady ? activeVisitHolds.filter((h) => h.status === 'ACTIVE').length : '?'})
               </button>
               <button
@@ -689,7 +693,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                   <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
                     <h4 className="font-bold text-slate-800 mb-2 flex items-center justify-between">
                       <span>
-                        Kiểm tra Điều kiện Sẵn sàng Cấp Phiếu Ra Cổng (Readiness Checklist)
+                        Điều kiện cấp phiếu ra cổng
                       </span>
                       <span
                         className={`status-frame px-3 py-1 rounded-full text-caption font-bold ${
@@ -721,7 +725,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                           ) : (
                             <XCircle className="w-4 h-4 text-rose-600" />
                           )}
-                          <span>Trong bãi (IN_YARD)</span>
+                          <span>Trong bãi</span>
                         </div>
                         <div className="flex items-center space-x-2 bg-white p-3 rounded-lg border border-slate-200">
                           {readiness?.hasYardPosition ? (
@@ -761,7 +765,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                           ) : (
                             <XCircle className="w-4 h-4 text-rose-600" />
                           )}
-                          <span>Không lệnh giữ (Hold)</span>
+                          <span>Không có lệnh giữ</span>
                         </div>
                       </div>
                     )}
@@ -781,7 +785,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                   {/* Movement Order & Visit Actions */}
                   <div className="bg-white p-4 rounded-xl border border-slate-200">
                     <h4 className="font-bold text-slate-800 mb-2 flex items-center justify-between">
-                      <span>Movement Order (Lệnh cho phép di chuyển về ICD)</span>
+                      <span>Lệnh di chuyển (cho phép đưa container về ICD)</span>
                       {(() => {
                         const mo = movementOrders.find(
                           (o) => o.containerVisitId === activeVisit.id && o.status !== 'CANCELLED',
@@ -796,11 +800,11 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                                   : 'bg-slate-100 text-slate-600'
                             }`}
                           >
-                            {mo.orderCode} · {mo.status}
+                            {movementOrderSummary(mo)}
                           </span>
                         ) : (
                           <span className="text-slate-400 italic text-caption">
-                            {movementOrderState === 'ready' ? 'Chưa có Movement Order' : 'Chưa xác nhận Movement Order'}
+                            {movementOrderState === 'ready' ? 'Chưa có lệnh di chuyển' : 'Chưa xác nhận lệnh di chuyển'}
                           </span>
                         );
                       })()}
@@ -819,7 +823,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                             }
                             className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold"
                           >
-                            + Tạo Movement Order
+                            + Tạo lệnh di chuyển
                           </button>
                         )}
                       {['PENDING', 'AUTHORIZED'].includes(activeVisit.state) && (
@@ -843,7 +847,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                         }}
                         className="px-3 py-2 text-blue-600 font-bold hover:underline"
                       >
-                        Xem tất cả Movement Order →
+                        Xem tất cả lệnh di chuyển →
                       </button>
                     </div>
                   </div>
@@ -859,10 +863,10 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                       </div>
                       {readable(handoverState) && activeVisitHandover ? (
                         <span className="status-frame px-3 py-1 rounded-full text-caption font-bold bg-blue-200 text-blue-900 border border-blue-300">
-                          {activeVisitHandover.status}
+                          {handoverStatusLabel(activeVisitHandover.status)}
                         </span>
                       ) : (
-                        <span className="text-slate-400 italic">{handoverState === 'ready' ? 'Chưa tạo Handover' : 'Chưa xác nhận hồ sơ Bàn giao'}</span>
+                        <span className="text-slate-400 italic">{handoverState === 'ready' ? 'Chưa tạo phiếu bàn giao' : 'Chưa xác nhận hồ sơ bàn giao'}</span>
                       )}
                     </div>
 
@@ -906,8 +910,8 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                       <div className="text-slate-500 flex items-center justify-between">
                         <span>
                           {activeVisit.state === 'EXITED'
-                            ? 'Container đã Exited, sẵn sàng tạo lệnh bàn giao cho đối tác vận chuyển.'
-                            : 'Container chưa hoàn tất Gate-out. Có thể lập trước bản nháp DRAFT.'}
+                            ? 'Container đã ra cổng, sẵn sàng tạo lệnh bàn giao cho đối tác vận chuyển.'
+                            : 'Container chưa ra cổng. Có thể lập trước bản nháp bàn giao.'}
                         </span>
                         <button
                           hidden={!can('handover.create')}
@@ -918,7 +922,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                           }}
                           className="px-3 py-2 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700"
                         >
-                          + Tạo Handover
+                          + Tạo phiếu bàn giao
                         </button>
                       </div>
                     ) : null}
@@ -1015,7 +1019,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                   </div>
                   <p className="text-slate-500 italic text-center py-4">
                     Nhật ký di chuyển và kiểm tra bãi được cập nhật từ thiết bị di động của nhân
-                    viên bãi (Yard Staff).
+                    viên bãi.
                   </p>
                 </div>
               )}
@@ -1058,7 +1062,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                                 : 'bg-amber-100 text-amber-800'
                             }`}
                           >
-                            {inv.status}
+                            {invoiceStatusLabel(inv.status)}
                           </span>
                         </div>
                         <div className="flex justify-between text-slate-600">
@@ -1120,7 +1124,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                   ) : (
                     <div className="p-6 border border-slate-200 rounded-xl bg-slate-50 space-y-4">
                       <h4 className="font-bold text-slate-800">
-                        Phát hành Phiếu ra cổng (Gate Pass)
+                        Phát hành phiếu ra cổng
                       </h4>
                       {evaluation.status === 'ready' ? (
                         <form
@@ -1132,8 +1136,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                           <FormErrors errors={validation.errors} />
                           <fieldset disabled={action.pending} className="space-y-3">
                             <p className="text-emerald-700 font-semibold">
-                              ✓ Container đã vượt qua 100% điều kiện kiểm tra sẵn sàng ra cổng
-                              (Readiness Pass).
+                              ✓ Container đã vượt qua 100% điều kiện kiểm tra sẵn sàng ra cổng.
                             </p>
                             <div className="grid grid-cols-3 gap-2">
                               <div>
@@ -1213,7 +1216,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                   <CriticalDataNotice kind="holds" visitId={activeVisit.id} />
                   <div className="flex items-center justify-between">
                     <h4 className="font-bold text-slate-800">
-                      Lệnh giữ nghiệp vụ (Operational Holds)
+                      Lệnh giữ nghiệp vụ
                     </h4>
                     <button
                       disabled={action.pending}
@@ -1222,7 +1225,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                       className="px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold flex items-center space-x-1"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Đặt lệnh giữ (Hold)</span>
+                      <span>Đặt lệnh giữ</span>
                     </button>
                   </div>
 
@@ -1302,6 +1305,9 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                   )}
 
                   <div className="space-y-2">
+                    {holdsReady && activeVisitHolds.length === 0 && (
+                      <p className="text-slate-500">Container không có lệnh giữ nào.</p>
+                    )}
                     {activeVisitHolds.map((h) => (
                       <div
                         key={h.id}
@@ -1313,7 +1319,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                       >
                         <div>
                           <div className="flex items-center space-x-2">
-                            <span className="font-bold text-slate-900">[{h.holdType}]</span>
+                            <span className="font-bold text-slate-900">{holdTypeLabel(h.holdType)}</span>
                             <span
                               className={`status-frame px-2 py-0.2 rounded-full text-caption font-bold ${
                                 h.status === 'ACTIVE'
@@ -1321,7 +1327,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                                   : 'bg-slate-200 text-slate-600'
                               }`}
                             >
-                              {h.status}
+                              {holdStatusLabel(h.status)}
                             </span>
                           </div>
                           <div className="text-slate-700 mt-1">{h.reason}</div>
@@ -1340,7 +1346,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                             }}
                             className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg"
                           >
-                            Release Hold
+                            Gỡ lệnh giữ
                           </button>
                         )}
                       </div>
@@ -1353,13 +1359,13 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
               {activeDetailTab === 'TIMELINE' && (
                 <div className="space-y-4">
                   <h4 className="font-bold text-slate-800">
-                    Dòng thời gian sự kiện (Container Lifecycle Events)
+                    Dòng thời gian sự kiện
                   </h4>
                   <div className="pl-4 border-l-2 border-blue-400 space-y-4">
                     {activeVisit.gateOutAt && (
                       <div className="relative">
                         <div className="w-2.5 h-2.5 rounded-full bg-slate-900 absolute -left-[21px] top-1"></div>
-                        <div className="font-bold text-slate-800">Xác nhận ra cổng (Gate-out)</div>
+                        <div className="font-bold text-slate-800">Xác nhận ra cổng</div>
                         <div className="text-slate-500">
                           {new Date(activeVisit.gateOutAt).toLocaleString('vi-VN')}
                         </div>
@@ -1381,7 +1387,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                     {activeVisit.gateInAt && (
                       <div className="relative">
                         <div className="w-2.5 h-2.5 rounded-full bg-emerald-600 absolute -left-[21px] top-1"></div>
-                        <div className="font-bold text-slate-800">Tiếp nhận vào cổng (Gate-in)</div>
+                        <div className="font-bold text-slate-800">Tiếp nhận vào cổng</div>
                         <div className="text-slate-500">
                           {new Date(activeVisit.gateInAt).toLocaleString('vi-VN')}
                         </div>

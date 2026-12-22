@@ -76,6 +76,6 @@ assert.equal(
 const movementOrderId = '11111111-2222-4333-8444-555555555555';
 assert.equal(
   mapLiveCollections({ movementOrders: [{ id: movementOrderId, containerVisitId: 'visit', status: 'AUTHORIZED' }] }, 'ADMIN').movementOrders[0].orderCode,
-  movementOrderId,
-  'Backend MovementOrder has an id without a separate order code; its actual identity must remain visible',
+  '11111111',
+  'Backend MovementOrder has no order number; show the short code derived from its id, the same one the movement order list shows',
 );
