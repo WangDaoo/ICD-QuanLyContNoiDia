@@ -15,7 +15,7 @@ export const WORKFLOW_STAGE_LABELS: Record<WorkflowStage, string> = {
   DAMAGED: 'Hỏng',
   UNDER_REPAIR: 'Đang sửa',
   READY: 'Sẵn sàng',
-  RELEASED: 'Đã release',
+  RELEASED: 'Đã cấp phiếu ra',
   EXITED: 'Đã ra',
 };
 

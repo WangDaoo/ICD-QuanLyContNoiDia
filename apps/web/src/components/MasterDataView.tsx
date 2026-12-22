@@ -55,7 +55,7 @@ export const MasterDataView: React.FC = () => {
 
   const tabs: { id: Tab; label: string; icon: LucideIcon }[] = [
     { id: 'SHIPPING_LINES', label: 'Hãng tàu (Shipping Line)', icon: Ship },
-    { id: 'CONSIGNEES', label: 'Chủ hàng (Consignee)', icon: Building2 },
+    { id: 'CONSIGNEES', label: 'Chủ hàng', icon: Building2 },
     { id: 'CLEARING_AGENTS', label: 'Đại lý Hải quan', icon: ClipboardCheck },
     { id: 'TRANSPORTERS', label: 'Đơn vị Vận tải', icon: TruckIcon },
   ];

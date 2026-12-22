@@ -439,7 +439,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
               <tr>
                 <th className="py-3 px-4">Số Container</th>
                 <th className="py-3 px-4">Loại</th>
-                <th className="py-3 px-4">Chủ hàng (Consignee)</th>
+                <th className="py-3 px-4">Chủ hàng</th>
                 <th className="py-3 px-4">Vị trí Bãi</th>
                 <th className="py-3 px-4">Trạng thái</th>
                 <th className="py-3 px-4">Vào cổng</th>
@@ -1501,7 +1501,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                     htmlFor="containers-create-consignee"
                     className="block font-semibold text-slate-700 mb-1"
                   >
-                    Chủ hàng (Consignee)*
+                    Chủ hàng*
                   </label>
                   <select
                     id="containers-create-consignee"

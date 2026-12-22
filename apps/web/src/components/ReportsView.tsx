@@ -4,6 +4,7 @@ import { unwrapData } from '../services/mappers/api-response.mapper';
 import {
   cellText,
   fieldLabel,
+  reportCellText,
   reportRequest,
   reports,
   reportTables,
@@ -28,12 +29,6 @@ function download(blob: Blob, filename: string) {
 const today = () =>
   new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 const control = 'min-h-10 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
-const localDate = (value: unknown) => {
-  const text = cellText(value);
-  return /^\d{4}-\d{2}-\d{2}T/.test(text)
-    ? new Date(text).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
-    : text;
-};
 
 export function ReportsView({
   active,
@@ -92,7 +87,7 @@ export function ReportsView({
       typeof row.blockCode === 'string' && typeof row.count === 'number'
         ? { index: 0, field: 'blockCode', value: row.blockCode, label: row.blockCode }
         : typeof row.bucket === 'string'
-          ? { index: 1, field: 'allocatedAt', value: row.bucket, label: row.bucket }
+          ? { index: 1, field: 'allocatedAt', value: row.bucket, label: reportCellText('bucket', row.bucket) }
           : typeof row.consigneeId === 'string'
             ? {
                 index: 0,
@@ -101,7 +96,7 @@ export function ReportsView({
                 label: cellText(row.consigneeName),
               }
             : typeof row.status === 'string' && typeof row.count === 'number'
-              ? { index: 0, field: 'status', value: row.status, label: row.status }
+              ? { index: 0, field: 'status', value: row.status, label: reportCellText('status', row.status) }
               : undefined;
     if (!target) return;
     setIndex(target.index);
@@ -315,7 +310,7 @@ export function ReportsView({
                   <tr key={i} className="border-t">
                     {table.columns.map((c) => (
                       <td key={c} className="p-2">
-                        {localDate(row[c]) || '—'}
+                        {reportCellText(c, row[c]) || '—'}
                       </td>
                     ))}
                     <td>
@@ -339,7 +334,7 @@ export function ReportsView({
                 {table.columns.map((c) => (
                   <div key={c}>
                     <dt className="inline font-medium">{fieldLabel(c)} </dt>
-                    <dd className="inline">{localDate(detail[c]) || '—'}</dd>
+                    <dd className="inline">{reportCellText(c, detail[c]) || '—'}</dd>
                   </div>
                 ))}
               </dl>

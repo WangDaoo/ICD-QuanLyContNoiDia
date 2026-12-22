@@ -10,6 +10,12 @@ import { CollectionState } from './CollectionState';
 import { ConfirmDialog } from './data-table/ConfirmDialog';
 import { RESOLVE_EDI_ALERT_INPUT } from './reason-inputs';
 import type { EdiAlert } from '../types';
+import {
+  EDI_MESSAGE_TYPES,
+  ediAlertStatusLabel,
+  ediMessageTypeLabel,
+  ediOutboxStatusLabel,
+} from './edi-status-labels';
 
 export const EDIView: React.FC = () => {
   const {
@@ -93,21 +99,21 @@ export const EDIView: React.FC = () => {
               onClick={() => setTab('OUTBOX')}
               className={`px-3 py-2 rounded-md font-bold ${tab === 'OUTBOX' ? 'bg-white shadow-xs text-blue-700' : 'text-slate-500'}`}
             >
-              Outbox
+              Điện tín gửi đi
             </button>
             <button
               aria-pressed={tab === 'ROUTES'}
               onClick={() => setTab('ROUTES')}
               className={`px-3 py-2 rounded-md font-bold ${tab === 'ROUTES' ? 'bg-white shadow-xs text-blue-700' : 'text-slate-500'}`}
             >
-              Routes
+              Tuyến gửi
             </button>
             <button
               aria-pressed={tab === 'ALERTS'}
               onClick={() => setTab('ALERTS')}
               className={`px-3 py-2 rounded-md font-bold relative ${tab === 'ALERTS' ? 'bg-white shadow-xs text-blue-700' : 'text-slate-500'}`}
             >
-              Alerts
+              Cảnh báo
               {ediAlerts.some((a) => a.status === 'OPEN') && (
                 <span className="absolute -top-1 -right-1 w-2 h-2 bg-rose-500 rounded-full"></span>
               )}
@@ -117,7 +123,7 @@ export const EDIView: React.FC = () => {
               onClick={() => setTab('TEMPLATES')}
               className={`px-3 py-2 rounded-md font-bold ${tab === 'TEMPLATES' ? 'bg-white shadow-xs text-blue-700' : 'text-slate-500'}`}
             >
-              Templates
+              Mẫu điện tín
             </button>
           </div>
           {tab === 'OUTBOX' && (
@@ -129,9 +135,11 @@ export const EDIView: React.FC = () => {
                 className="px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 font-semibold text-slate-700"
               >
                 <option value="ALL">Tất cả loại điện tín</option>
-                <option value="CODECO_GATE_IN">CODECO Gate In</option>
-                <option value="CODECO_GATE_OUT">CODECO Gate Out</option>
-                <option value="COREOR">COREOR Release Order</option>
+                {EDI_MESSAGE_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {ediMessageTypeLabel(type)}
+                  </option>
+                ))}
               </select>
               <button
                 disabled={action.pending || !can('edi.dispatch')}
@@ -140,7 +148,7 @@ export const EDIView: React.FC = () => {
                 }}
                 className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg flex items-center gap-2"
               >
-                <Send className="w-3.5 h-3.5" /> Chạy Dispatcher
+                <Send className="w-3.5 h-3.5" /> Gửi các điện tín đang chờ
               </button>
             </>
           )}
@@ -153,9 +161,9 @@ export const EDIView: React.FC = () => {
             <thead className="bg-slate-50 text-slate-500 uppercase text-caption">
               <tr>
                 <th className="text-left px-4 py-3">Hãng tàu</th>
-                <th className="text-left px-4 py-3">Transport</th>
-                <th className="text-left px-4 py-3">Outbound Format</th>
-                <th className="text-left px-4 py-3">Đích (Partner Target)</th>
+                <th className="text-left px-4 py-3">Hình thức truyền</th>
+                <th className="text-left px-4 py-3">Định dạng gửi</th>
+                <th className="text-left px-4 py-3">Địa chỉ nhận</th>
                 <th className="text-left px-4 py-3">Trạng thái</th>
                 <th className="text-right px-4 py-3">Hành động</th>
               </tr>
@@ -171,7 +179,7 @@ export const EDIView: React.FC = () => {
                   <td className="px-4 py-3 font-bold text-slate-800">{r.shippingLineName}</td>
                   <td className="px-4 py-3">
                     <select
-                      aria-label={`Transport ${r.shippingLineName}`}
+                      aria-label={`Hình thức truyền ${r.shippingLineName}`}
                       disabled={action.pending || !can('edi.manage')}
                       value={r.transport}
                       onChange={(e) => {
@@ -181,7 +189,7 @@ export const EDIView: React.FC = () => {
                       }}
                       className="px-2 py-1 border border-slate-300 rounded-md bg-white font-mono text-caption"
                     >
-                      <option value="MOCK">MOCK</option>
+                      <option value="MOCK">Giả lập</option>
                       <option value="HTTPS">HTTPS</option>
                       <option value="SFTP">SFTP</option>
                     </select>
@@ -196,7 +204,7 @@ export const EDIView: React.FC = () => {
                     <span
                       className={`status-frame px-2 py-1 rounded-full text-caption font-bold ${r.enabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}
                     >
-                      {r.enabled ? 'ENABLED' : 'DISABLED'}
+                      {r.enabled ? 'Đang bật' : 'Đang tắt'}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right">
@@ -236,7 +244,7 @@ export const EDIView: React.FC = () => {
                           : 'bg-emerald-100 text-emerald-800'
                     }`}
                   >
-                    {a.status}
+                    {ediAlertStatusLabel(a.status)}
                   </span>
                   <span className="font-mono font-bold text-slate-800">{a.containerNumber}</span>
                   <span className="text-slate-400">· {a.shippingLine}</span>
@@ -288,7 +296,7 @@ export const EDIView: React.FC = () => {
           </div>
           {templates.length === 0 ? (
             <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-slate-400 text-xs">
-              Chưa có mẫu EDI nào. Tạo mẫu từ API.
+              Chưa có mẫu EDI nào. Liên hệ quản trị hệ thống để thêm mẫu.
             </div>
           ) : (
             <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
@@ -426,7 +434,7 @@ export const EDIView: React.FC = () => {
                 >
                   <span className="block flex items-center justify-between">
                     <span className="font-mono font-bold text-xs text-blue-700">
-                      {edi.messageType}
+                      {ediMessageTypeLabel(edi.messageType)}
                     </span>
                     <span
                       className={`status-frame px-2 py-1 rounded-full text-caption font-bold ${
@@ -439,7 +447,7 @@ export const EDIView: React.FC = () => {
                               : 'bg-amber-100 text-amber-800'
                       }`}
                     >
-                      {edi.status}
+                      {ediOutboxStatusLabel(edi.status)}
                     </span>
                   </span>
                   <span className="block font-mono font-bold text-slate-800 text-xs mt-1">
@@ -464,7 +472,7 @@ export const EDIView: React.FC = () => {
                   <div>
                     <div className="flex items-center space-x-2">
                       <span className="text-base font-bold text-slate-900 font-mono">
-                        Điện tín {selectedEdi.messageType}
+                        Điện tín {ediMessageTypeLabel(selectedEdi.messageType)}
                       </span>
                       <span className="px-2 py-1 bg-blue-100 text-blue-800 font-bold rounded">
                         Hãng nhận: {selectedEdi.shippingLine}
@@ -475,7 +483,7 @@ export const EDIView: React.FC = () => {
                       <strong className="font-mono text-slate-800">
                         {selectedEdi.containerNumber}
                       </strong>{' '}
-                      · Idempotency Key:{' '}
+                      · Mã chống gửi trùng:{' '}
                       <span className="font-mono text-slate-600">{selectedEdi.idempotencyKey}</span>
                     </p>
                   </div>
@@ -486,14 +494,14 @@ export const EDIView: React.FC = () => {
                       onClick={() =>
                         handleCopy(JSON.stringify(selectedEdi.payloadSnapshot, null, 2))
                       }
-                      className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg flex items-center space-x-1"
+                      className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg flex items-center space-x-1 whitespace-nowrap shrink-0"
                     >
                       {copied ? (
                         <Check className="w-3.5 h-3.5 text-emerald-600" />
                       ) : (
                         <Copy className="w-3.5 h-3.5" />
                       )}
-                      <span>{copied ? 'Đã sao chép' : 'Copy'}</span>
+                      <span>{copied ? 'Đã sao chép' : 'Sao chép'}</span>
                     </button>
                     {/* API chỉ cho gửi lại tin FAILED/DEAD (EdiOutboxService.retryOutbox) */}
                     {(selectedEdi.status === 'FAILED' || selectedEdi.status === 'DEAD') &&
@@ -504,7 +512,7 @@ export const EDIView: React.FC = () => {
                         className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg flex items-center space-x-1"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
-                        <span>Gửi lại (Retry Transmission)</span>
+                        <span>Gửi lại</span>
                       </button>
                     )}
                   </div>
@@ -514,7 +522,7 @@ export const EDIView: React.FC = () => {
                 <div className="grid grid-cols-3 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
                   <div>
                     <span className="text-slate-400">Trạng thái truyền:</span>
-                    <div className="font-bold text-slate-800 mt-1">{selectedEdi.status}</div>
+                    <div className="font-bold text-slate-800 mt-1">{ediOutboxStatusLabel(selectedEdi.status)}</div>
                   </div>
                   <div>
                     <span className="text-slate-400">Thời gian tạo:</span>

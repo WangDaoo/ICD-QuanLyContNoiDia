@@ -1,4 +1,6 @@
 import { isRecord } from './mappers/api-response.mapper';
+import { formatVietnamDateTime } from '../lib/time';
+import { handoverStatusLabel } from '../components/handover-status';
 
 export const reports = {
   gate: ['Hoạt động cổng', 'gate-activity'],
@@ -173,4 +175,26 @@ export function toCsv(table: ReportTable) {
   ]
     .map((row) => row.map(escape).join(','))
     .join('\r\n');
+}
+
+const MONEY_FIELDS = new Set<Field>(['amount', 'outstandingAmount', 'totalOutstanding', 'overdueAmount']);
+const PAYMENT_METHOD_LABELS: Record<string, string> = { CASH: 'Tiền mặt', BANK_TRANSFER: 'Chuyển khoản' };
+const money = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+
+/** A report cell as operators read it on screen; CSV keeps the raw values for spreadsheets. */
+export function reportCellText(field: Field, value: unknown): string {
+  const text = cellText(value);
+  if (text === '') return '';
+  if (MONEY_FIELDS.has(field) && Number.isFinite(Number(text))) return money.format(Number(text));
+  if (field === 'hour' && /^\d{1,2}$/.test(text)) return text.padStart(2, '0') + ':00';
+  if (field === 'method') return PAYMENT_METHOD_LABELS[text] ?? text;
+  if (field === 'status') return handoverStatusLabel(text);
+  let match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (match) return `${match[3]}/${match[2]}/${match[1]}`;
+  match = /^(\d{4})-(\d{2})$/.exec(text);
+  if (match) return `${match[2]}/${match[1]}`;
+  match = /^(\d{4})-Q([1-4])$/.exec(text);
+  if (match) return `Quý ${match[2]}/${match[1]}`;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(text)) return formatVietnamDateTime(text);
+  return text;
 }

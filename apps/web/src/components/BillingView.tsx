@@ -412,7 +412,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
               <tr>
                 <th className="py-3 px-4">Số Hóa đơn</th>
                 <th className="py-3 px-4">Container</th>
-                <th className="py-3 px-4">Chủ hàng (Consignee)</th>
+                <th className="py-3 px-4">Chủ hàng</th>
                 <th className="py-3 px-4">Ngày xuất</th>
                 <th className="py-3 px-4">Hạn TT</th>
                 <th className="py-3 px-4 text-right">Tổng tiền</th>

@@ -13,6 +13,8 @@ import { ResourceContent as DashboardResource } from './CollectionState';
 import { canAccessWebTab } from '../services/permissions';
 import type { NavigationContext } from '../navigation';
 import { WorkflowStageTiles } from './WorkflowStageTiles';
+import { TRUCK_VISIT_STATUS_LABELS } from './truck-visits/truck-visits-table';
+import { ediAckStatusLabel, ediMessageTypeLabel, ediOutboxStatusLabel } from './edi-status-labels';
 
 interface DashboardViewProps {
   onNavigate: (tab: NavTabId, contextId?: string, context?: NavigationContext) => void;
@@ -117,7 +119,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h2 className="text-sm font-bold text-slate-800">Hoạt động cổng và chuyến xe</h2>
-                <p className="text-xs text-slate-500">Lịch hẹn Gate Appointment và tình trạng tiếp nhận</p>
+                <p className="text-xs text-slate-500">Lịch hẹn xe và tình trạng tiếp nhận</p>
               </div>
               <button
                 hidden={!canAccessWebTab(currentUser, 'truck-visits')}
@@ -159,7 +161,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                       tv.status === 'ARRIVED' ? 'bg-amber-100 text-amber-800 border border-amber-300' :
                       tv.status === 'COMPLETED' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'
                     }`}>
-                      {tv.status}
+                      {TRUCK_VISIT_STATUS_LABELS[tv.status] ?? tv.status}
                     </span>
                     {tv.gateLane && <div className="text-caption text-slate-400 mt-1">{tv.gateLane}</div>}
                   </div>
@@ -197,7 +199,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-500">
                     <th className="pb-2 font-medium">Số Container</th>
-                    <th className="pb-2 font-medium">Chủ hàng (Consignee)</th>
+                    <th className="pb-2 font-medium">Chủ hàng</th>
                     <th className="pb-2 font-medium">Vị trí</th>
                     <th className="pb-2 font-medium">Ngày vào cổng</th>
                     <th className="pb-2 font-medium text-right">Tình trạng</th>
@@ -281,7 +283,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
               onClick={() => onNavigate('gate-pass')}
               className="w-full mt-3 py-2 text-center text-xs font-semibold text-blue-600 hover:text-blue-800 transition"
             >
-              Kiểm tra điều kiện xuất cổng (Readiness) →
+              Kiểm tra điều kiện xuất cổng →
             </button>
           </div>
 
@@ -292,10 +294,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                 <Radio className="w-4 h-4 text-blue-600" />
                 <span>EDI / CODECO</span>
               </h2>
-              <span className="text-caption text-slate-400">Shipping Lines</span>
+              <span className="text-caption text-slate-400">Hãng tàu</span>
             </div>
             <p className="text-xs text-slate-500 mb-3">
-              Thông điệp gửi tự động cho hãng tàu khi Gate-in và Gate-out thành công.
+              Thông điệp gửi tự động cho hãng tàu khi xe vào cổng và ra cổng thành công.
             </p>
 
             <DashboardResource resource="ediMessages" count={ediMessages.length}>
@@ -308,14 +310,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                   <div>
                     <div className="font-semibold text-slate-800 font-mono">{edi.containerNumber}</div>
                     <div className="text-caption text-slate-500">
-                      {edi.messageType} · Hãng: {edi.shippingLine}
+                      {ediMessageTypeLabel(edi.messageType)} · Hãng: {edi.shippingLine}
                     </div>
                   </div>
                   <div className="text-right">
                     <span className={`status-frame px-2 py-1 text-caption font-bold rounded-full ${edi.status === 'SENT' ? 'bg-emerald-100 text-emerald-800' : edi.status === 'FAILED' || edi.status === 'DEAD' ? 'bg-rose-100 text-rose-800' : 'bg-slate-200 text-slate-800'}`}>
-                      Gửi: {edi.status}
+                      {ediOutboxStatusLabel(edi.status)}
                     </span>
-                    {edi.ackStatus && <div className="text-caption text-slate-600 mt-1">ACK: {edi.ackStatus}</div>}
+                    {edi.ackStatus && <div className="text-caption text-slate-600 mt-1">Phản hồi: {ediAckStatusLabel(edi.ackStatus)}</div>}
                     <div className="text-caption font-mono text-slate-400 mt-1">{edi.ackReference}</div>
                   </div>
                 </div>
@@ -328,7 +330,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
               onClick={() => onNavigate('edi')}
               className="w-full mt-3 py-2 text-center text-xs font-semibold text-blue-600 hover:text-blue-800 transition"
             >
-              Xem toàn bộ Outbox EDI →
+              Xem toàn bộ điện tín EDI →
             </button>
           </div>
         </div>

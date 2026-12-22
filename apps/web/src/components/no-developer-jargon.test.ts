@@ -77,7 +77,19 @@ test('Vietnamese labels are not followed by an English gloss in brackets', () =>
     .filter((file) => !file.endsWith('mockData.ts'))
     .flatMap((file) =>
       readFileSync(file, 'utf8').split('\n').flatMap((line, index) =>
-        /\((Gate Pass|Readiness Pass|IN_YARD|Container Lifecycle Events|Gate-in|Gate-out|Yard Staff|Truck Visit|OVERDUE|HIGH|MEDIUM|NORMAL|Yard Assign|Billing|Review POD|Urgency)\)/.test(withoutComments(line))
+        /\((Gate Pass|Readiness Pass|IN_YARD|Container Lifecycle Events|Gate-in|Gate-out|Yard Staff|Truck Visit|OVERDUE|HIGH|MEDIUM|NORMAL|Yard Assign|Billing|Review POD|Urgency|Consignee|Readiness|Retry Transmission)\)/.test(withoutComments(line))
+          ? [`${relative(srcDir, file)}:${index + 1}: ${line.trim()}`]
+          : []));
+  assert.deepEqual(offenders, []);
+});
+
+test('the dashboard and EDI screens use Vietnamese words', () => {
+  const offenders = sourceFiles(srcDir)
+    // mockData.ts is not imported by the app.
+    .filter((file) => !file.endsWith('mockData.ts'))
+    .flatMap((file) =>
+      readFileSync(file, 'utf8').split('\n').flatMap((line, index) =>
+        /Gate Appointment|Shipping Lines|Đã release|Dispatcher|Gate-in và Gate-out|Outbox EDI|^\s*(Outbox|Routes|Alerts|Templates)\s*$|Idempotency Key|Partner Target|Outbound Format|>Transport<|Transport \$|'ENABLED'|'Copy'|Gate (In|Out)<|từ API/.test(withoutComments(line))
           ? [`${relative(srcDir, file)}:${index + 1}: ${line.trim()}`]
           : []));
   assert.deepEqual(offenders, []);
