@@ -23,6 +23,12 @@ const TYPE_OPTIONS: readonly { value: TruckVisitType; label: string; activeClass
   },
 ];
 
+/** Notice text after a create succeeds; names the trip so the user can find it in the list. */
+export function createdTruckVisitMessage(data: unknown): string {
+  const code = typeof data === 'object' && data !== null ? (data as { visitCode?: unknown }).visitCode : undefined;
+  return typeof code === 'string' && code ? `Đã tạo chuyến xe ${code}.` : 'Đã tạo chuyến xe.';
+}
+
 export interface TruckVisitCreateFormProps {
   /** Prefill from `/app/truck-visits?visitId=<containerVisitId>` (spec §4.4). */
   initialContainerNumber?: string;
@@ -36,14 +42,14 @@ export function TruckVisitCreateForm({
   onClose,
   onCreated,
 }: TruckVisitCreateFormProps) {
-  const { currentUser, createTruckVisit } = useApp();
+  const { currentUser, createTruckVisit, transporters } = useApp();
   const action = useCommandAction();
   const validation = useFormValidation();
   const [type, setType] = useState<TruckVisitType>('GATE_IN');
   const [plate, setPlate] = useState('');
   const [driver, setDriver] = useState('');
   const [phone, setPhone] = useState('');
-  const [transporter, setTransporter] = useState('');
+  const [transporterId, setTransporterId] = useState('');
   const [selectedConts, setSelectedConts] = useState(initialContainerNumber ?? '');
 
   const close = () => {
@@ -64,12 +70,13 @@ export function TruckVisitCreateForm({
         vehiclePlate: plate.trim().toUpperCase(),
         driverName: driver.trim(),
         driverPhone: phone.trim(),
-        transporterName: transporter.trim(),
+        // createTruckVisit resolves this by id or name; an id from the master list always matches.
+        transporterName: transporterId || undefined,
         containerNumbers: [selectedConts.trim().toUpperCase()],
         gateLane: undefined,
       }),
     );
-    if (result?.success) onCreated(result.message || 'Đã tạo chuyến xe.');
+    if (result?.success) onCreated(createdTruckVisitMessage(result.data));
   };
 
   return (
@@ -141,14 +148,22 @@ export function TruckVisitCreateForm({
             <label htmlFor="truck-visits-transporter" className={LABEL}>
               Hãng vận tải (Transporter)
             </label>
-            <input
+            <select
               id="truck-visits-transporter"
-              type="text"
-              value={transporter}
-              onChange={(event) => setTransporter(event.target.value)}
+              value={transporterId}
+              onChange={(event) => setTransporterId(event.target.value)}
               className={FIELD}
               {...validation.props('truck-visits-transporter')}
-            />
+            >
+              <option value="">— Không chọn —</option>
+              {transporters
+                .filter((transporter) => transporter.active)
+                .map((transporter) => (
+                  <option key={transporter.id} value={transporter.id}>
+                    {transporter.name}
+                  </option>
+                ))}
+            </select>
           </div>
           <div>
             <label htmlFor="truck-visits-selected-conts" className={LABEL}>

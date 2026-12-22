@@ -14,7 +14,7 @@ export type GateInPayload = Parameters<AppContextType['gateInContainer']>[0];
 export interface GateInBlockInfo {
   containerVisitId: string;
   containerNumber: string;
-  /** e.g. "40' DRY"; '' when the context has no container data. */
+  /** e.g. "40' DRY · 45G1"; '' when the context has no container data. */
   sizeLabel: string;
   consigneeName: string;
   hblNumber: string;
@@ -45,7 +45,10 @@ export function gateInBlockFromContext(
   return {
     containerVisitId,
     containerNumber: asString(container.containerNumber, fallbackNumber),
-    sizeLabel: [size && `${size}'`, asString(container.type)].filter(Boolean).join(' '),
+    // The ISO code is what tells a high cube (45G1) from a standard 40' (42G1) at the gate.
+    sizeLabel: [[size && `${size}'`, asString(container.type)].filter(Boolean).join(' '), asString(container.isoCode)]
+      .filter(Boolean)
+      .join(' · '),
     consigneeName: asString(asRecord(houseBl.consignee).name),
     hblNumber: asString(houseBl.hblNumber),
     expectedSeal: asString(visit.expectedSeal),

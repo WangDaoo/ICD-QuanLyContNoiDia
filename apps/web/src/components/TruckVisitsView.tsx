@@ -32,6 +32,7 @@ import {
   type TruckVisitActionKind,
 } from './truck-visits/truck-visit-actions';
 import { TruckVisitCreateForm } from './truck-visits/TruckVisitCreateForm';
+import { tabToFollow } from './truck-visits/follow-tab';
 import { TruckVisitDetail } from './truck-visits/TruckVisitDetail';
 import {
   GATE_IN_ALIAS_TABLE,
@@ -187,15 +188,24 @@ export function TruckVisitsView({
       ...actionFor(kind, row),
     }));
 
+  /** Reloads, switching to the tab that now holds the trip so its next action stays in reach. */
+  const showTripIn = (status: string) => {
+    const tab = tabToFollow(table.state.status, status);
+    if (tab) table.setStatus(tab);
+    else reload();
+  };
+
   const runConfirm = async (value: string) => {
     if (!confirm || confirmPending) return;
     const { kind, row } = confirm;
     setConfirmPending(true);
+    let arrived = false;
     try {
       const result =
         kind === 'arrive'
           ? await arriveTruckVisit(row.id, value || undefined)
           : await cancelTruckVisit(row.id, value);
+      arrived = kind === 'arrive' && result.success;
       setNotice(
         result.success
           ? {
@@ -210,7 +220,9 @@ export function TruckVisitsView({
     } finally {
       setConfirmPending(false);
       setConfirm(null);
-      reload();
+      // An arrived truck's next step (Gate-in) lives on the ARRIVED tab.
+      if (arrived) showTripIn('ARRIVED');
+      else reload();
     }
   };
 
@@ -307,7 +319,8 @@ export function TruckVisitsView({
           onCreated={(message) => {
             setDrawer(null);
             setNotice({ tone: 'success', message });
-            reload();
+            // A new trip is always SCHEDULED: show that tab so the user sees what they just created.
+            showTripIn('SCHEDULED');
           }}
         />
       )}

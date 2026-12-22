@@ -5,11 +5,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AppContext } from '../../context/app-context.shared';
 import type { AppContextType } from '../../context/AppContext';
-import { TruckVisitCreateForm } from './TruckVisitCreateForm';
+import { TruckVisitCreateForm, createdTruckVisitMessage } from './TruckVisitCreateForm';
 
 const context = {
   currentUser: { id: 'gate', name: 'Gate', role: 'GATE', permissionCodes: ['truck_visit.create'] },
   createTruckVisit: async () => ({ success: true, message: 'Đã tạo chuyến xe.' }),
+  transporters: [
+    { id: 't-1', name: 'Công ty Vận tải Hoàng Long', active: true, createdAt: '' },
+    { id: 't-2', name: 'Hãng đã ngừng hợp tác', active: false, createdAt: '' },
+  ],
 } as unknown as AppContextType;
 
 function render(initialContainerNumber?: string): string {
@@ -45,4 +49,17 @@ test('create form keeps the required fields of the old modal', () => {
   }
   assert.doesNotMatch(html, /id="truck-visits-transporter"[^>]*required/);
   assert.match(html, /id="truck-visits-selected-conts"[^>]*value=""/);
+});
+
+test('transporter is picked from the active master list instead of typed free-form', () => {
+  // A typed name only matched when it equalled the full company name, so anything else was dropped silently.
+  const html = render();
+  assert.match(html, /<select[^>]*id="truck-visits-transporter"/);
+  assert.match(html, /<option value="t-1">Công ty Vận tải Hoàng Long<\/option>/);
+  assert.ok(!html.includes('Hãng đã ngừng hợp tác'), 'inactive transporters are not offered');
+});
+
+test('success notice names the new trip code', () => {
+  assert.equal(createdTruckVisitMessage({ visitCode: 'TV-20261222-50FDA6' }), 'Đã tạo chuyến xe TV-20261222-50FDA6.');
+  assert.equal(createdTruckVisitMessage(undefined), 'Đã tạo chuyến xe.');
 });

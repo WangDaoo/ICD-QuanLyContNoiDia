@@ -98,3 +98,12 @@ test('the payload matches what the old gate-in screen sent', () => {
   });
   assert.equal(toGateInPayload(info, truck, { seal: 'SEAL001', weight: '1', notes: '  ' }).conditionNotes, undefined);
 });
+
+test('size label carries the ISO type so a 40HC is not mistaken for a 40GP at the gate', () => {
+  const info = gateInBlockFromContext('cv-1', 'UXTU7712012', {
+    containerVisit: { container: { containerNumber: 'UXTU7712012', size: 'SIZE_40', type: 'DRY', isoCode: '45G1' } },
+    reception: null,
+    alreadyReceived: false,
+  } as unknown as Parameters<typeof gateInBlockFromContext>[2]);
+  assert.equal(info.sizeLabel, "40' DRY · 45G1");
+});
