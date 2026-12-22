@@ -96,7 +96,6 @@ export function ManifestCreateForm({
 
   return (
     <form noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-4 p-1">
-      <div className="text-sm font-semibold text-slate-800">Tạo Manifest mới</div>
       <div>
         <label htmlFor="vesselName" className="block text-xs font-medium text-slate-700 mb-1">Tàu *</label>
         <input id="vesselName" type="text" value={vesselName} onChange={(e) => setVesselName(e.target.value)}

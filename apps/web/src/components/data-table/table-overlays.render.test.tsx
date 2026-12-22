@@ -140,3 +140,12 @@ test('confirmInputError: maxLength không áp cho datetime-local', () => {
   );
   assert.match(withText, /maxlength="50"/i);
 });
+
+test('notices float above the page so they never shift the table', () => {
+  const html = renderToStaticMarkup(<TableNotice tone="success" message="Đã lưu." onClose={() => {}} />);
+  const className = html.match(/<div role="status" class="([^"]+)"/)?.[1] ?? '';
+  const classes = className.split(/\s+/);
+  assert.ok(classes.includes('fixed'), 'notice is taken out of the document flow');
+  assert.ok(classes.includes('z-[70]'), 'notice stays above drawers (z-50) and dialogs (z-[60])');
+  assert.ok(classes.includes('shadow-lg'), 'a floating notice needs a shadow to read as a layer');
+});

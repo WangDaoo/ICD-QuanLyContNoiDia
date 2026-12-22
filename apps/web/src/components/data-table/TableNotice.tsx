@@ -33,7 +33,9 @@ export function TableNotice({ tone, message, onClose, action }: TableNoticeProps
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`flex items-start justify-between gap-3 rounded-lg border px-3 py-2 text-sm ${NOTICE_TONE_CLASS[tone]}`}
+      // Floats above the page (and above drawers z-50 / dialogs z-[60]) so showing or
+      // auto-hiding it never shifts the table under the user's pointer.
+      className={`fixed left-1/2 top-4 z-[70] flex w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 items-start justify-between gap-3 rounded-lg border px-3 py-2 text-sm shadow-lg ${NOTICE_TONE_CLASS[tone]}`}
     >
       <p>{message}</p>
       <div className="flex shrink-0 items-center gap-2">

@@ -63,3 +63,10 @@ test('nút Tạo manifest hiển thị', () => {
   );
   assert.ok(html.includes('Tạo manifest'), 'missing Tạo manifest button');
 });
+
+test('form không tự lặp tiêu đề — RowDrawer đã hiện "Tạo Manifest mới"', () => {
+  const html = renderToStaticMarkup(
+    <ManifestCreateForm shippingLines={[]} addManifest={noopAsync} onSuccess={noop} onCancel={noop} />,
+  );
+  assert.ok(!html.includes('Tạo Manifest mới'), 'form repeats the drawer title');
+});
