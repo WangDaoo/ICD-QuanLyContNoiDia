@@ -168,93 +168,111 @@ export class MovementOrdersService {
   }
 
   async update(icdId: string, orderId: string, actorId: string, dto: UpdateMovementOrderDto) {
-    return this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      const order = await tx.movementOrder.findFirst({
-        where: {
-          id: orderId,
-          containerVisit: {
-            icdId,
-          },
-        },
-      });
+    return this.prisma.$transaction(
+      async (tx: Prisma.TransactionClient) => {
+        const order = await this.lockOrderForChange(tx, icdId, orderId);
 
-      if (!order) {
-        throw new NotFoundException({
-          code: MOVEMENT_ORDER_ERROR_CODES.NOT_FOUND,
-          message: 'Không tìm thấy Movement Order.',
+        this.statePolicy.assertCanUpdate(order.status);
+
+        // Only a draft may change; if another command moved it on, nothing is written.
+        // With nothing to set Prisma reports count 0 for a matched row, so skip the write:
+        // the status read under the lock above already proved the order is a draft.
+        if (dto.expiresAt !== undefined) {
+          const changed = await tx.movementOrder.updateMany({
+            where: { id: orderId, status: MovementOrderStatus.DRAFT },
+            data: { expiresAt: dto.expiresAt },
+          });
+          if (changed.count !== 1) throw this.stateChanged();
+        }
+
+        await this.containerEventService.record(tx, {
+          containerVisitId: order.containerVisitId,
+          eventType: CONTAINER_EVENT_TYPES.MOVEMENT_ORDER_UPDATED,
+          actorUserId: actorId,
+          referenceType: 'movement_order',
+          referenceId: order.id,
+          note: 'Cập nhật Movement Order',
         });
-      }
 
-      this.statePolicy.assertCanUpdate(order.status);
-
-      const updated = await tx.movementOrder.update({
-        where: { id: orderId },
-        data: {
-          ...(dto.expiresAt !== undefined && { expiresAt: dto.expiresAt }),
-        },
-        include: MOVEMENT_ORDER_DETAIL_INCLUDE,
-      });
-
-      await this.containerEventService.record(tx, {
-        containerVisitId: order.containerVisitId,
-        eventType: CONTAINER_EVENT_TYPES.MOVEMENT_ORDER_UPDATED,
-        actorUserId: actorId,
-        referenceType: 'movement_order',
-        referenceId: order.id,
-        note: 'Cập nhật Movement Order',
-      });
-
-      return updated;
-    });
+        return tx.movementOrder.findUniqueOrThrow({
+          where: { id: orderId },
+          include: MOVEMENT_ORDER_DETAIL_INCLUDE,
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
   }
 
   async authorize(icdId: string, orderId: string, actorId: string, dto: AuthorizeMovementOrderDto) {
-    return this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      const order = await tx.movementOrder.findFirst({
-        where: {
-          id: orderId,
-          containerVisit: {
-            icdId,
-          },
-        },
-      });
+    return this.prisma.$transaction(
+      async (tx: Prisma.TransactionClient) => {
+        const order = await this.lockOrderForChange(tx, icdId, orderId);
 
-      if (!order) {
-        throw new NotFoundException({
-          code: MOVEMENT_ORDER_ERROR_CODES.NOT_FOUND,
-          message: 'Không tìm thấy Movement Order.',
+        const effectiveExpiresAt = dto.expiresAt ?? order.expiresAt;
+
+        this.statePolicy.assertCanAuthorize(order.status, effectiveExpiresAt);
+
+        await this.containerVisitTransitionService.authorizeByMovementOrder(tx, {
+          visitId: order.containerVisitId,
+          icdId,
+          movementOrderId: order.id,
+          actorUserId: actorId,
         });
-      }
 
-      const effectiveExpiresAt = dto.expiresAt ?? order.expiresAt;
+        // Only a draft may be approved; if another command moved it on, the whole approval rolls back.
+        const approved = await tx.movementOrder.updateMany({
+          where: { id: orderId, status: MovementOrderStatus.DRAFT },
+          data: {
+            status: MovementOrderStatus.AUTHORIZED,
+            authorizedById: actorId,
+            authorizedAt: new Date(),
+            expiresAt: effectiveExpiresAt,
+          },
+        });
+        if (approved.count !== 1) throw this.stateChanged();
 
-      this.statePolicy.assertCanAuthorize(order.status, effectiveExpiresAt);
+        return tx.movementOrder.findUniqueOrThrow({
+          where: { id: orderId },
+          include: MOVEMENT_ORDER_DETAIL_INCLUDE,
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
+  }
 
-      await this.containerVisitTransitionService.lockForMovementOrder(
-        tx,
-        order.containerVisitId,
-        icdId,
-      );
-
-      await this.containerVisitTransitionService.authorizeByMovementOrder(tx, {
-        visitId: order.containerVisitId,
-        icdId,
-        movementOrderId: order.id,
-        actorUserId: actorId,
-      });
-
-      const updatedOrder = await tx.movementOrder.update({
-        where: { id: orderId },
-        data: {
-          status: MovementOrderStatus.AUTHORIZED,
-          authorizedById: actorId,
-          authorizedAt: new Date(),
-          expiresAt: effectiveExpiresAt,
+  /**
+   * Takes the container visit lock that every Movement Order command shares,
+   * then reads the order again. The caller's transaction must be READ COMMITTED:
+   * under REPEATABLE READ the second read would still show the snapshot taken
+   * before the lock, so an order cancelled or approved meanwhile would look unchanged.
+   */
+  private async lockOrderForChange(tx: Prisma.TransactionClient, icdId: string, orderId: string) {
+    const found = await tx.movementOrder.findFirst({
+      where: {
+        id: orderId,
+        containerVisit: {
+          icdId,
         },
-        include: MOVEMENT_ORDER_DETAIL_INCLUDE,
-      });
+      },
+      select: { containerVisitId: true },
+    });
 
-      return updatedOrder;
+    if (!found) {
+      throw new NotFoundException({
+        code: MOVEMENT_ORDER_ERROR_CODES.NOT_FOUND,
+        message: 'Không tìm thấy Movement Order.',
+      });
+    }
+
+    await this.containerVisitTransitionService.lockForMovementOrder(tx, found.containerVisitId, icdId);
+
+    return tx.movementOrder.findUniqueOrThrow({ where: { id: orderId } });
+  }
+
+  private stateChanged() {
+    return new ConflictException({
+      code: MOVEMENT_ORDER_ERROR_CODES.STATE_CHANGED,
+      message: 'Movement Order vừa thay đổi trạng thái. Vui lòng tải lại dữ liệu.',
     });
   }
 
