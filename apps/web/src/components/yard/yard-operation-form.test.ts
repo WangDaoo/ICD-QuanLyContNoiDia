@@ -120,6 +120,22 @@ test('display type and manifest weight do not hide slots whose safety is checked
       id: 'dry',
       slotCode: 'A-01-02-1',
       blockCode: 'A',
+      rowNo: 1,
+      bayNo: 2,
+      tierNo: 1,
+      operational: true,
+      supportedType: 'DRY',
+      maxWeightKg: 30000,
+      reeferPower: false,
+    },
+    // The next bay a 40ft container also takes; it has no bay after it, so it is no anchor itself.
+    {
+      id: 'dry-next-bay',
+      slotCode: 'A-01-03-1',
+      blockCode: 'A',
+      rowNo: 1,
+      bayNo: 3,
+      tierNo: 1,
       operational: true,
       supportedType: 'DRY',
       maxWeightKg: 30000,
@@ -147,15 +163,19 @@ test('partner bay of the same container is a valid move destination; partner of 
     grossWeightKg: 20000,
   } as ContainerVisit;
   const blocks = [{ blockCode: 'A', operational: true }] as YardBlock[];
-  const base = { blockCode: 'A', operational: true, reeferPower: false, maxWeightKg: 30000 };
+  const base = { blockCode: 'A', rowNo: 1, tierNo: 1, operational: true, reeferPower: false, maxWeightKg: 30000 };
   const slots = [
-    // empty slot: valid
-    { ...base, id: 'empty', slotCode: 'A-01-03-1' },
+    // empty slot with a free next bay: valid
+    { ...base, id: 'empty', slotCode: 'A-02-01-1', rowNo: 2, bayNo: 1 },
+    { ...base, id: 'empty-next-bay', slotCode: 'A-02-02-1', rowNo: 2, bayNo: 2 },
+    // the bay after self-partner, free, so self-partner can anchor the container
+    { ...base, id: 'free-bay-3', slotCode: 'A-01-03-1', bayNo: 3 },
     // partner bay of SAME container: should be allowed (self-cover)
     {
       ...base,
       id: 'self-partner',
       slotCode: 'A-01-02-1',
+      bayNo: 2,
       occupiedByContainerId: 'visit-40',
       coveredBy: { visitId: 'visit-40', containerNumber: 'MSCU4000000', anchorSlotId: 'anchor-id', anchorSlotCode: 'A-01-01-1', size: '40' as const },
     },
@@ -164,11 +184,12 @@ test('partner bay of the same container is a valid move destination; partner of 
       ...base,
       id: 'other-partner',
       slotCode: 'A-01-04-1',
+      bayNo: 4,
       occupiedByContainerId: 'visit-other',
       coveredBy: { visitId: 'visit-other', containerNumber: 'OOLU9999999', anchorSlotId: 'other-anchor', anchorSlotCode: 'A-01-04-1', size: '40' as const },
     },
     // anchor of same container (currentLocation): excluded
-    { ...base, id: 'self-anchor', slotCode: 'A-01-01-1', occupiedByContainerId: 'visit-40' },
+    { ...base, id: 'self-anchor', slotCode: 'A-01-01-1', bayNo: 1, occupiedByContainerId: 'visit-40' },
   ] as YardSlot[];
 
   const destinations = findMovementDestinations(slots, blocks, visit).map((s) => s.id);
@@ -176,4 +197,43 @@ test('partner bay of the same container is a valid move destination; partner of 
   assert.ok(destinations.includes('self-partner'), 'partner bay of same container should be valid');
   assert.ok(!destinations.includes('other-partner'), 'partner bay of other container should be excluded');
   assert.ok(!destinations.includes('self-anchor'), 'anchor slot (currentLocation) should be excluded');
+});
+
+test('a 40/45ft move only offers slots whose next bay on the same row and tier is free for it', () => {
+  const blocks = [{ blockCode: 'A', operational: true }] as YardBlock[];
+  const at = (id: string, rowNo: number, bayNo: number, extra: Partial<YardSlot> = {}) =>
+    ({
+      id,
+      slotCode: `A-0${rowNo}-0${bayNo}-1`,
+      blockCode: 'A',
+      rowNo,
+      bayNo,
+      tierNo: 1,
+      operational: true,
+      reeferPower: false,
+      maxWeightKg: 30000,
+      ...extra,
+    }) as YardSlot;
+  const slots = [
+    at('no-next-bay', 1, 3),
+    at('next-taken', 2, 1),
+    at('taken', 2, 2, { occupiedByContainerId: 'other-visit' }),
+    at('next-closed', 3, 1),
+    at('closed', 3, 2, { operational: false }),
+    at('fits', 4, 1),
+    at('last-bay', 4, 2),
+    at('next-is-own', 5, 1),
+    at('own', 5, 2, { occupiedByContainerId: 'v40' }),
+  ];
+  const visit = (containerType: ContainerVisit['containerType']) =>
+    ({ id: 'v40', currentLocation: 'A-05-02-1', containerType, grossWeightKg: 20000 }) as ContainerVisit;
+
+  assert.deepEqual(
+    findMovementDestinations(slots, blocks, visit('40HC')).map((slot) => slot.id),
+    ['fits', 'next-is-own'],
+  );
+  assert.deepEqual(
+    findMovementDestinations(slots, blocks, visit('20GP')).map((slot) => slot.id),
+    ['no-next-bay', 'next-taken', 'next-closed', 'fits', 'last-bay', 'next-is-own'],
+  );
 });

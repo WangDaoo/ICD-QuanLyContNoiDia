@@ -1,5 +1,6 @@
 import type { ContainerVisit, YardBlock, YardSlot } from '../../types';
 import { vietnamDateTimeInput, vietnamDateTimeToIso } from '../../lib/time';
+import { baysSpanned, nextBaySlot } from './yard-model';
 
 export type YardOperationAction = 'MOVE' | 'BOOKING' | 'INSPECTION';
 export type BookingCompletion = {
@@ -64,6 +65,13 @@ export function findMovementDestinations(
   blocks: YardBlock[],
   visit?: ContainerVisit,
 ): YardSlot[] {
+  // Taken only by the container being moved still counts as free, as the backend ignores it.
+  const freeForVisit = (slot: YardSlot | undefined) =>
+    !!slot &&
+    slot.operational &&
+    (!slot.occupiedByContainerId || slot.occupiedByContainerId === visit?.id) &&
+    (!slot.coveredBy || slot.coveredBy.visitId === visit?.id);
+  const span = visit ? baysSpanned(visit.containerType) : 1;
   return slots.filter((slot) => {
     if (!slot.operational || !blocks.some((block) => block.blockCode === slot.blockCode && block.operational))
       return false;
@@ -73,7 +81,9 @@ export function findMovementDestinations(
     if (isOccupiedByOther) return false;
     // Display ISO types and manifest weight cannot replace the backend's canonical
     // type and effective reception weight when validating a destination.
-    return !visit || slot.slotCode !== visit.currentLocation;
+    if (visit && slot.slotCode === visit.currentLocation) return false;
+    // A 40/45ft container also takes the next bay on the same row and tier, as the backend footprint does.
+    return span === 1 || freeForVisit(nextBaySlot(slots, slot));
   });
 }
 

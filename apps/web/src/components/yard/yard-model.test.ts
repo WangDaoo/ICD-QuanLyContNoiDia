@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ContainerInspection, ContainerVisit, OperationalHold, YardSlot } from '../../types';
+import type { ContainerInspection, ContainerType, ContainerVisit, OperationalHold, YardSlot } from '../../types';
 import { baysSpanned, firstOpenSlot, getBlockGeometry, resolvePlacement, getSlotAppearance, getSlotsAt, legendForMode, YARD_PALETTE } from './yard-model';
 
 const visit: ContainerVisit = {
@@ -275,6 +275,12 @@ test('a 40/45ft placement also needs the next bay free on the same row and tier'
 
 test('the bays a container spans follow its type', () => {
   assert.deepEqual((['20GP', '20RF', '40GP', '40HC', '45HC'] as const).map(baysSpanned), [1, 1, 2, 2, 2]);
+});
+
+// Some yard records come back without a type; the backend footprint then counts the container as 20ft.
+test('a container with no known type spans one bay instead of breaking the yard screen', () => {
+  assert.equal(baysSpanned(undefined as unknown as ContainerType), 1);
+  assert.equal(baysSpanned('' as unknown as ContainerType), 1);
 });
 
 test('a picked stack aims a 40ft container at the lowest tier whose next bay is free', () => {

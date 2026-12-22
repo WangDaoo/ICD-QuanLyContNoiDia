@@ -99,9 +99,23 @@ export function getBlockGeometry(slots: readonly YardSlot[]): {
   return { rows: labels('rowNo'), bays: labels('bayNo'), tiers: labels('tierNo') };
 }
 
-/** Bays a container takes on a yard row: 40/45ft also covers the next bay, as the backend footprint does. */
+/**
+ * Bays a container takes on a yard row: 40/45ft also covers the next bay, as the backend footprint does.
+ * A missing or unknown type counts as 20ft, the same fallback the backend uses.
+ */
 export function baysSpanned(containerType: ContainerType): 1 | 2 {
-  return containerType.startsWith('20') ? 1 : 2;
+  return containerType?.startsWith('40') || containerType?.startsWith('45') ? 2 : 1;
+}
+
+/** The slot a 40/45ft container anchored at `slot` also covers: the next bay, same block, row and tier. */
+export function nextBaySlot(yard: readonly YardSlot[], slot: YardSlot): YardSlot | undefined {
+  return yard.find(
+    (other) =>
+      other.blockCode === slot.blockCode &&
+      String(other.rowNo) === String(slot.rowNo) &&
+      String(other.tierNo) === String(slot.tierNo) &&
+      Number(other.bayNo) === Number(slot.bayNo) + 1,
+  );
 }
 
 /**
@@ -117,14 +131,6 @@ export function firstOpenSlot(
 ): YardSlot | undefined {
   const free = (slot: YardSlot | undefined) =>
     !!slot && slot.operational && !slot.occupiedByContainerId && !slot.coveredBy;
-  const nextBay = (slot: YardSlot) =>
-    yard.find(
-      (other) =>
-        other.blockCode === slot.blockCode &&
-        String(other.rowNo) === String(slot.rowNo) &&
-        String(other.tierNo) === String(slot.tierNo) &&
-        Number(other.bayNo) === Number(slot.bayNo) + 1,
-    );
   const byPosition = [...slots].sort(
     (left, right) =>
       compareCoordinates(left.blockCode, right.blockCode) ||
@@ -137,7 +143,7 @@ export function firstOpenSlot(
     const stack = `${slot.blockCode}|${slot.rowNo}|${slot.bayNo}`;
     if (decided.has(stack) || slot.occupiedByContainerId || slot.coveredBy) continue;
     decided.add(stack);
-    if (slot.operational && (span === 1 || free(nextBay(slot)))) return slot;
+    if (slot.operational && (span === 1 || free(nextBaySlot(yard, slot)))) return slot;
   }
   return undefined;
 }
