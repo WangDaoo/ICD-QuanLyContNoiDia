@@ -347,6 +347,13 @@ export class TruckVisitService {
 
   async cancel(icdId: string, visitId: string, actorId: string, dto: CancelTruckVisitDto) {
     return this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      // Khóa dòng trước khi kiểm tra trạng thái: Gate-in hoặc việc hủy container có thể vừa
+      // chuyển chuyến xe sang IN_PROGRESS/COMPLETED/CANCELLED. Kiểm tra trên bản đọc cũ rồi
+      // ghi CANCELLED sẽ ghi đè kết quả đó.
+      const [locked] = await tx.$queryRaw<{ id: string; status: TruckVisitStatus }[]>(
+        Prisma.sql`SELECT id, status FROM truck_visit WHERE id = ${visitId} AND icd_id = ${icdId} FOR UPDATE`,
+      );
+
       const visit = await tx.truckVisit.findFirst({
         where: {
           id: visitId,
@@ -357,14 +364,14 @@ export class TruckVisitService {
         },
       });
 
-      if (!visit) {
+      if (!locked || !visit) {
         throw new NotFoundException({
           code: TRUCK_VISIT_ERROR_CODES.NOT_FOUND,
           message: 'Không tìm thấy chuyến xe (Truck Visit).',
         });
       }
 
-      this.statePolicy.assertCanCancel(visit.status);
+      this.statePolicy.assertCanCancel(locked.status);
 
       const updated = await tx.truckVisit.update({
         where: { id: visitId },

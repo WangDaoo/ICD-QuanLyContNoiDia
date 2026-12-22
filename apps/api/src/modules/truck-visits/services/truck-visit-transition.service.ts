@@ -1,13 +1,9 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 
-import {
-  ContainerVisitStatus,
-  Prisma,
-  TruckVisit,
-  TruckVisitStatus,
-} from '../../../generated/prisma/client';
+import { Prisma, TruckVisit, TruckVisitStatus } from '../../../generated/prisma/client';
 import { TRUCK_VISIT_ERROR_CODES } from '../constants/truck-visit-error-codes.constants';
 import { TruckVisitStatePolicy } from '../policies/truck-visit-state.policy';
+import { resolveTruckVisitOutcome } from '../utils/truck-visit-outcome.util';
 import { TruckAppointmentService } from '../../truck-appointments/services/truck-appointment.service';
 
 @Injectable()
@@ -138,9 +134,10 @@ export class TruckVisitTransitionService {
       return null;
     }
 
-    const allInYard = links.every((l) => l.containerVisit.state === ContainerVisitStatus.IN_YARD);
+    // Container bị hủy (cùng chuyến) không còn phải chờ Gate-in.
+    const outcome = resolveTruckVisitOutcome(links.map((l) => l.containerVisit.state));
 
-    if (allInYard) {
+    if (outcome === 'COMPLETE') {
       const completed = await tx.truckVisit.update({
         where: { id: truckVisitId },
         data: {

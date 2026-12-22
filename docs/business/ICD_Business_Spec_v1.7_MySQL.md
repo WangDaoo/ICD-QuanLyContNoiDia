@@ -392,6 +392,7 @@ SCHEDULED → ARRIVED → IN_PROGRESS → COMPLETED
 - Nếu không dùng Truck Visit trong tình huống đặc biệt, backend vẫn phải validate Movement Order và container state trước khi tạo Reception.
 - Movement Order `AUTHORIZED` mà container chưa Gate-in (ví dụ lệnh quá hạn) được hủy/thu hồi: Container Visit quay về `PENDING` để tạo lệnh mới. Nếu Container Visit đã bị hủy trước đó thì chỉ hủy lệnh (không còn gì để thu hồi). Lệnh đã dùng để Gate-in không được hủy.
 - Hủy Container Visit (`PENDING`/`AUTHORIZED`) hủy luôn các Movement Order còn hiệu lực (`DRAFT`/`AUTHORIZED`) của visit trong cùng transaction; mỗi lệnh ghi sự kiện `MOVEMENT_ORDER_CANCELLED` với lý do "Hủy theo Container Visit: <lý do hủy visit>".
+- Container bị hủy không giữ Truck Visit lại: khi hủy Container Visit, Truck Visit chứa nó tự `COMPLETED` (đang `IN_PROGRESS` và các container còn lại đều đã Gate-in; lịch hẹn vào `CHECKED_IN` chuyển `COMPLETED`) hoặc tự `CANCELLED` (đang `SCHEDULED`/`ARRIVED` và mọi container trong chuyến đều đã hủy; ghi `TRUCK_VISIT_CANCELLED` cho từng container). Khi Gate-in, Truck Visit cũng tự `COMPLETED` nếu mọi container còn lại đã Gate-in hoặc đã hủy.
 
 ---
 

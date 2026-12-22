@@ -4,7 +4,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { MovementOrderStatus, Prisma } from '../../generated/prisma/client';
+import {
+  AppointmentDirection,
+  AppointmentStatus,
+  MovementOrderStatus,
+  Prisma,
+  TruckVisitStatus,
+} from '../../generated/prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
 import { getPaginationMeta } from '../../common/dto/pagination-query.dto';
@@ -16,9 +22,15 @@ import { QueryContainerVisitsDto } from './dtos/query-container-visits.dto';
 import { UpdateContainerVisitDto } from './dtos/update-container-visit.dto';
 import { ContainerStatePolicy } from './policies/container-state.policy';
 import { Iso6346Validator } from './utils/iso-6346.validator';
+import { resolveTruckVisitOutcome } from '../truck-visits/utils/truck-visit-outcome.util';
 
 /** Movement Order còn hiệu lực — hủy theo khi Container Visit bị hủy. */
 const ACTIVE_MOVEMENT_ORDER_STATUSES = [MovementOrderStatus.DRAFT, MovementOrderStatus.AUTHORIZED];
+const ACTIVE_TRUCK_VISIT_STATUSES: TruckVisitStatus[] = [
+  TruckVisitStatus.SCHEDULED,
+  TruckVisitStatus.ARRIVED,
+  TruckVisitStatus.IN_PROGRESS,
+];
 
 @Injectable()
 export class ContainersService {
@@ -403,6 +415,8 @@ export class ContainersService {
           },
         });
 
+        await this.settleActiveTruckVisits(tx, visitId, actorId);
+
         return updated;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
@@ -449,6 +463,73 @@ export class ContainersService {
       });
     }
     return orderIds;
+  }
+
+  /**
+   * Chuyến xe chứa visit vừa hủy có thể không còn container nào chờ Gate-in: khi đó chuyến
+   * tự hoàn tất (còn container đã Gate-in) hoặc tự hủy (mọi container đều bị hủy), để không
+   * kẹt ở trạng thái active. Khóa theo thứ tự container_visit → truck_visit như luồng Gate-in.
+   */
+  private async settleActiveTruckVisits(
+    tx: Prisma.TransactionClient,
+    visitId: string,
+    actorId: string,
+  ): Promise<void> {
+    const links = await tx.truckVisitContainer.findMany({
+      where: { containerVisitId: visitId, truckVisit: { status: { in: ACTIVE_TRUCK_VISIT_STATUSES } } },
+      select: { truckVisitId: true },
+    });
+
+    for (const { truckVisitId } of links) {
+      const [locked] = await tx.$queryRaw<{ id: string; status: TruckVisitStatus }[]>(
+        Prisma.sql`SELECT id, status FROM truck_visit WHERE id = ${truckVisitId} FOR UPDATE`,
+      );
+      // Chuyến có thể vừa kết thúc giữa lúc tìm và lúc lấy được khóa.
+      if (!locked || !ACTIVE_TRUCK_VISIT_STATUSES.includes(locked.status)) continue;
+
+      const members = await tx.truckVisitContainer.findMany({
+        where: { truckVisitId },
+        select: { containerVisitId: true, containerVisit: { select: { state: true } } },
+      });
+      const outcome = resolveTruckVisitOutcome(members.map((m) => m.containerVisit.state));
+
+      // Chỉ chuyển theo máy trạng thái Truck Visit: hoàn tất từ IN_PROGRESS, hủy từ SCHEDULED/ARRIVED.
+      if (outcome === 'COMPLETE' && locked.status === TruckVisitStatus.IN_PROGRESS) {
+        await tx.truckVisit.update({
+          where: { id: truckVisitId },
+          data: { status: TruckVisitStatus.COMPLETED, completedAt: new Date() },
+        });
+        // Giống TruckAppointmentService.completeByTruckVisitInTx (không inject được vì
+        // TruckVisitsModule đã import ContainersModule).
+        await tx.truckAppointment.updateMany({
+          where: {
+            truckVisitId,
+            direction: AppointmentDirection.IN,
+            status: AppointmentStatus.CHECKED_IN,
+          },
+          data: { status: AppointmentStatus.COMPLETED },
+        });
+      } else if (
+        outcome === 'CANCEL' &&
+        (locked.status === TruckVisitStatus.SCHEDULED || locked.status === TruckVisitStatus.ARRIVED)
+      ) {
+        await tx.truckVisit.update({
+          where: { id: truckVisitId },
+          data: { status: TruckVisitStatus.CANCELLED },
+        });
+        for (const member of members) {
+          await tx.containerEvent.create({
+            data: {
+              visitId: member.containerVisitId,
+              eventType: CONTAINER_EVENT_TYPES.TRUCK_VISIT_CANCELLED,
+              actorId,
+              metadata: { referenceType: 'truck_visit', referenceId: truckVisitId },
+              note: 'Hủy chuyến xe vì mọi container trong chuyến đã bị hủy',
+            },
+          });
+        }
+      }
+    }
   }
 
   private isContainerNumberConflict(error: unknown): boolean {

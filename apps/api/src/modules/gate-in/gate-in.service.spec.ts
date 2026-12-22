@@ -9,7 +9,7 @@
  */
 import { ConflictException } from '@nestjs/common';
 import { GateInService } from './gate-in.service';
-import { CheckpointStage, ContainerConditionCode, EirType, SealStatus } from '../../generated/prisma/client';
+import { CheckpointStage, ContainerConditionCode, EirType, Prisma, SealStatus } from '../../generated/prisma/client';
 import type { PrismaService } from '../../database/prisma.service';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user.types';
 import type { ContainerVisitTransitionService } from '../containers/services/container-visit-transition.service';
@@ -191,6 +191,17 @@ describe('GateInService.gateIn Phase 2 — EirRecord creation', () => {
         conditionNotes: null,
       }),
     );
+  });
+
+  it('runs READ COMMITTED so the truck visit completion check sees containers settled by other transactions', async () => {
+    const mocks = buildMocks(0);
+    const service = makeService(mocks);
+
+    await service.gateIn('visit-1', dto, actor);
+
+    expect((mocks.prisma.$transaction as jest.Mock).mock.calls[0][1]).toEqual({
+      isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+    });
   });
 
   it('returns nextAction TROUBLE_GATE when activeHoldCount > 0', async () => {

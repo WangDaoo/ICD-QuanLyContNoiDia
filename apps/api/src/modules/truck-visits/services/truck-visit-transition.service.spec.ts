@@ -43,6 +43,23 @@ describe('TruckVisitTransitionService – inbound appointment completion', () =>
     expect(appointments.completeByTruckVisitInTx).not.toHaveBeenCalled();
   });
 
+  it('completes when the containers not gated in were cancelled', async () => {
+    const tx = makeTx([ContainerVisitStatus.IN_YARD, ContainerVisitStatus.CANCELLED]);
+
+    const result = await service.completeIfAllContainersGateIn(tx as never, 'tv-1', 'user-1');
+
+    expect(result).toMatchObject({ id: 'tv-1', status: TruckVisitStatus.COMPLETED });
+    expect(appointments.completeByTruckVisitInTx).toHaveBeenCalledWith(tx, 'tv-1');
+  });
+
+  it('counts a container already moved past the yard as gated in', async () => {
+    const tx = makeTx([ContainerVisitStatus.GATE_PASS_ISSUED, ContainerVisitStatus.IN_YARD]);
+
+    const result = await service.completeIfAllContainersGateIn(tx as never, 'tv-1', 'user-1');
+
+    expect(result).toMatchObject({ id: 'tv-1', status: TruckVisitStatus.COMPLETED });
+  });
+
   it('complete() also completes the inbound appointment', async () => {
     const tx = makeTx([]);
     jest.spyOn(service, 'lockTruckVisit').mockResolvedValue({ id: 'tv-1' } as never);

@@ -347,7 +347,10 @@ export class GateInService {
         eirRecordId: eirRecord.id,
         hasTroubleGate,
       };
-    });
+    },
+    // READ COMMITTED: sau khi khóa Truck Visit, bước xét hoàn tất chuyến phải thấy trạng thái
+    // container do transaction khác vừa commit (Gate-in song song, hủy Container Visit).
+    { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
 
     const receptionRecord = await this.prisma.containerReception.findUnique({
       where: { id: receptionId },
