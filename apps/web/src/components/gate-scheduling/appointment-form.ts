@@ -27,7 +27,7 @@ export const EMPTY_APPOINTMENT_FORM: AppointmentFormValues = {
   notes: '',
 };
 
-export const OUT_NEEDS_CONTAINER_OR_RELEASE = 'Lịch hẹn xe ra cần số container hoặc Release Order.';
+export const OUT_NEEDS_CONTAINER_OR_RELEASE = 'Lịch hẹn xe ra cần số container hoặc lệnh xuất hàng.';
 
 export type AppointmentPayloadResult =
   | { ok: true; payload: CreateTruckAppointmentPayload }

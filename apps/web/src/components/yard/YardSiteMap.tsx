@@ -350,7 +350,7 @@ export function YardSiteMap({ onContainer, onAssign, onOperation, highlightSlotI
                       ? [['Bay phụ', `Bị chiếm bởi container ${dialogContainerNumber ?? '—'} (${dialogContainerSize ?? '—'}') đặt tại ${slot.coveredBy!.anchorSlotCode}`]]
                       : [['Container hiện tại', a.container?.containerNumber ?? dialogContainerNumber ?? 'Trống'],
                          ['Loại / trọng lượng khai báo', a.container ? `${a.container.containerType} / ${a.container.grossWeightKg.toLocaleString('vi-VN')} kg` : '—'],
-                         ['Trạng thái backend', a.container?.state ?? '—']]),
+                         ['Trạng thái hệ thống', a.container?.state ?? '—']]),
                   ].map(([label, value]) => (
                     <div key={label}>
                       <dt className="text-slate-500">{label}</dt>

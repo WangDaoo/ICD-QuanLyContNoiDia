@@ -138,7 +138,7 @@ export function appointmentColumns(
     },
     {
       key: 'releaseOrder',
-      header: 'Lệnh giao',
+      header: 'Lệnh xuất',
       render: (row) =>
         row.releaseOrderLabel ? <span className="font-mono">{row.releaseOrderLabel}</span> : '—',
       csv: (row) => row.releaseOrderLabel,

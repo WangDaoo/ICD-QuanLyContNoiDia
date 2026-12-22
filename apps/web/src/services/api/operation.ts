@@ -48,7 +48,7 @@ export async function executeOperation<T>(
       success: false,
       outcome: 'confirmed',
       rejectedBeforeCommit: status === 400 || status === 422,
-      message: message || 'Không thể lưu thao tác. Kiểm tra kết nối backend.',
+      message: message || 'Không thể lưu thao tác. Kiểm tra kết nối tới máy chủ.',
       error,
     };
   }

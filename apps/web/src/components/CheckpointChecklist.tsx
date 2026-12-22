@@ -10,9 +10,12 @@ import {
   workflowErrorMessage,
   type AppointmentSummary,
   type CheckpointStatus,
+  type ReleaseOrderSummary,
   type VisitWorkflow,
 } from '../services/workflow';
 import { WorkflowStageChip } from './WorkflowStageChip';
+import { APPOINTMENT_STATUS_LABELS } from './gate-scheduling/appointments-table';
+import { RELEASE_ORDER_STATUS_LABELS } from './release-orders/release-orders-table';
 
 const STATUS_ICON: Record<CheckpointStatus, typeof CheckCircle2> = {
   PASS: CheckCircle2,
@@ -34,10 +37,17 @@ function formatDateTime(value: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString('vi-VN');
 }
 
-function appointmentText(appointment: AppointmentSummary | null): string {
+export function appointmentText(appointment: AppointmentSummary | null): string {
   if (!appointment) return 'Chưa có';
   const plate = appointment.plateNumber ? ` · ${appointment.plateNumber}` : '';
-  return `${formatDateTime(appointment.slotStart)} · ${appointment.status}${plate}`;
+  const status = APPOINTMENT_STATUS_LABELS[appointment.status as keyof typeof APPOINTMENT_STATUS_LABELS] ?? appointment.status;
+  return `${formatDateTime(appointment.slotStart)} · ${status}${plate}`;
+}
+
+export function releaseOrderText(releaseOrder: ReleaseOrderSummary | null): string {
+  if (!releaseOrder) return 'Chưa có';
+  const status = RELEASE_ORDER_STATUS_LABELS[releaseOrder.status as keyof typeof RELEASE_ORDER_STATUS_LABELS] ?? releaseOrder.status;
+  return `${releaseOrder.referenceNumber ?? releaseOrder.id} · ${status}`;
 }
 
 interface CheckpointChecklistProps {
@@ -207,11 +217,9 @@ export function CheckpointChecklist({ visitId, canRecheck }: CheckpointChecklist
         <dd className="text-slate-800">{appointmentText(workflow.appointments.in)}</dd>
         <dt className="text-slate-500">Lịch hẹn ra</dt>
         <dd className="text-slate-800">{appointmentText(workflow.appointments.out)}</dd>
-        <dt className="text-slate-500">Release Order</dt>
+        <dt className="text-slate-500">Lệnh xuất hàng</dt>
         <dd className="text-slate-800">
-          {workflow.releaseOrder
-            ? `${workflow.releaseOrder.referenceNumber ?? workflow.releaseOrder.id} · ${workflow.releaseOrder.status}`
-            : 'Chưa có'}
+          {releaseOrderText(workflow.releaseOrder)}
         </dd>
         <dt className="text-slate-500">Lệnh công việc mở</dt>
         <dd className="text-slate-800">

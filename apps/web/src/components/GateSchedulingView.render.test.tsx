@@ -31,7 +31,7 @@ test('gate scheduling page has the shared table frame with date filters', () => 
     assert.ok(html.includes(tab), tab);
   }
   assert.ok(html.includes('Danh sách lịch hẹn'), 'table caption');
-  for (const header of ['Giờ hẹn', 'Chiều', 'Biển số', 'Container', 'Hãng VC', 'Lệnh giao', 'Chuyến xe', 'Người tạo']) {
+  for (const header of ['Giờ hẹn', 'Chiều', 'Biển số', 'Container', 'Hãng VC', 'Lệnh xuất', 'Chuyến xe', 'Người tạo']) {
     assert.ok(html.includes(header), header);
   }
   assert.ok(html.includes('Vận tải B'), 'transporter filter option');

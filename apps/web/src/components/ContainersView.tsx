@@ -1104,7 +1104,7 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
                             data-testid="container-gate-pass-qr"
                           />
                         ) : (
-                          <p>Backend chưa cung cấp mã QR cho phiếu này.</p>
+                          <p>Phiếu này chưa có mã QR.</p>
                         )}
                         <div className="text-caption font-mono text-slate-400 mt-1">
                           {activeVisitGatePass.qrToken}

@@ -165,7 +165,7 @@ export function YardAssignment({
         <h3 className="font-bold text-sm text-amber-900">Thuật toán đề xuất vị trí</h3>
         <p className="text-sm text-amber-800 mt-1">Đang trong quá trình phát triển</p>
         <p className="text-xs text-amber-800 mt-2">
-          Chọn vị trí thủ công theo nghiệp vụ; backend kiểm tra điều kiện trước khi ghi nhận.
+          Chọn vị trí thủ công theo nghiệp vụ; hệ thống kiểm tra điều kiện trước khi ghi nhận.
         </p>
       </div>
       <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
@@ -307,7 +307,7 @@ export function YardAssignment({
             className={`rounded-lg p-3 text-xs ${result.eligible ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}`}
           >
             <strong>
-              {result.eligible ? 'Backend xác nhận vị trí phù hợp.' : 'Backend từ chối vị trí.'}
+              {result.eligible ? 'Hệ thống xác nhận vị trí phù hợp.' : 'Hệ thống từ chối vị trí.'}
             </strong>
             {result.blockers.map((b) => (
               <p key={b.code} className="mt-1">

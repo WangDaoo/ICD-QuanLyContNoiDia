@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { readinessLabel } from './readiness-labels';
 
 test('gate pass checkpoint blockers are shown in Vietnamese', () => {
-  assert.equal(readinessLabel('RELEASE_ORDER_MISSING'), 'Chưa có Release Order hợp lệ.');
+  assert.equal(readinessLabel('RELEASE_ORDER_MISSING'), 'Chưa có lệnh xuất hàng hợp lệ.');
   assert.equal(readinessLabel('OUTBOUND_APPOINTMENT_MISSING'), 'Chưa có lịch hẹn xe ra.');
   assert.equal(readinessLabel('REPAIR_PENDING'), 'Container hỏng chưa sửa xong.');
 });

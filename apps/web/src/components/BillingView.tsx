@@ -360,7 +360,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
           </span>
           <ResourceContent resource="invoices" count={invoices.length}>
           <div className="text-xl font-bold text-rose-700 mt-1">{totalDebt.toLocaleString()}₫</div>
-          <div className="text-slate-400 mt-1">Ảnh hưởng trực tiếp đến điều kiện cấp Gate Pass</div>
+          <div className="text-slate-400 mt-1">Ảnh hưởng trực tiếp đến điều kiện cấp phiếu ra cổng</div>
           </ResourceContent>
         </div>
       </div>
@@ -925,7 +925,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
               </div>
 
               <p className="text-slate-500">
-                Phí được backend tính theo tác nghiệp thực tế và biểu giá đang hiệu lực.
+                Phí được hệ thống tính theo tác nghiệp thực tế và biểu giá đang hiệu lực.
               </p>
               {previewError ? (
                 <p role="alert" className="text-rose-700">
@@ -946,7 +946,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
                   </div>
                 </div>
               ) : (
-                <p role="status">Đang tính phí từ backend…</p>
+                <p role="status">Đang tính phí…</p>
               )}
 
               <div className="flex justify-end space-x-2 pt-3 border-t border-slate-200">

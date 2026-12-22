@@ -59,7 +59,7 @@ export const CHECKPOINT_LABELS: Record<string, string> = {
   APPOINTMENT_OUT_OF_WINDOW: 'Xe đến ngoài khung giờ hẹn',
   OPERATIONAL_HOLD: 'Container đang bị giữ (hold)',
   REPAIR_PENDING: 'Container hỏng chưa sửa xong',
-  RELEASE_ORDER_MISSING: 'Chưa có Release Order hợp lệ',
+  RELEASE_ORDER_MISSING: 'Chưa có lệnh xuất hàng hợp lệ',
   OUTBOUND_APPOINTMENT_MISSING: 'Chưa có lịch hẹn xe ra',
 };
 

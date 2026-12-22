@@ -179,7 +179,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                     {(resourceStatus.freeDayWarnings ?? (isLoading ? 'loading' : 'ready')) === 'ready' ? `${nearFreeDaysEnd.length} container` : 'Chưa kiểm tra'}
                   </span>
                 </h2>
-                <p className="text-xs text-slate-500">Container gần hoặc vượt ngưỡng cảnh báo từ backend. Phí thực tế xem tại Dịch vụ & Thanh toán.</p>
+                <p className="text-xs text-slate-500">Container gần hoặc vượt ngưỡng cảnh báo đã cấu hình. Phí thực tế xem tại Dịch vụ & Thanh toán.</p>
               </div>
               <button
                 hidden={!canAccessWebTab(currentUser, 'billing')}

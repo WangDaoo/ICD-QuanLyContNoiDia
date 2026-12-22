@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const componentsDir = dirname(fileURLToPath(import.meta.url));
+const srcDir = dirname(componentsDir);
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFiles(path);
+    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+  });
+}
+
+// Code comments may talk about the backend; text shown to operators should say "hệ thống".
+function withoutComments(line: string): string {
+  const trimmed = line.trim();
+  if (/^(\/\/|\*|\/\*|\{\/\*)/.test(trimmed)) return '';
+  return line.replace(/\s\/\/.*$/, '');
+}
+
+test('screens and messages never show the developer word "backend" to operators', () => {
+  const offenders = sourceFiles(srcDir).flatMap((file) =>
+    readFileSync(file, 'utf8')
+      .split('\n')
+      .flatMap((line, index) =>
+        /\bbackend\b/i.test(withoutComments(line))
+          ? [`${relative(srcDir, file)}:${index + 1}: ${line.trim()}`]
+          : [],
+      ),
+  );
+  assert.deepEqual(offenders, []);
+});
+
+test('release orders are called "lệnh xuất hàng" everywhere, never "Release Order" or "Lệnh giao"', () => {
+  const offenders = sourceFiles(srcDir).flatMap((file) =>
+    readFileSync(file, 'utf8')
+      .split('\n')
+      .flatMap((line, index) => {
+        // COREOR is the EDIFACT message type literally named "Container Release Order".
+        const text = withoutComments(line).replace('COREOR Release Order', '');
+        return /Release Order|Lệnh giao/i.test(text) ? [`${relative(srcDir, file)}:${index + 1}: ${line.trim()}`] : [];
+      }),
+  );
+  assert.deepEqual(offenders, []);
+});

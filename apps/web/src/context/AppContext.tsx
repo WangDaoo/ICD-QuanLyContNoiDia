@@ -581,7 +581,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         holds: mergeSafetyRecords(next.holds, previous.holds, visitSafetyStatus, 'holds'),
         gatePasses: mergeSafetyRecords(next.gatePasses, previous.gatePasses, visitSafetyStatus, 'gatePasses'),
       }));
-      setApiError(failures.length ? 'Không tải được một số dữ liệu: ' + failures.join(' | ') : !health ? 'Backend hoặc MySQL chưa sẵn sàng.' : '');
+      setApiError(failures.length ? 'Không tải được một số dữ liệu: ' + failures.join(' | ') : !health ? 'Máy chủ hoặc cơ sở dữ liệu chưa sẵn sàng.' : '');
       setIsLoading(false);
     };
     const pending = refresh().finally(() => {
@@ -820,7 +820,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     recordPayment: async (id, amount, method) => {
       if (!isValidPaymentAmount(amount)) return { success: false, message: PAYMENT_AMOUNT_ERROR };
       if (method !== 'TIEN_MAT' && method !== 'CHUYEN_KHOAN')
-        return { success: false, message: 'Backend chỉ hỗ trợ tiền mặt hoặc chuyển khoản.' };
+        return { success: false, message: 'Hệ thống chỉ hỗ trợ thanh toán tiền mặt hoặc chuyển khoản.' };
       return recorded('/invoices/' + id + '/payments', { amount, method: method === 'TIEN_MAT' ? 'CASH' : 'BANK_TRANSFER' }, true);
     },
     createInspection: (id, inspectionType, notes) => recorded('/containers/' + id + '/inspections', { inspectionType: inspectionType === 'Hải quan' ? 'CUSTOMS' : inspectionType === 'Kiểm dịch' ? 'QUARANTINE' : 'DAMAGE_CHECK', notes }),
@@ -848,7 +848,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       return command('/gate/truck-visits', { visitType: p.visitType, vehiclePlate: p.vehiclePlate, driverName: p.driverName, driverPhone: p.driverPhone, transporterId: idFor(data.transporters, p.transporterName), appointmentAt: isoDate(p.appointmentAt), gateLane: p.gateLane, containerVisitIds: ids });
     },
-    updateTruckVisitStatus: (id, status) => status === 'ARRIVED' ? command('/gate/truck-visits/' + id + '/arrive') : status === 'CANCELLED' ? command('/gate/truck-visits/' + id + '/cancel') : Promise.resolve({ success: false, message: 'Trạng thái chuyến xe được backend cập nhật theo nghiệp vụ cổng.' }),
+    updateTruckVisitStatus: (id, status) => status === 'ARRIVED' ? command('/gate/truck-visits/' + id + '/arrive') : status === 'CANCELLED' ? command('/gate/truck-visits/' + id + '/cancel') : Promise.resolve({ success: false, message: 'Trạng thái chuyến xe được hệ thống cập nhật theo nghiệp vụ cổng.' }),
     arriveTruckVisit: (id, gateLane) => command('/gate/truck-visits/' + id + '/arrive', { gateLane }),
     cancelTruckVisit: (id, reason) => command('/gate/truck-visits/' + id + '/cancel', { reason }),
     createHandover: async p => {
@@ -900,7 +900,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addTariffRule: async (id, rule) => {
       const serviceTypes = await loadList('/admin/service-types');
       const serviceType = serviceTypes.find(s => s.code === rule.serviceType || s.name === rule.serviceName);
-      if (!serviceType) return { success: false, message: 'Chọn loại dịch vụ hợp lệ trong danh mục backend.' };
+      if (!serviceType) return { success: false, message: 'Chọn loại dịch vụ hợp lệ trong danh mục dịch vụ.' };
       return command('/admin/tariffs/' + id + '/rules', { serviceTypeId: serviceType.id, unitPrice: rule.unitPriceVnd, currency: 'VND' });
     },
     activateTariff: id => command('/admin/tariffs/' + id + '/activate'), retireTariff: id => command('/admin/tariffs/' + id + '/retire'),

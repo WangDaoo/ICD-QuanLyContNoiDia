@@ -9,7 +9,7 @@ const labels: Record<string, string> = {
   INSPECTION_HOLD: 'Container đang bị giữ để kiểm định.',
   OPERATIONAL_HOLD: 'Container đang bị giữ theo nghiệp vụ.',
   REPAIR_PENDING: 'Container hỏng chưa sửa xong.',
-  RELEASE_ORDER_MISSING: 'Chưa có Release Order hợp lệ.',
+  RELEASE_ORDER_MISSING: 'Chưa có lệnh xuất hàng hợp lệ.',
   OUTBOUND_APPOINTMENT_MISSING: 'Chưa có lịch hẹn xe ra.',
 };
 export const readinessLabel = (code: string) => labels[code] ?? code;

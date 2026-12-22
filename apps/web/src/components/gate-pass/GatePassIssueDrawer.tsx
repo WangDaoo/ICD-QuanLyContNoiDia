@@ -206,7 +206,7 @@ export function GatePassIssueDrawer({
     <RowDrawer title="Cấp phiếu ra cổng" onClose={onClose} pending={action.pending}>
       <form noValidate onSubmit={(event) => void submit(event)} className="space-y-4 text-sm">
         <p className="text-slate-500">
-          Nhập số container để kiểm tra hồ sơ, thanh toán và lệnh giữ từ backend trước khi phát hành.
+          Nhập số container để kiểm tra hồ sơ, thanh toán và lệnh giữ trước khi phát hành.
         </p>
         <FormErrors errors={validation.errors} />
         {checkpointFailure ? (

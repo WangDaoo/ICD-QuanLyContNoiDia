@@ -53,7 +53,7 @@ export function AppointmentCreateForm({ onClose, onCreated }: AppointmentCreateF
       })
       .catch((reason: unknown) => {
         if (!cancelled) {
-          setReleaseOrderError(reason instanceof Error ? reason.message : 'Không tải được Release Order.');
+          setReleaseOrderError(reason instanceof Error ? reason.message : 'Không tải được danh sách lệnh xuất hàng.');
         }
       });
     return () => {
@@ -188,7 +188,7 @@ export function AppointmentCreateForm({ onClose, onCreated }: AppointmentCreateF
             (canReadReleaseOrders ? (
               <div>
                 <label htmlFor="appointment-release-order" className={LABEL}>
-                  Release Order
+                  Lệnh xuất hàng
                 </label>
                 <select
                   id="appointment-release-order"
@@ -205,7 +205,7 @@ export function AppointmentCreateForm({ onClose, onCreated }: AppointmentCreateF
                   ))}
                 </select>
                 <p className="mt-1 text-slate-500">
-                  Chỉ liệt kê Release Order đã duyệt. Lịch hẹn xe ra cần số container hoặc Release Order.
+                  Chỉ liệt kê lệnh xuất hàng đã duyệt. Lịch hẹn xe ra cần số container hoặc lệnh xuất hàng.
                 </p>
                 {releaseOrderError && (
                   <p role="alert" className="mt-1 text-rose-700">
@@ -215,7 +215,7 @@ export function AppointmentCreateForm({ onClose, onCreated }: AppointmentCreateF
               </div>
             ) : (
               <p className="text-slate-500">
-                Tài khoản không xem được Release Order; nhập số container cho lịch hẹn xe ra.
+                Tài khoản không xem được lệnh xuất hàng; nhập số container cho lịch hẹn xe ra.
               </p>
             ))}
           <div>

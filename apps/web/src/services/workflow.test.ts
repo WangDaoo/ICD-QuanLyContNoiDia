@@ -83,7 +83,7 @@ test('parseCheckpointFailure falls back to labels', () => {
   });
   assert.equal(failure?.message, `Bị chặn tại chốt ${CHECKPOINT_STAGE_LABELS.GATE_PASS}`);
   assert.equal(failure?.failures[0]?.troubleCaseId, null);
-  assert.equal(failure?.failures[0]?.message, 'Chưa có Release Order hợp lệ');
+  assert.equal(failure?.failures[0]?.message, 'Chưa có lệnh xuất hàng hợp lệ');
 });
 
 test('workflowErrorMessage maps workflow codes and 403', () => {

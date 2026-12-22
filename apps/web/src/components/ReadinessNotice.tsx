@@ -28,7 +28,7 @@ export function ReadinessNotice({
       <div role="status" className="text-slate-700">
         <p>
           {readiness
-            ? 'Backend chưa xác nhận đủ điều kiện ra cổng.'
+            ? 'Hệ thống chưa xác nhận đủ điều kiện ra cổng.'
             : 'Chưa có kết quả kiểm tra. Chọn container để kiểm tra điều kiện.'}
         </p>
         {readiness && (
@@ -51,7 +51,7 @@ export function ReadinessNotice({
     );
   return (
     <p role="status" className="text-emerald-800">
-      Đạt điều kiện từ backend. Hệ thống sẽ kiểm tra lại khi phát hành.
+      Đủ điều kiện ra cổng. Hệ thống sẽ kiểm tra lại khi phát hành.
     </p>
   );
 }

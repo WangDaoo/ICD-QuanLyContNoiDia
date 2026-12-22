@@ -17,7 +17,7 @@ export const WORK_QUEUE_TYPE_LABELS: Record<TaskType, string> = {
   GATE_OUT: 'Xác nhận ra cổng',
   HANDOVER_REVIEW: 'Duyệt bàn giao đối tác',
   REPAIR: 'Sửa chữa',
-  RELEASE_ORDER: 'Lệnh giao hàng',
+  RELEASE_ORDER: 'Lệnh xuất hàng',
   TROUBLE_CASE: 'Duyệt sự cố chốt chặn',
 };
 

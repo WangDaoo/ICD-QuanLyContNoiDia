@@ -1018,7 +1018,7 @@ export const YardOperations: React.FC<YardOperationsProps> = ({
               )}
               {dialog.kind === 'RESOLVE_HOLD' && (
                 <>
-                  <p className="text-sm text-slate-600">Xác nhận đã xử lý nguyên nhân giữ container. Kết quả HOLD và ghi chú ban đầu được giữ trong lịch sử; các điều kiện ra cổng khác vẫn được backend kiểm tra.</p>
+                  <p className="text-sm text-slate-600">Xác nhận đã xử lý nguyên nhân giữ container. Kết quả HOLD và ghi chú ban đầu được giữ trong lịch sử; các điều kiện ra cổng khác vẫn được hệ thống kiểm tra.</p>
                   {!canResolveSelected && <p role="alert" className="text-sm text-red-700">Biên bản đã thay đổi hoặc chưa tải đủ dữ liệu. Tải lại để kiểm tra trước khi thao tác.</p>}
                   <FormField label="Lý do giải tỏa HOLD *">
                     <textarea aria-label="Lý do giải tỏa HOLD" aria-required="true" maxLength={2000} rows={3} value={form.reason} onChange={event => setForm({ ...form, reason: event.target.value })} className={INPUT_CLASS} />

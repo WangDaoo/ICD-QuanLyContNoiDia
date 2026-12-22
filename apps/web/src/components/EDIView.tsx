@@ -82,7 +82,7 @@ export const EDIView: React.FC = () => {
             <span>EDI / CODECO</span>
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            Theo dõi điện tín CODECO và payload JSON canonical được backend lưu để gửi cho đối tác.
+            Theo dõi điện tín CODECO và bản ghi JSON hệ thống lưu để gửi cho đối tác.
           </p>
         </div>
 
@@ -533,11 +533,11 @@ export const EDIView: React.FC = () => {
                 {/* Raw EDI Payload Output */}
                 <div>
                   <div className="font-bold text-slate-700 uppercase tracking-wider text-caption mb-2">
-                    Bản ghi payload từ backend (JSON):
+                    Bản ghi đã lưu (JSON):
                   </div>
                   <pre className="p-4 bg-slate-900 text-emerald-400 font-mono text-xs rounded-xl overflow-x-auto leading-relaxed border border-slate-800">
                     {selectedEdi.payloadSnapshot == null
-                      ? 'Backend chưa cung cấp bản ghi payload cho điện tín này.'
+                      ? 'Hệ thống chưa lưu bản ghi cho điện tín này.'
                       : JSON.stringify(selectedEdi.payloadSnapshot, null, 2)}
                   </pre>
                 </div>
