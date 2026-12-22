@@ -1,5 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '../../generated/prisma/client';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { MovementOrderStatus, Prisma } from '../../generated/prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
 import { getPaginationMeta } from '../../common/dto/pagination-query.dto';
@@ -11,6 +16,9 @@ import { QueryContainerVisitsDto } from './dtos/query-container-visits.dto';
 import { UpdateContainerVisitDto } from './dtos/update-container-visit.dto';
 import { ContainerStatePolicy } from './policies/container-state.policy';
 import { Iso6346Validator } from './utils/iso-6346.validator';
+
+/** Movement Order còn hiệu lực — hủy theo khi Container Visit bị hủy. */
+const ACTIVE_MOVEMENT_ORDER_STATUSES = [MovementOrderStatus.DRAFT, MovementOrderStatus.AUTHORIZED];
 
 @Injectable()
 export class ContainersService {
@@ -360,6 +368,16 @@ export class ContainersService {
           });
         }
 
+        // Lệnh điều chuyển còn hiệu lực không dùng được nữa khi visit bị hủy — hủy theo
+        // trong cùng transaction. Mọi thao tác đổi trạng thái lệnh đều lock visit trước,
+        // nên đã giữ lock ở trên thì không lệnh nào đổi trạng thái giữa chừng.
+        const cancelledOrderIds = await this.cancelActiveMovementOrders(
+          tx,
+          visitId,
+          actorId,
+          dto.reason,
+        );
+
         const updated = await tx.containerVisit.update({
           where: { id: visitId },
           data: {
@@ -378,6 +396,9 @@ export class ContainersService {
             fromState: visit.state,
             toState: 'CANCELLED',
             actorId,
+            ...(cancelledOrderIds.length > 0 && {
+              metadata: { cancelledMovementOrderIds: cancelledOrderIds },
+            }),
             note: dto.reason,
           },
         });
@@ -386,6 +407,48 @@ export class ContainersService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
     );
+  }
+
+  /**
+   * Hủy các Movement Order DRAFT/AUTHORIZED của visit (visit phải đang được lock).
+   * Ghi sự kiện MOVEMENT_ORDER_CANCELLED cho từng lệnh để danh sách lệnh hiện lý do hủy.
+   */
+  private async cancelActiveMovementOrders(
+    tx: Prisma.TransactionClient,
+    visitId: string,
+    actorId: string,
+    reason: string,
+  ): Promise<string[]> {
+    const orders = await tx.movementOrder.findMany({
+      where: { containerVisitId: visitId, status: { in: ACTIVE_MOVEMENT_ORDER_STATUSES } },
+      select: { id: true },
+    });
+    if (orders.length === 0) return [];
+
+    const orderIds = orders.map((order) => order.id);
+    const cancelled = await tx.movementOrder.updateMany({
+      where: { id: { in: orderIds }, status: { in: ACTIVE_MOVEMENT_ORDER_STATUSES } },
+      data: { status: MovementOrderStatus.CANCELLED },
+    });
+    if (cancelled.count !== orderIds.length) {
+      throw new ConflictException({
+        code: CONTAINER_ERROR_CODES.INVALID_STATE,
+        message: 'Movement Order của container vừa thay đổi trạng thái. Vui lòng tải lại dữ liệu.',
+      });
+    }
+
+    for (const orderId of orderIds) {
+      await tx.containerEvent.create({
+        data: {
+          visitId,
+          eventType: CONTAINER_EVENT_TYPES.MOVEMENT_ORDER_CANCELLED,
+          actorId,
+          metadata: { referenceType: 'movement_order', referenceId: orderId },
+          note: `Hủy theo Container Visit: ${reason.trim()}`,
+        },
+      });
+    }
+    return orderIds;
   }
 
   private isContainerNumberConflict(error: unknown): boolean {

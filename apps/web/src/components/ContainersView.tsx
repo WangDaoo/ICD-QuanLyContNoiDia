@@ -1673,6 +1673,9 @@ export const ContainersView: React.FC<ContainersViewProps> = ({ onNavigate, sele
           message={
             <>
               <p>Container Visit đã hủy không thể khôi phục.</p>
+              <p className="mt-1">
+                Lệnh điều chuyển còn hiệu lực (Nháp/Đã duyệt) của container sẽ được hủy theo.
+              </p>
               {action.notice && !action.notice.success && (
                 <div className="mt-2">
                   <CommandNotice notice={action.notice} />
