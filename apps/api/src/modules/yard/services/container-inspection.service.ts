@@ -298,7 +298,7 @@ export class ContainerInspectionService {
         metadataJson: { inspectionId: inspection.id, reason, resolvedById: actor.id },
         note: `Giải tỏa HOLD của giám định ${inspection.inspectionType}: ${reason}`,
       });
-      return { ...inspection, holdResolution: { resolvedAt: event.createdAt, resolvedById: actor.id, reason } };
+      return { ...inspection, holdResolution: { resolvedAt: event.createdAt, resolvedById: actor.id, resolvedByName: actor.name, reason } };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
   }
 

@@ -58,3 +58,18 @@ test('resolved HOLD display and map preserve history without claiming the contai
   const appearance = getYardSlotAppearance({ id: 's1', status: 'OCCUPIED', yardBlock: { blockCode: 'A' }, currentContainer: { containerVisitId: 'v1' } }, [], [resolved]);
   assert.equal(appearance.key, 'occupied'); assert.equal(appearance.inspections[0].result, 'HOLD');
 });
+
+const resolverRow = tree => nodes(tree, n => n.type === 'DetailRow' && n.props.label === 'Người xử lý')[0];
+test('resolved HOLD names the resolver instead of the raw user id', async () => {
+  const f = await fixture({ record: { holdResolution: { ...resolution, resolvedById: '6bace353-173e-4366-bd19-1738062535e4', resolvedByName: 'Điều độ bãi' } } });
+  const tree = f.render();
+  assert.equal(resolverRow(tree).props.value, 'Điều độ bãi');
+  assert.doesNotMatch(text(tree), /6bace353/);
+});
+
+test('resolved HOLD without a resolver name never falls back to the raw user id', async () => {
+  const f = await fixture({ record: { holdResolution: { ...resolution, resolvedById: '6bace353-173e-4366-bd19-1738062535e4', resolvedByName: null } } });
+  const tree = f.render();
+  assert.equal(resolverRow(tree).props.value, 'Không rõ');
+  assert.doesNotMatch(text(tree), /6bace353/);
+});

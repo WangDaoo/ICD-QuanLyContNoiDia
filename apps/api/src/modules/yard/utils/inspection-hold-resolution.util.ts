@@ -4,6 +4,8 @@ import { CONTAINER_EVENT_TYPES } from '../../containers/constants/container-even
 export interface InspectionHoldResolution {
   resolvedAt: Date;
   resolvedById: string;
+  /** Display name of the resolver; null when the user record no longer exists. */
+  resolvedByName: string | null;
   reason: string;
 }
 
@@ -21,7 +23,7 @@ export async function findInspectionHoldResolutions(
       eventType: CONTAINER_EVENT_TYPES.INSPECTION_HOLD_RESOLVED,
     },
     orderBy: { createdAt: 'asc' },
-    select: { metadata: true, createdAt: true },
+    select: { metadata: true, createdAt: true, actor: { select: { name: true } } },
   });
   for (const event of events) {
     const metadata = event.metadata;
@@ -35,7 +37,12 @@ export async function findInspectionHoldResolutions(
     )
       continue;
     if (!resolutions.has(inspectionId)) {
-      resolutions.set(inspectionId, { resolvedAt: event.createdAt, resolvedById, reason });
+      resolutions.set(inspectionId, {
+        resolvedAt: event.createdAt,
+        resolvedById,
+        resolvedByName: event.actor?.name ?? null,
+        reason,
+      });
     }
   }
   return resolutions;

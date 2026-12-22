@@ -9,7 +9,7 @@ type InspectionDisplay = {
 export function getInspectionDisplay(inspection: {
   status: string;
   result?: string | null;
-  holdResolution?: { resolvedAt: string; resolvedById: string; reason: string } | null;
+  holdResolution?: { resolvedAt: string; resolvedById: string; resolvedByName?: string | null; reason: string } | null;
 }): InspectionDisplay {
   switch (inspection.status) {
     case 'PENDING':

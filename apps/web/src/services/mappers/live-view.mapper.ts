@@ -236,7 +236,7 @@ export function mapLiveCollections(
       startedAt: asOptionalString(d.startedAt),
       documentUrl: asOptionalString(d.documentUrl),
       holdResolution: asOptionalString(asRecord(d.holdResolution).resolvedAt) && asOptionalString(asRecord(d.holdResolution).resolvedById) && asOptionalString(asRecord(d.holdResolution).reason)
-        ? { resolvedAt: asString(asRecord(d.holdResolution).resolvedAt), resolvedById: asString(asRecord(d.holdResolution).resolvedById), reason: asString(asRecord(d.holdResolution).reason) }
+        ? { resolvedAt: asString(asRecord(d.holdResolution).resolvedAt), resolvedById: asString(asRecord(d.holdResolution).resolvedById), resolvedByName: asOptionalString(asRecord(d.holdResolution).resolvedByName) ?? null, reason: asString(asRecord(d.holdResolution).reason) }
         : null,
     })),
     bookings: rows('bookings').map((d) => ({

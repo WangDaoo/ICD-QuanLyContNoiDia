@@ -31,6 +31,11 @@ const INPUT_CLASS =
   'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 disabled:bg-slate-100';
 const ACTION_CLASS =
   'rounded-md border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-wait disabled:opacity-50';
+const INSPECTION_RESULT_LABELS: Record<NonNullable<ContainerInspection['result']>, string> = {
+  PASS: 'Đạt',
+  FAIL: 'Không đạt',
+  HOLD: 'Giữ (HOLD)',
+};
 const BOOKING_LABELS: Record<InYardBooking['bookingType'], string> = {
   STRIPPING: 'Rút hàng',
   STUFFING: 'Đóng hàng',
@@ -759,14 +764,14 @@ export const YardOperations: React.FC<YardOperationsProps> = ({
                     <div
                       className={`font-semibold ${record.result === 'HOLD' ? 'text-amber-800' : record.result === 'FAIL' ? 'text-red-700' : 'text-slate-700'}`}
                     >
-                      {record.result ?? 'Chưa có kết quả'}
+                      {record.result ? INSPECTION_RESULT_LABELS[record.result] : 'Chưa có kết quả'}
                     </div>
                     <div className="mt-1 break-words text-slate-500">{record.notes || '—'}</div>
                     {record.holdResolution && (
                       <div className="mt-2 space-y-1 break-words text-slate-700">
                         <p className="font-semibold">Đã giải tỏa HOLD</p>
                         <p>Lý do: {record.holdResolution.reason}</p>
-                        <p>Người xử lý: {record.holdResolution.resolvedById}</p>
+                        <p>Người xử lý: {record.holdResolution.resolvedByName || 'Không rõ'}</p>
                         <p>Thời gian: {formatOperationTime(record.holdResolution.resolvedAt)}</p>
                       </div>
                     )}

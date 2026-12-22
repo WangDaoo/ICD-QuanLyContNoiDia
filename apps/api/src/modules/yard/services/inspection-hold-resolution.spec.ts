@@ -13,7 +13,7 @@ import { ContainerInspectionService } from './container-inspection.service';
 import { YardOperationReadService } from './yard-operation-read.service';
 import { YardReadinessService } from './yard-readiness.service';
 
-const actor = { id: 'operator', icdId: 'site-a' } as AuthenticatedUser;
+const actor = { id: 'operator', icdId: 'site-a', name: 'Operator One' } as AuthenticatedUser;
 function fixture() {
   const history: {
     visitId: string;
@@ -35,7 +35,15 @@ function fixture() {
     $queryRaw: jest.fn(async () => []),
     containerVisit: { findFirst: jest.fn(async () => ({ id: 'visit' })) },
     containerEvent: {
-      findMany: jest.fn(async () => history),
+      // Simulates the Prisma relation: the resolver name is only present when selected.
+      findMany: jest.fn(async (args?: { select?: { actor?: unknown } }) =>
+        args?.select?.actor
+          ? history.map((event) => ({
+              ...event,
+              actor: event.actorId === actor.id ? { name: actor.name } : null,
+            }))
+          : history,
+      ),
       create: jest.fn(async ({ data }) => {
         const event = { ...data, createdAt: new Date('2026-12-03T02:00:00Z') };
         history.push(event);
@@ -130,6 +138,7 @@ describe('Inspection HOLD resolution', () => {
       holdResolution: {
         reason: 'Evidence verified',
         resolvedById: actor.id,
+        resolvedByName: 'Operator One',
         resolvedAt: new Date('2026-12-03T02:00:00Z'),
       },
     });
@@ -138,6 +147,30 @@ describe('Inspection HOLD resolution', () => {
       (await readiness.checkWithDb(f.tx as unknown as Prisma.TransactionClient, 'visit'))
         .inspectionHoldCount,
     ).toBe(1);
+  });
+
+  it('returns the resolver name so clients never show the raw user id', async () => {
+    const f = fixture();
+    const result = await f.resolve();
+    expect(result.holdResolution).toEqual({
+      resolvedAt: new Date('2026-12-03T02:00:00Z'),
+      resolvedById: actor.id,
+      resolvedByName: 'Operator One',
+      reason: 'Evidence verified',
+    });
+  });
+
+  it('reports a null resolver name when the resolving user no longer exists', async () => {
+    const f = fixture();
+    f.history.push({
+      visitId: 'visit',
+      eventType: 'INSPECTION_HOLD_RESOLVED',
+      actorId: 'removed-user',
+      createdAt: new Date('2026-12-03T02:00:00Z'),
+      metadata: { inspectionId: 'hold-1', reason: 'Checked', resolvedById: 'removed-user' },
+    });
+    const detail = await f.service.getInspectionById('hold-1', actor);
+    expect(detail.holdResolution).toMatchObject({ resolvedById: 'removed-user', resolvedByName: null });
   });
 
   it('rejects repeated resolution without a second audit event', async () => {

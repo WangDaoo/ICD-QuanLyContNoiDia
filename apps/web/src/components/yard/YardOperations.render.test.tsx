@@ -114,3 +114,58 @@ test('a queue deep link limits operations and actions to the single requested re
   assert.match(html,/Bắt đầu kiểm định QA1234567/);
   assert.doesNotMatch(html,/Ghi nhận kết quả kiểm định QA1234567|Bắt đầu booking QA1234567|Hoàn tất di chuyển QA1234567/);
 });
+
+
+function renderInspections(inspections: unknown[]) {
+  const value = {
+    ...data,
+    currentUser: { ...data.currentUser, permissionCodes: ['yard.read'] },
+    inspections,
+  } as unknown as AppContextType;
+  return renderToStaticMarkup(
+    <AppContext.Provider value={value}>
+      <YardOperations />
+    </AppContext.Provider>,
+  );
+}
+
+const resolvedHold = {
+  id: 'i3',
+  containerVisitId: 'v1',
+  containerNumber: 'QA1234567',
+  status: 'COMPLETED',
+  result: 'HOLD',
+  inspectionType: 'Hải quan',
+  holdResolution: {
+    resolvedAt: '2026-12-22T05:32:00.000Z',
+    resolvedById: '6bace353-173e-4366-bd19-1738062535e4',
+    resolvedByName: 'Quản trị hệ thống',
+    reason: 'Hải quan đã thông quan',
+  },
+};
+
+test('a resolved HOLD names the resolver instead of showing the raw user id', () => {
+  const html = renderInspections([resolvedHold]);
+  assert.match(html, /Người xử lý: Quản trị hệ thống/);
+  assert.doesNotMatch(html, /6bace353-173e-4366-bd19-1738062535e4/);
+});
+
+test('a resolved HOLD without a resolver name never falls back to the raw user id', () => {
+  const html = renderInspections([
+    { ...resolvedHold, holdResolution: { ...resolvedHold.holdResolution, resolvedByName: null } },
+  ]);
+  assert.match(html, /Người xử lý: Không rõ/);
+  assert.doesNotMatch(html, /6bace353-173e-4366-bd19-1738062535e4/);
+});
+
+test('inspection results are shown in Vietnamese like the mobile app', () => {
+  const html = renderInspections([
+    resolvedHold,
+    { ...resolvedHold, id: 'i4', result: 'PASS', holdResolution: null },
+    { ...resolvedHold, id: 'i5', result: 'FAIL', holdResolution: null },
+  ]);
+  assert.match(html, />Giữ \(HOLD\)</);
+  assert.match(html, />Đạt</);
+  assert.match(html, />Không đạt</);
+  assert.doesNotMatch(html, />(?:HOLD|PASS|FAIL)</);
+});

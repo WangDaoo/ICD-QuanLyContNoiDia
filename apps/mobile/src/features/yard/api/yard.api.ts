@@ -19,7 +19,7 @@ export type YardSlot = {
   supportedContainerType?: string;
   currentContainer?: { containerNumber: string; containerVisitId: string } | null;
 };
-export type InspectionHoldResolution = { resolvedAt: string; resolvedById: string; reason: string };
+export type InspectionHoldResolution = { resolvedAt: string; resolvedById: string; resolvedByName?: string | null; reason: string };
 export type InspectionRecord = {id:string;containerVisitId:string;inspectionType:string;status:string;notes?:string;result?:string;holdResolution?:InspectionHoldResolution|null;containerVisit?:{container:{containerNumber:string}}};
 export type YardOperation = {id:string;containerVisitId:string;status:string;inspectionType?:string;bookingType?:string;notes?:string;conditionNotes?:string;reason?:string;result?:string;holdResolution?:InspectionHoldResolution|null;createdAt?:string;scheduledAt?:string;startedAt?:string;completedAt?:string;actualPackageCount?:number;actualWeight?:number|string;containerVisit?:{container:{containerNumber:string}};fromSlot?:{slotCode:string};toSlot?:{slotCode:string}};
 export type SlotCheck = {eligible:boolean;yardSlot:{id:string;slotCode:string};blockers:{code:string;message:string}[];warnings:{code:string;message:string}[]};

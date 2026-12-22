@@ -208,3 +208,20 @@ test('an inspection keeps who requested it and when it was requested and started
   assert.equal(inspection.requestedAt, '2026-12-22T05:11:24.026Z');
   assert.equal(inspection.startedAt, '2026-12-22T05:11:30.405Z');
 });
+
+
+test('a resolved HOLD keeps the resolver name and tolerates a missing one', () => {
+  const resolution = { resolvedAt: '2026-12-22T05:32:00.000Z', resolvedById: 'user-uuid-1', reason: 'Đã thông quan' };
+  const [named, unnamed] = mapLiveCollections(
+    {
+      inspections: [
+        { id: 'named', status: 'COMPLETED', result: 'HOLD', holdResolution: { ...resolution, resolvedByName: 'Điều độ bãi' } },
+        { id: 'unnamed', status: 'COMPLETED', result: 'HOLD', holdResolution: { ...resolution, resolvedByName: null } },
+      ],
+    },
+    'ADMIN',
+  ).inspections;
+  assert.equal(named.holdResolution?.resolvedByName, 'Điều độ bãi');
+  assert.equal(unnamed.holdResolution?.resolvedByName, null);
+  assert.equal(unnamed.holdResolution?.resolvedById, 'user-uuid-1');
+});

@@ -191,7 +191,7 @@ export interface ContainerInspection {
   requestedAt?: string;
   startedAt?: string;
   documentUrl?: string;
-  holdResolution?: { resolvedAt: string; resolvedById: string; reason: string } | null;
+  holdResolution?: { resolvedAt: string; resolvedById: string; resolvedByName?: string | null; reason: string } | null;
 }
 
 export interface InYardBooking {
