@@ -12,6 +12,7 @@ import { vietnamDateInput } from '../lib/time';
 import { CollectionState, ConfirmedResourceValue, ResourceContent } from './CollectionState';
 import { isValidPaymentAmount, PAYMENT_AMOUNT_ERROR } from '../services/payment-amount';
 import { billingExtrasService, type ProformaResult } from '../services/api/billing-extras.service';
+import { billingUnitLabel, invoiceStatusLabel, serviceOrderStatusLabel, tariffStatusLabel } from './billing-labels';
 
 interface BillingViewProps {
   onNavigate: (tab: NavTabId, contextId?: string) => void;
@@ -453,7 +454,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
                               : 'bg-rose-100 text-rose-800'
                         }`}
                       >
-                        {inv.status}
+                        {invoiceStatusLabel(inv.status)}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-right">
@@ -526,7 +527,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
                             : 'bg-amber-100 text-amber-800'
                     }`}
                   >
-                    {so.status}
+                    {serviceOrderStatusLabel(so.status)}
                   </span>
                 </div>
                 <div className="flex items-center gap-3">
@@ -580,7 +581,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
                       <tr key={item.id} className="text-slate-700">
                         <td className="py-2 font-medium">{item.serviceName}</td>
                         <td className="py-2">{item.quantity}</td>
-                        <td className="py-2">{item.unit}</td>
+                        <td className="py-2">{billingUnitLabel(item.unit)}</td>
                         <td className="py-2 text-right tabular-nums">{item.unitPriceVnd.toLocaleString()}₫</td>
                         <td className="py-2 font-bold text-right">
                           {item.amountVnd.toLocaleString()}₫
@@ -633,7 +634,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
                           : 'bg-amber-100 text-amber-800'
                     }`}
                   >
-                    {t.status}
+                    {tariffStatusLabel(t.status)}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 mt-2">
@@ -694,7 +695,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
                     <td className="py-3 px-4 font-semibold text-blue-700">
                       {tr.containerType || 'Mọi loại'} · {tr.containerSize || 'Mọi kích thước'}
                     </td>
-                    <td className="py-3 px-4 text-slate-600">{tr.unit}</td>
+                    <td className="py-3 px-4 text-slate-600">{billingUnitLabel(tr.unit)}</td>
                     <td className="py-3 px-4 font-bold text-emerald-700 text-right tabular-nums">
                       {tr.unitPriceVnd.toLocaleString()}₫
                     </td>
@@ -832,7 +833,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
                 >
                   <option value="">Chọn loại dịch vụ</option>
-                  {serviceTypes.map(service => <option key={service.id} value={service.code}>{service.code} — {service.name} ({service.unit})</option>)}
+                  {serviceTypes.map(service => <option key={service.id} value={service.code}>{service.code} — {service.name} ({billingUnitLabel(service.unit)})</option>)}
                 </select>
                 <CollectionState resource="serviceTypes" count={serviceTypes.length} />
               </div>
@@ -935,7 +936,7 @@ export const BillingView: React.FC<BillingViewProps> = ({ targetVisitId }) => {
                   {preview.items.map((item, index) => (
                     <div key={index} className="flex flex-wrap justify-between gap-2">
                       <span>
-                        {item.serviceName} · {item.quantity} {item.unit}
+                        {item.serviceName} · {item.quantity} {billingUnitLabel(item.unit)}
                       </span>
                       <strong>{item.amountVnd.toLocaleString()} ₫</strong>
                     </div>
