@@ -744,15 +744,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (denied) return { success: false, message: denied };
     activeCommands.current++;
     try {
-      const result = await executeOperation(() => write(path, payload, method, key), async () => {
+      return await executeOperation(() => write(path, payload, method, key), async () => {
         // A manual or background read that started before this write cannot confirm its result.
         if (pendingRefresh.current) await pendingRefresh.current.catch(() => undefined);
         if (commandSession !== sessionVersion.current) throw new Error('Session changed');
         await refreshData();
         if (refreshFailed.current) throw new Error('Refresh incomplete');
       });
-      if (!result.success) setApiError(result.message);
-      return result;
     } finally { activeCommands.current--; }
   };
   const recorded = async (path: string, fields: Record<string, unknown>, payment = false) => {
