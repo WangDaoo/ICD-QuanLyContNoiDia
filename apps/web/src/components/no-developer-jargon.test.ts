@@ -77,7 +77,7 @@ test('Vietnamese labels are not followed by an English gloss in brackets', () =>
     .filter((file) => !file.endsWith('mockData.ts'))
     .flatMap((file) =>
       readFileSync(file, 'utf8').split('\n').flatMap((line, index) =>
-        /\((Gate Pass|Readiness Pass|IN_YARD|Container Lifecycle Events|Gate-in|Gate-out|Yard Staff|Truck Visit)\)/.test(withoutComments(line))
+        /\((Gate Pass|Readiness Pass|IN_YARD|Container Lifecycle Events|Gate-in|Gate-out|Yard Staff|Truck Visit|OVERDUE|HIGH|MEDIUM|NORMAL|Yard Assign|Billing|Review POD|Urgency)\)/.test(withoutComments(line))
           ? [`${relative(srcDir, file)}:${index + 1}: ${line.trim()}`]
           : []));
   assert.deepEqual(offenders, []);

@@ -18,6 +18,7 @@ import {
   mapYardSlotDto,
 } from './icd-view.mapper';
 import { movementOrderCode } from './movement-order-row.mapper';
+import { formatDurationMinutes } from '../../lib/time';
 
 const financialAmount = (value: unknown): number => {
   const amount = asOptionalNumber(value);
@@ -379,8 +380,8 @@ export function mapLiveCollections(
           minutes === undefined
             ? '-'
             : minutes < 0
-              ? `Quá hạn ${Math.abs(minutes)} phút`
-              : `Còn ${minutes} phút`,
+              ? `Quá hạn ${formatDurationMinutes(Math.abs(minutes))}`
+              : `Còn ${formatDurationMinutes(minutes)}`,
       };
     }),
     handovers: rows('handovers').map((d) => mapTransportHandoverDto(enrich(d))),

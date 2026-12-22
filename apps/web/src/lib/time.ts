@@ -33,3 +33,14 @@ export function formatVietnamDateTime(value?: string | null): string {
   const [year, month, day] = date.split('-');
   return `${day}/${month}/${year} ${time}`;
 }
+
+/** A duration in minutes as operators read it: "45 phút", "2 giờ 5 phút", "8 ngày 11 giờ". */
+export function formatDurationMinutes(minutes: number): string {
+  const total = Math.max(0, Math.round(minutes));
+  const days = Math.floor(total / 1440);
+  const hours = Math.floor((total % 1440) / 60);
+  const rest = total % 60;
+  if (days > 0) return hours > 0 ? `${days} ngày ${hours} giờ` : `${days} ngày`;
+  if (hours > 0) return rest > 0 ? `${hours} giờ ${rest} phút` : `${hours} giờ`;
+  return `${rest} phút`;
+}

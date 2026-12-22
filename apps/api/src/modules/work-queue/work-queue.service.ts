@@ -14,6 +14,7 @@ import {
 } from './work-queue.constants';
 import { settingNumber } from '../settings/operational-settings';
 import { WorkQueueUrgencyService } from './work-queue-urgency.service';
+import { checkpointCodeLabel, checkpointStageLabel, formatTaskTime, workStatusLabel } from './work-queue-texts';
 
 export interface WorkQueueItem {
   id: string;
@@ -256,7 +257,7 @@ export class WorkQueueService {
             id: `gate_in_${truck.id}_${tc.containerVisit.id}`,
             type: WORK_QUEUE_TASK_TYPES.GATE_IN,
             title: `Tiếp nhận cổng cho container ${containerNo}`,
-            description: `Xe ${truck.vehiclePlate} đã đến cổng lúc ${baseTime.toISOString()}. Cần hoàn tất tiếp nhận hạ bãi/nhập cổng.`,
+            description: `Xe ${truck.vehiclePlate} đã đến cổng lúc ${formatTaskTime(baseTime)}. Cần hoàn tất tiếp nhận hạ bãi/nhập cổng.`,
             entityType: 'TRUCK_VISIT',
             entityId: truck.id,
             referenceNo: truck.visitCode,
@@ -376,7 +377,7 @@ export class WorkQueueService {
           id: `yard_movement_${m.id}`,
           type: WORK_QUEUE_TASK_TYPES.YARD_OPERATIONS,
           title: `Đảo chuyển bãi: ${containerNo}`,
-          description: `Đảo chuyển container ${containerNo} - Trạng thái: ${m.status}. Lý do: ${m.reason ?? 'N/A'}.`,
+          description: `Đảo chuyển container ${containerNo} - Trạng thái: ${workStatusLabel(m.status)}. Lý do: ${m.reason ?? 'N/A'}.`,
           entityType: 'YARD_MOVEMENT',
           entityId: m.id,
           referenceNo: m.id,
@@ -430,7 +431,7 @@ export class WorkQueueService {
           id: `yard_inspection_${insp.id}`,
           type: WORK_QUEUE_TASK_TYPES.YARD_OPERATIONS,
           title: `Giám định bãi: ${containerNo}`,
-          description: `Giám định container ${containerNo} (${insp.inspectionType}) - Trạng thái: ${insp.status}.`,
+          description: `Giám định container ${containerNo} (${insp.inspectionType}) - Trạng thái: ${workStatusLabel(insp.status)}.`,
           entityType: 'CONTAINER_INSPECTION',
           entityId: insp.id,
           referenceNo: insp.id,
@@ -474,7 +475,7 @@ export class WorkQueueService {
           id: `yard_booking_${booking.id}`,
           type: WORK_QUEUE_TASK_TYPES.YARD_OPERATIONS,
           title: `${BOOKING_TASK_TITLES[booking.bookingType]}: ${containerNo}`,
-          description: `Booking ${booking.bookingType} cho container ${containerNo} - Trạng thái: ${booking.status}.`,
+          description: `${BOOKING_TASK_TITLES[booking.bookingType]} cho container ${containerNo} - Trạng thái: ${workStatusLabel(booking.status)}.`,
           entityType: 'IN_YARD_BOOKING',
           entityId: booking.id,
           referenceNo: booking.id,
@@ -525,8 +526,8 @@ export class WorkQueueService {
       yield {
         id: `billing_draft_${order.id}`,
         type: WORK_QUEUE_TASK_TYPES.BILLING,
-        title: `Xác nhận Service Order ${order.orderNumber}`,
-        description: `Service Order ${order.orderNumber} cho container ${containerNo} đang ở trạng thái DRAFT. Cần hoàn tất tính cước.`,
+        title: `Xác nhận đơn dịch vụ ${order.orderNumber}`,
+        description: `Đơn dịch vụ ${order.orderNumber} cho container ${containerNo} đang ở trạng thái nháp. Cần hoàn tất tính cước.`,
         entityType: 'SERVICE_ORDER',
         entityId: order.id,
         referenceNo: order.orderNumber,
@@ -568,8 +569,8 @@ export class WorkQueueService {
       yield {
         id: `trouble_case_${tc.id}`,
         type: WORK_QUEUE_TASK_TYPES.TROUBLE_CASE,
-        title: `Xử lý trouble case: ${tc.checkpointCode}`,
-        description: `Container ${containerNo ?? 'N/A'} có trouble case tại chốt ${tc.stage}. Cần xem xét và xử lý.`,
+        title: `Xử lý sự cố chốt chặn: ${checkpointCodeLabel(tc.checkpointCode)}`,
+        description: `Container ${containerNo ?? 'N/A'} bị chặn tại chốt ${checkpointStageLabel(tc.stage)}. Cần xem xét và xử lý.`,
         entityType: 'TROUBLE_CASE',
         entityId: tc.id,
         containerNo,
@@ -619,8 +620,8 @@ export class WorkQueueService {
       yield {
         id: `gate_out_${gp.id}`,
         type: WORK_QUEUE_TASK_TYPES.GATE_OUT,
-        title: `Xác nhận Gate-out cho container ${containerNo}`,
-        description: `Phiếu ra cổng ${gp.code} còn hiệu lực đến ${gp.expiresAt.toISOString()}. Cần scan và xác nhận xe ra cổng.`,
+        title: `Xác nhận ra cổng cho container ${containerNo}`,
+        description: `Phiếu ra cổng ${gp.code} còn hiệu lực đến ${formatTaskTime(gp.expiresAt)}. Cần quét mã và xác nhận xe ra cổng.`,
         entityType: 'GATE_PASS',
         entityId: gp.id,
         referenceNo: gp.code,

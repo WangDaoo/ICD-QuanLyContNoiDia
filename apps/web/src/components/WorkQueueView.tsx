@@ -18,7 +18,7 @@ import { CollectionState, ConfirmedResourceValue } from './CollectionState';
 import type { NavTabId } from '../navigation-modules';
 import { SavedFilterBar } from './SavedFilterBar';
 import { csvFileName, downloadCsv } from './data-table/csv';
-import { workQueueCsv } from './work-queue/work-queue-csv';
+import { workQueueCsv, workQueueRoleNames } from './work-queue/work-queue-csv';
 import type { UserSavedFilter } from '../services/api/saved-filters.service';
 
 interface WorkQueueViewProps {
@@ -92,7 +92,7 @@ export const WorkQueueView: React.FC<WorkQueueViewProps> = ({
             <span>Công việc cần xử lý</span>
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            Tự động sắp xếp các tác vụ theo mức độ khẩn cấp (Urgency) và cam kết thời gian hoàn thành (SLA)
+            Tự động sắp xếp các tác vụ theo mức độ khẩn cấp và cam kết thời gian hoàn thành (SLA)
           </p>
         </div>
 
@@ -136,10 +136,10 @@ export const WorkQueueView: React.FC<WorkQueueViewProps> = ({
             className="border border-slate-200 rounded-lg px-3 py-2 bg-slate-50 text-slate-700 font-medium"
           >
             <option value="ALL">Tất cả mức độ khẩn cấp</option>
-            <option value="OVERDUE">Quá hạn (OVERDUE)</option>
-            <option value="HIGH">Ưu tiên cao (HIGH)</option>
-            <option value="MEDIUM">Trung bình (MEDIUM)</option>
-            <option value="NORMAL">Bình thường (NORMAL)</option>
+            <option value="OVERDUE">Quá hạn</option>
+            <option value="HIGH">Ưu tiên cao</option>
+            <option value="MEDIUM">Trung bình</option>
+            <option value="NORMAL">Bình thường</option>
           </select>
 
           <select
@@ -150,11 +150,11 @@ export const WorkQueueView: React.FC<WorkQueueViewProps> = ({
           >
             <option value="ALL">Tất cả loại nghiệp vụ</option>
             <option value="GATE_IN">Tiếp nhận vào cổng</option>
-            <option value="YARD_ASSIGN">Xếp vị trí bãi (Yard Assign)</option>
+            <option value="YARD_ASSIGN">Xếp vị trí bãi</option>
             <option value="YARD_OPERATIONS">Tác nghiệp tại bãi</option>
-            <option value="BILLING">Thu phí dịch vụ (Billing)</option>
+            <option value="BILLING">Thu phí dịch vụ</option>
             <option value="GATE_OUT">Xác nhận ra cổng</option>
-            <option value="HANDOVER_REVIEW">Duyệt bàn giao đối tác (Review POD)</option>
+            <option value="HANDOVER_REVIEW">Duyệt bàn giao đối tác</option>
             <option value="TROUBLE_CASE">Duyệt sự cố chốt chặn</option>
           </select>
 
@@ -165,7 +165,7 @@ export const WorkQueueView: React.FC<WorkQueueViewProps> = ({
               onChange={(e) => setFilterMyRoleOnly(e.target.checked)}
               className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
             />
-            <span>Chỉ việc thuộc vai trò của tôi ({currentUser.role})</span>
+            <span>Chỉ việc thuộc vai trò của tôi ({workQueueRoleNames(currentUser.roleCodes ?? [currentUser.role])})</span>
           </label>
         </div>
 
@@ -278,7 +278,7 @@ export const WorkQueueView: React.FC<WorkQueueViewProps> = ({
                       Thời hạn: <strong className="ml-1 text-slate-700">{task.timeRemainingText}</strong>
                     </span>
                     <span>
-                      Vai trò xử lý: <strong className="text-slate-600">{task.assignedRoles.join(', ')}</strong>
+                      Vai trò xử lý: <strong className="text-slate-600">{workQueueRoleNames(task.assignedRoles)}</strong>
                     </span>
                   </div>
                 </div>

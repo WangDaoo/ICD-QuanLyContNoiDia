@@ -65,6 +65,14 @@ test('work queue keeps the backend CRITICAL urgency distinct from HIGH', () => {
   assert.match(screen, /task\.urgency === 'CRITICAL' \? 'SẮP ĐẾN HẠN'/);
 });
 
+test('work queue shows long overdue times in days and hours', () => {
+  const mapping = loadTypeScript('src/features/work-queue/api/work-queue.mapper.ts');
+  const base = { id: 'q', type: 'GATE_IN', entityId: 'visit', entityType: 'CONTAINER_VISIT', urgency: 'OVERDUE' };
+  assert.equal(mapping.mapWorkQueueItem({ ...base, minutesRemaining: -12229 }).timeInfo, 'Quá hạn 8 ngày 11 giờ');
+  assert.equal(mapping.mapWorkQueueItem({ ...base, minutesRemaining: -125 }).timeInfo, 'Quá hạn 2 giờ 5 phút');
+  assert.equal(mapping.mapWorkQueueItem({ ...base, minutesRemaining: 45 }).timeInfo, 'Còn 45 phút');
+});
+
 test('gate-in refuses missing truck and seal mismatch without notes', () => {
   const validation = loadTypeScript('src/features/gate-in/api/gate-in.validation.ts');
   assert.equal(typeof validation.validateGateInInput, 'function');
