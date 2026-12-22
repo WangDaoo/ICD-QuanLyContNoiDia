@@ -20,7 +20,9 @@ export type YardInventoryLoadState =
 const SEARCH_DEBOUNCE_MS = 300;
 
 // Giữ bộ lọc, gọi GET /yard/inventory và bỏ qua phản hồi cũ khi người dùng đổi bộ lọc nhanh.
-export function useYardInventory(reloadKey: number) {
+// sharedYardData đổi mỗi khi ứng dụng tải lại dữ liệu bãi dùng chung, nên bảng tồn bãi tải lại theo,
+// kể cả khi màn hình đang ẩn hoặc tab Tồn bãi vẫn mở.
+export function useYardInventory(reloadKey: number, sharedYardData: unknown) {
   const [filters, setFilters] = useState<YardInventoryFilters>(DEFAULT_INVENTORY_FILTERS);
   const [searchInput, setSearchInput] = useState('');
   const [state, setState] = useState<YardInventoryLoadState>({ status: 'loading' });
@@ -54,7 +56,7 @@ export function useYardInventory(reloadKey: number) {
           });
         }
       });
-  }, [filters, reloadKey, refreshTick]);
+  }, [filters, reloadKey, refreshTick, sharedYardData]);
 
   const updateFilter = useCallback((patch: InventoryFilterPatch) => {
     setFilters((current) => applyInventoryFilter(current, patch));

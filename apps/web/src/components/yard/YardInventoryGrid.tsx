@@ -57,8 +57,8 @@ export function YardInventoryGrid({
   reloadKey,
   ...handlers
 }: YardInventoryGridHandlers & { reloadKey: number }) {
-  const { yardBlocks, currentUser } = useApp();
-  const inventory = useYardInventory(reloadKey);
+  const { yardBlocks, yardSlots, currentUser } = useApp();
+  const inventory = useYardInventory(reloadKey, yardSlots);
   const [zones, setZones] = useState<YardZoneOption[]>([]);
 
   useEffect(() => {
