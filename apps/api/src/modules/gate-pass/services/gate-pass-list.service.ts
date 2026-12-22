@@ -37,13 +37,13 @@ export interface GatePassListParams extends GatePassListQuery {
 export class GatePassListService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(icdId: string, query: GatePassListParams = {}) {
+  async findAll(icdId: string, query: GatePassListParams = {}, now: Date = new Date()) {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 50;
-    const where = buildGatePassListWhere(icdId, query);
+    const where = buildGatePassListWhere(icdId, query, { now });
     const countWhere = buildGatePassListWhere(icdId, query, { includeStatus: false });
 
-    const [total, items, groups] = await Promise.all([
+    const [total, items, groups, overdueActive] = await Promise.all([
       this.prisma.gatePass.count({ where }),
       this.prisma.gatePass.findMany({
         where,
@@ -53,13 +53,21 @@ export class GatePassListService {
         select: GATE_PASS_LIST_SELECT,
       }),
       this.prisma.gatePass.groupBy({ by: ['status'], where: countWhere, _count: { _all: true } }),
+      this.prisma.gatePass.count({
+        where: { ...countWhere, status: GatePassStatus.ACTIVE, expiresAt: { lte: now } },
+      }),
     ]);
+
+    // Phiếu ACTIVE đã quá hạn được đếm ở tab Hết hạn, khớp với tab lọc và nhãn trạng thái trên bảng.
+    const statusCounts = toStatusCounts(Object.values(GatePassStatus), groups);
+    statusCounts.ACTIVE -= overdueActive;
+    statusCounts.EXPIRED += overdueActive;
 
     return {
       data: items,
       meta: {
         ...getPaginationMeta(page, pageSize, total),
-        statusCounts: toStatusCounts(Object.values(GatePassStatus), groups),
+        statusCounts,
       },
     };
   }

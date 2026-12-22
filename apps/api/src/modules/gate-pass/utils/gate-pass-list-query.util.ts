@@ -1,5 +1,5 @@
 // apps/api/src/modules/gate-pass/utils/gate-pass-list-query.util.ts
-import type { GatePassStatus, Prisma } from '../../../generated/prisma/client';
+import { GatePassStatus, type Prisma } from '../../../generated/prisma/client';
 import type { GatePassSortField } from '../dto/query-gate-passes.dto';
 
 type SortOrder = 'asc' | 'desc';
@@ -21,11 +21,23 @@ function text(value: string | undefined): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
+/**
+ * Phiếu ACTIVE đã quá `expiresAt` không còn dùng được (Gate-out từ chối) và bảng hiển thị là "Hết hạn",
+ * nên tab lọc theo trạng thái hiệu lực thực tế chứ không theo cột `status` chưa kịp chuyển.
+ */
+function statusWhere(status: GatePassStatus, now: Date): Prisma.GatePassWhereInput {
+  if (status === GatePassStatus.ACTIVE) return { status, expiresAt: { gt: now } };
+  if (status === GatePassStatus.EXPIRED) {
+    return { OR: [{ status }, { status: GatePassStatus.ACTIVE, expiresAt: { lte: now } }] };
+  }
+  return { status };
+}
+
 /** Phiếu không có cột ICD riêng — phạm vi ICD đi qua `containerVisit.icdId` (spec §6.1). */
 export function buildGatePassListWhere(
   icdId: string,
   query: GatePassListQuery,
-  options: { includeStatus?: boolean } = {},
+  options: { includeStatus?: boolean; now?: Date } = {},
 ): Prisma.GatePassWhereInput {
   const containerNumber = text(query.containerNumber);
   const where: Prisma.GatePassWhereInput = {
@@ -33,7 +45,9 @@ export function buildGatePassListWhere(
       ? { icdId, container: { containerNumber: { contains: containerNumber } } }
       : { icdId },
   };
-  if (options.includeStatus !== false && query.status) where.status = query.status;
+  if (options.includeStatus !== false && query.status) {
+    Object.assign(where, statusWhere(query.status, options.now ?? new Date()));
+  }
   const code = text(query.code);
   if (code) where.code = { contains: code };
   const vehiclePlate = text(query.vehiclePlate);

@@ -2,6 +2,8 @@
 import { GatePassStatus } from '../../../generated/prisma/client';
 import { buildGatePassListOrderBy, buildGatePassListWhere } from './gate-pass-list-query.util';
 
+const now = new Date('2026-12-22T03:00:00.000Z');
+
 describe('buildGatePassListWhere', () => {
   it('always scopes to the caller ICD through the container visit', () => {
     expect(buildGatePassListWhere('icd-1', {})).toEqual({ containerVisit: { icdId: 'icd-1' } });
@@ -17,14 +19,30 @@ describe('buildGatePassListWhere', () => {
         receiverName: 'An',
         issuedFrom: '2026-12-11T17:00:00.000Z',
         issuedTo: '2026-12-12T16:59:59.999Z',
-      }),
+      }, { now }),
     ).toEqual({
       containerVisit: { icdId: 'icd-1', container: { containerNumber: { contains: 'MSCU' } } },
       status: GatePassStatus.ACTIVE,
+      expiresAt: { gt: now },
       code: { contains: 'GP-2026' },
       vehiclePlate: { contains: '51C' },
       receiverName: { contains: 'An' },
       issuedAt: { gte: new Date('2026-12-11T17:00:00.000Z'), lte: new Date('2026-12-12T16:59:59.999Z') },
+    });
+  });
+
+  it('leaves an ACTIVE pass past its expiry out of the ACTIVE tab', () => {
+    expect(buildGatePassListWhere('icd-1', { status: GatePassStatus.ACTIVE }, { now })).toEqual({
+      containerVisit: { icdId: 'icd-1' },
+      status: GatePassStatus.ACTIVE,
+      expiresAt: { gt: now },
+    });
+  });
+
+  it('lists an ACTIVE pass past its expiry under the EXPIRED tab', () => {
+    expect(buildGatePassListWhere('icd-1', { status: GatePassStatus.EXPIRED }, { now })).toEqual({
+      containerVisit: { icdId: 'icd-1' },
+      OR: [{ status: GatePassStatus.EXPIRED }, { status: GatePassStatus.ACTIVE, expiresAt: { lte: now } }],
     });
   });
 

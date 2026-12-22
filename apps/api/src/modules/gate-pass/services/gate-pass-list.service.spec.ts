@@ -17,9 +17,14 @@ const row = {
   issuedByUser: { id: 'user-1', name: 'Gate' },
 };
 
-function setup() {
+const now = new Date('2026-12-22T03:00:00.000Z');
+
+function setup({ overdueActive = 0 } = {}) {
   const gatePass = {
-    count: jest.fn(async () => 2),
+    // Lần đếm có `expiresAt.lte` là số phiếu ACTIVE đã quá hạn; lần còn lại là tổng của trang.
+    count: jest.fn(async (args: { where: { expiresAt?: { lte?: Date } } }) =>
+      args.where.expiresAt?.lte ? overdueActive : 2,
+    ),
     findMany: jest.fn(async () => [row]),
     groupBy: jest.fn(async () => [
       { status: 'ACTIVE', _count: { _all: 2 } },
@@ -34,7 +39,7 @@ describe('GatePassListService.findAll', () => {
   it('scopes to the ICD and counts tabs over the filters without status', async () => {
     const { service, gatePass } = setup();
 
-    const result = await service.findAll('icd-1', { status: GatePassStatus.ACTIVE, containerNumber: 'MSCU' });
+    const result = await service.findAll('icd-1', { status: GatePassStatus.ACTIVE, containerNumber: 'MSCU' }, now);
 
     expect(result.meta).toEqual({
       page: 1,
@@ -44,11 +49,24 @@ describe('GatePassListService.findAll', () => {
       statusCounts: { ALL: 5, ACTIVE: 2, EXPIRED: 0, USED: 3, CANCELLED: 0 },
     });
     const scoped = { icdId: 'icd-1', container: { containerNumber: { contains: 'MSCU' } } };
-    expect(gatePass.count).toHaveBeenCalledWith({ where: { containerVisit: scoped, status: 'ACTIVE' } });
+    expect(gatePass.count).toHaveBeenCalledWith({
+      where: { containerVisit: scoped, status: 'ACTIVE', expiresAt: { gt: now } },
+    });
     expect(gatePass.groupBy).toHaveBeenCalledWith({
       by: ['status'],
       where: { containerVisit: scoped },
       _count: { _all: true },
+    });
+  });
+
+  it('counts ACTIVE passes past their expiry under EXPIRED, as the table labels them', async () => {
+    const { service, gatePass } = setup({ overdueActive: 1 });
+
+    const result = await service.findAll('icd-1', {}, now);
+
+    expect(result.meta.statusCounts).toEqual({ ALL: 5, ACTIVE: 1, EXPIRED: 1, USED: 3, CANCELLED: 0 });
+    expect(gatePass.count).toHaveBeenCalledWith({
+      where: { containerVisit: { icdId: 'icd-1' }, status: 'ACTIVE', expiresAt: { lte: now } },
     });
   });
 
