@@ -187,3 +187,24 @@ test('mapYardSlotDto maps spanIssue', () => {
   const clean = mapYardSlotDto({ id: 'z' });
   assert.equal(clean.spanIssue, undefined);
 });
+
+test('an inspection keeps who requested it and when it was requested and started', () => {
+  const [inspection] = mapLiveCollections(
+    {
+      inspections: [
+        {
+          id: 'started-inspection',
+          status: 'IN_PROGRESS',
+          createdAt: '2026-12-22T05:11:24.026Z',
+          startedAt: '2026-12-22T05:11:30.405Z',
+          createdByUser: { name: 'Điều độ bãi' },
+          completedByUser: null,
+        },
+      ],
+    },
+    'ADMIN',
+  ).inspections;
+  assert.equal(inspection.requestedByName, 'Điều độ bãi');
+  assert.equal(inspection.requestedAt, '2026-12-22T05:11:24.026Z');
+  assert.equal(inspection.startedAt, '2026-12-22T05:11:30.405Z');
+});

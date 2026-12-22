@@ -5,6 +5,7 @@ import {
   canWriteYardOperation,
   findMovementDestinations,
   formatLocalDateTime,
+  inspectionActivity,
   parseBookingCompletion,
   parseBookingSchedule,
   parseLocalDateTime,
@@ -236,4 +237,29 @@ test('a 40/45ft move only offers slots whose next bay on the same row and tier i
     findMovementDestinations(slots, blocks, visit('20GP')).map((slot) => slot.id),
     ['no-next-bay', 'next-taken', 'next-closed', 'fits', 'last-bay', 'next-is-own'],
   );
+});
+
+// The staff/time column follows the inspection: who asked for it and when, then when it started,
+// then who recorded the result. It used to stay blank until the result was in.
+test('the inspection staff and time follow its latest step', () => {
+  const base = {
+    id: 'i1', containerVisitId: 'v1', containerNumber: 'UXTU7712012', inspectionType: 'Hải quan' as const,
+    requestedByName: 'Điều độ bãi', requestedAt: '2026-12-22T05:11:24Z',
+  };
+  assert.deepEqual(inspectionActivity({ ...base, status: 'PENDING' }), {
+    by: 'Tạo bởi Điều độ bãi', label: 'Tạo lúc', at: '2026-12-22T05:11:24Z',
+  });
+  assert.deepEqual(inspectionActivity({ ...base, status: 'IN_PROGRESS', startedAt: '2026-12-22T05:11:30Z' }), {
+    by: 'Tạo bởi Điều độ bãi', label: 'Bắt đầu', at: '2026-12-22T05:11:30Z',
+  });
+  assert.deepEqual(
+    inspectionActivity({
+      ...base, status: 'COMPLETED', startedAt: '2026-12-22T05:11:30Z',
+      inspectorName: 'Kiểm viên', inspectedAt: '2026-12-22T06:00:00Z',
+    }),
+    { by: 'Kiểm viên', label: 'Hoàn tất', at: '2026-12-22T06:00:00Z' },
+  );
+  assert.deepEqual(inspectionActivity({ ...base, status: 'CANCELLED', requestedByName: undefined }), {
+    by: undefined, label: 'Tạo lúc', at: '2026-12-22T05:11:24Z',
+  });
 });

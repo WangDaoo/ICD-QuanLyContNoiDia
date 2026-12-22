@@ -7,6 +7,7 @@ import {
   canWriteYardOperation,
   findMovementDestinations,
   formatLocalDateTime,
+  inspectionActivity,
   parseBookingCompletion,
   parseBookingSchedule,
   validateInspectionResult,
@@ -781,9 +782,9 @@ export const YardOperations: React.FC<YardOperationsProps> = ({
                     )}
                   </td>
                   <td className="px-4 py-3 text-slate-600">
-                    <div>{record.inspectorName || '—'}</div>
+                    <div>{inspectionActivity(record).by || '—'}</div>
                     <div className="mt-1 whitespace-nowrap text-caption text-slate-400">
-                      {formatOperationTime(record.inspectedAt)}
+                      {inspectionActivity(record).label} {formatOperationTime(inspectionActivity(record).at)}
                     </div>
                   </td>
                   {canInspect && (

@@ -1,4 +1,4 @@
-import type { ContainerVisit, YardBlock, YardSlot } from '../../types';
+import type { ContainerInspection, ContainerVisit, YardBlock, YardSlot } from '../../types';
 import { vietnamDateTimeInput, vietnamDateTimeToIso } from '../../lib/time';
 import { baysSpanned, nextBaySlot } from './yard-model';
 
@@ -85,6 +85,15 @@ export function findMovementDestinations(
     // A 40/45ft container also takes the next bay on the same row and tier, as the backend footprint does.
     return span === 1 || freeForVisit(nextBaySlot(slots, slot));
   });
+}
+
+/** Who and when to show for an inspection: the requester until a result is recorded, then the inspector. */
+export function inspectionActivity(record: ContainerInspection): { by?: string; label: string; at?: string } {
+  if (record.status === 'COMPLETED') return { by: record.inspectorName, label: 'Hoàn tất', at: record.inspectedAt };
+  const by = record.requestedByName ? `Tạo bởi ${record.requestedByName}` : undefined;
+  return record.status === 'IN_PROGRESS'
+    ? { by, label: 'Bắt đầu', at: record.startedAt }
+    : { by, label: 'Tạo lúc', at: record.requestedAt };
 }
 
 export function validateInspectionResult(

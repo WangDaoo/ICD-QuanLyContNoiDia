@@ -187,6 +187,9 @@ export interface ContainerInspection {
   notes?: string;
   inspectorName?: string;
   inspectedAt?: string;
+  requestedByName?: string;
+  requestedAt?: string;
+  startedAt?: string;
   documentUrl?: string;
   holdResolution?: { resolvedAt: string; resolvedById: string; reason: string } | null;
 }
