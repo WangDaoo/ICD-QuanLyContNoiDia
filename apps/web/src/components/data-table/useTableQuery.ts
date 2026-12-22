@@ -8,6 +8,7 @@ import {
   cleanFilterValue,
   mergeSearch,
   nextSort,
+  queryToRemember,
   readTableState,
   serializeTableQuery,
   toApiParams,
@@ -88,7 +89,10 @@ export function useTableQuery<Row>(
   // Back/forward or a deep link changed this view's URL: adopt it.
   useEffect(() => {
     if (!active) return;
-    const next = readTableState(config, search, storageGet(storageKey));
+    const stored = storageGet(storageKey);
+    const remembered = queryToRemember(config, search, stored);
+    if (remembered !== stored) storageSet(storageKey, remembered ?? '');
+    const next = readTableState(config, search, stored);
     if (sameQuery(config, next, stateRef.current)) return;
     stateRef.current = next;
     setState(next);

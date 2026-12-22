@@ -1,4 +1,4 @@
-import type { ContainerInspection, ContainerVisit, OperationalHold, YardSlot } from '../../types';
+import type { ContainerInspection, ContainerType, ContainerVisit, OperationalHold, YardSlot } from '../../types';
 
 export type YardColorMode = 'SLOT' | 'STATE';
 export interface YardLegendEntry {
@@ -97,6 +97,83 @@ export function getBlockGeometry(slots: readonly YardSlot[]): {
   const labels = (property: 'rowNo' | 'bayNo' | 'tierNo') =>
     [...new Set(slots.map((slot) => String(slot[property])))].sort(compareCoordinates);
   return { rows: labels('rowNo'), bays: labels('bayNo'), tiers: labels('tierNo') };
+}
+
+/** Bays a container takes on a yard row: 40/45ft also covers the next bay, as the backend footprint does. */
+export function baysSpanned(containerType: ContainerType): 1 | 2 {
+  return containerType.startsWith('20') ? 1 : 2;
+}
+
+/**
+ * Where a placement starts when none is given: the lowest free tier of the first stack
+ * (block → row → bay) that still has room. A closed slot at that tier rules the stack out, and so
+ * does, for a 2-bay container, a next bay (same row and tier) that is missing, closed or taken.
+ * `yard` is where next bays are looked up, when `slots` is only part of it.
+ */
+export function firstOpenSlot(
+  slots: readonly YardSlot[],
+  span: 1 | 2 = 1,
+  yard: readonly YardSlot[] = slots,
+): YardSlot | undefined {
+  const free = (slot: YardSlot | undefined) =>
+    !!slot && slot.operational && !slot.occupiedByContainerId && !slot.coveredBy;
+  const nextBay = (slot: YardSlot) =>
+    yard.find(
+      (other) =>
+        other.blockCode === slot.blockCode &&
+        String(other.rowNo) === String(slot.rowNo) &&
+        String(other.tierNo) === String(slot.tierNo) &&
+        Number(other.bayNo) === Number(slot.bayNo) + 1,
+    );
+  const byPosition = [...slots].sort(
+    (left, right) =>
+      compareCoordinates(left.blockCode, right.blockCode) ||
+      compareCoordinates(String(left.rowNo), String(right.rowNo)) ||
+      compareCoordinates(String(left.bayNo), String(right.bayNo)) ||
+      compareCoordinates(String(left.tierNo), String(right.tierNo)),
+  );
+  const decided = new Set<string>();
+  for (const slot of byPosition) {
+    const stack = `${slot.blockCode}|${slot.rowNo}|${slot.bayNo}`;
+    if (decided.has(stack) || slot.occupiedByContainerId || slot.coveredBy) continue;
+    decided.add(stack);
+    if (slot.operational && (span === 1 || free(nextBay(slot)))) return slot;
+  }
+  return undefined;
+}
+
+export interface PlacementCoordinates {
+  block: string;
+  row: string;
+  bay: string;
+  tier: string;
+}
+
+/**
+ * What the placement form shows. Each level keeps the user's pick while it still exists; an unset
+ * or stale level aims at the first open slot under the levels above, or the first coordinate when
+ * that part of the yard is full.
+ */
+export function resolvePlacement(
+  blockCodes: readonly string[],
+  slots: readonly YardSlot[],
+  picked: PlacementCoordinates,
+  span: 1 | 2 = 1,
+): PlacementCoordinates & { rows: string[]; bays: string[]; tiers: string[] } {
+  const keep = (options: readonly string[], pick: string, open: string | number | undefined) =>
+    options.includes(pick) ? pick : open !== undefined ? String(open) : (options[0] ?? '');
+  const inYard = slots.filter((s) => blockCodes.includes(s.blockCode));
+  const block = keep(blockCodes, picked.block, firstOpenSlot(inYard, span)?.blockCode);
+  const inBlock = inYard.filter((s) => s.blockCode === block);
+  const { rows } = getBlockGeometry(inBlock);
+  const row = keep(rows, picked.row, firstOpenSlot(inBlock, span)?.rowNo);
+  const inRow = inBlock.filter((s) => String(s.rowNo) === row);
+  const { bays } = getBlockGeometry(inRow);
+  const bay = keep(bays, picked.bay, firstOpenSlot(inRow, span, inBlock)?.bayNo);
+  const inStack = getSlotsAt(inRow, row, bay);
+  const { tiers } = getBlockGeometry(inStack);
+  const tier = keep(tiers, picked.tier, firstOpenSlot(inStack, span, inBlock)?.tierNo);
+  return { block, row, bay, tier, rows, bays, tiers };
 }
 
 export function getSlotsAt(

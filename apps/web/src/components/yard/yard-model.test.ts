@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ContainerInspection, ContainerVisit, OperationalHold, YardSlot } from '../../types';
-import { getBlockGeometry, getSlotAppearance, getSlotsAt, legendForMode, YARD_PALETTE } from './yard-model';
+import { baysSpanned, firstOpenSlot, getBlockGeometry, resolvePlacement, getSlotAppearance, getSlotsAt, legendForMode, YARD_PALETTE } from './yard-model';
 
 const visit: ContainerVisit = {
   id: 'visit-1', containerId: 'physical-1', containerNumber: 'MSCU1234567', containerType: '20GP',
@@ -193,4 +193,96 @@ test('every emitted appearance has exactly matching Legend styling without inven
       }
     }
   }
+});
+
+test('placement starts on the lowest free tier of the first stack with room, skipping full, covered and closed stacks', () => {
+  const at = (blockCode: string, rowNo: number, bayNo: number, tierNo: number, extra: Partial<YardSlot> = {}): YardSlot => ({
+    ...slot, id: `${blockCode}-${rowNo}-${bayNo}-${tierNo}`, blockCode, rowNo, bayNo, tierNo,
+    slotCode: `${blockCode}-0${rowNo}-0${bayNo}-${tierNo}`, ...extra,
+  });
+  const taken = { occupiedByContainerId: 'visit-x' };
+  const slots = [
+    at('B', 1, 1, 1),
+    at('A', 1, 2, 2),
+    at('A', 1, 2, 1, { coveredBy: { visitId: 'v', containerNumber: 'C', anchorSlotId: 'a', anchorSlotCode: 'A-01-01-1', size: '40' } }),
+    at('A', 1, 1, 2, taken),
+    at('A', 1, 1, 1, taken),
+    at('A', 1, 10, 1, { operational: false }),
+    at('A', 1, 3, 1, { operational: false }),
+    at('A', 1, 3, 2),
+  ];
+  // A-01-01 is full, A-01-02-1 is covered so its tier 2 is next; closed A-01-03-1 blocks the stack above it.
+  assert.equal(firstOpenSlot(slots)?.slotCode, 'A-01-02-2');
+  assert.equal(firstOpenSlot(slots.filter((s) => s.bayNo !== 2))?.slotCode, 'B-01-01-1');
+  assert.equal(firstOpenSlot([at('A', 1, 1, 1, taken)]), undefined);
+});
+
+test('the placement form aims each level the user has not picked at the first open slot below it', () => {
+  const at = (blockCode: string, rowNo: number, bayNo: number, tierNo: number, extra: Partial<YardSlot> = {}): YardSlot => ({
+    ...slot, id: `${blockCode}-${rowNo}-${bayNo}-${tierNo}`, blockCode, rowNo, bayNo, tierNo,
+    slotCode: `${blockCode}-0${rowNo}-0${bayNo}-${tierNo}`, ...extra,
+  });
+  const taken = { occupiedByContainerId: 'visit-x' };
+  const slots = [
+    at('A', 1, 1, 1, taken),
+    at('A', 1, 1, 2, taken),
+    at('A', 1, 2, 1),
+    at('A', 1, 2, 2),
+    at('B', 1, 1, 1, taken),
+    at('B', 2, 1, 1),
+  ];
+  const code = (picked: { block: string; row: string; bay: string; tier: string }) => {
+    const r = resolvePlacement(['A', 'B'], slots, picked);
+    return `${r.block}-0${r.row}-0${r.bay}-${r.tier}`;
+  };
+  const none = { block: '', row: '', bay: '', tier: '' };
+  assert.equal(code(none), 'A-01-02-1');
+  // Choosing another block re-aims at that block's first free slot.
+  assert.equal(code({ ...none, block: 'B' }), 'B-02-01-1');
+  // An explicit pick stays, even on a taken slot.
+  assert.equal(code({ block: 'A', row: '1', bay: '1', tier: '1' }), 'A-01-01-1');
+  // A full stack falls back to its first tier.
+  assert.equal(code({ block: 'A', row: '1', bay: '1', tier: '' }), 'A-01-01-1');
+  // A stale pick (block no longer in the yard) is treated as unset.
+  assert.equal(code({ ...none, block: 'Z' }), 'A-01-02-1');
+  assert.deepEqual(resolvePlacement(['A', 'B'], slots, none).bays, ['1', '2']);
+  assert.deepEqual(resolvePlacement([], [], none), { block: '', row: '', bay: '', tier: '', rows: [], bays: [], tiers: [] });
+});
+
+test('a 40/45ft placement also needs the next bay free on the same row and tier', () => {
+  const at = (blockCode: string, rowNo: number, bayNo: number, tierNo: number, extra: Partial<YardSlot> = {}): YardSlot => ({
+    ...slot, id: `${blockCode}-${rowNo}-${bayNo}-${tierNo}`, blockCode, rowNo, bayNo, tierNo,
+    slotCode: `${blockCode}-0${rowNo}-0${bayNo}-${tierNo}`, ...extra,
+  });
+  const taken = { occupiedByContainerId: 'visit-x' };
+  const slots = [
+    at('A', 1, 1, 1, taken),
+    at('A', 1, 2, 1, { coveredBy: { visitId: 'x', containerNumber: 'C', anchorSlotId: 'a', anchorSlotCode: 'A-01-01-1', size: '40' } }),
+    at('A', 1, 3, 1), // last bay: nothing to span onto
+    at('A', 2, 1, 1),
+    at('A', 2, 2, 1, taken),
+    at('A', 2, 2, 2),
+    at('A', 2, 3, 1, { operational: false }),
+    at('A', 3, 1, 1),
+    at('A', 3, 2, 1),
+  ];
+  assert.equal(firstOpenSlot(slots)?.slotCode, 'A-01-03-1');
+  // A-01-03 has no bay 4, A-02-01's partner is taken, A-02-02's lowest free tier has no partner tier.
+  assert.equal(firstOpenSlot(slots, 2)?.slotCode, 'A-03-01-1');
+  const placed = resolvePlacement(['A'], slots, { block: '', row: '', bay: '', tier: '' }, 2);
+  assert.deepEqual([placed.row, placed.bay, placed.tier], ['3', '1', '1']);
+});
+
+test('the bays a container spans follow its type', () => {
+  assert.deepEqual((['20GP', '20RF', '40GP', '40HC', '45HC'] as const).map(baysSpanned), [1, 1, 2, 2, 2]);
+});
+
+test('a picked stack aims a 40ft container at the lowest tier whose next bay is free', () => {
+  const at = (bayNo: number, tierNo: number, extra: Partial<YardSlot> = {}): YardSlot => ({
+    ...slot, id: `A-1-${bayNo}-${tierNo}`, blockCode: 'A', rowNo: 1, bayNo, tierNo,
+    slotCode: `A-01-0${bayNo}-${tierNo}`, ...extra,
+  });
+  const slots = [at(1, 1, { occupiedByContainerId: 'x' }), at(1, 2), at(2, 1), at(2, 2)];
+  const placed = resolvePlacement(['A'], slots, { block: 'A', row: '1', bay: '1', tier: '' }, 2);
+  assert.equal(placed.tier, '2');
 });

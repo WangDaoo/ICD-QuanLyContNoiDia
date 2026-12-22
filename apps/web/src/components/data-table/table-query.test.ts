@@ -9,6 +9,7 @@ import {
   mergeSearch,
   nextSort,
   parseTableQuery,
+  queryToRemember,
   readTableState,
   serializeTableQuery,
   toApiParams,
@@ -129,4 +130,13 @@ test('toTableError maps 403, server messages and network failures', () => {
   assert.deepEqual(toTableError({ status: 400, payload: { message: ['a', 'b'] } }), { kind: 'failed', message: 'a, b' });
   assert.deepEqual(toTableError({ status: 0 }), { kind: 'failed', message: TABLE_LOAD_ERROR });
   assert.deepEqual(toTableError(new Error('boom')), { kind: 'failed', message: TABLE_LOAD_ERROR });
+});
+
+test('a URL carrying table params replaces the remembered query, so the menu reopens what was last shown', () => {
+  assert.equal(queryToRemember(CONFIG, '?status=COMPLETED&plate=51C', 'status=SCHEDULED'), 'status=COMPLETED&plate=51C');
+  // Default params remember nothing, so the menu reopens the defaults.
+  assert.equal(queryToRemember(CONFIG, '?status=ARRIVED', 'status=SCHEDULED'), '');
+  // A URL without table params keeps what was stored.
+  assert.equal(queryToRemember(CONFIG, '?tab=x', 'status=SCHEDULED'), 'status=SCHEDULED');
+  assert.equal(queryToRemember(CONFIG, '', null), null);
 });

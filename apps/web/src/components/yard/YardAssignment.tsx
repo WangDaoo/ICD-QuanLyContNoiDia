@@ -1,7 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { yardService, type YardAssignmentCheck } from '../../services/api/yard.service';
-import { getBlockGeometry, getSlotsAt } from './yard-model';
+import { baysSpanned, getSlotsAt, resolvePlacement } from './yard-model';
+
+type Feedback = { success: boolean; message: string };
+
+/** Success names what was placed where, followed by the command's save note; failures pass through. */
+export function placementFeedback(
+  result: Feedback,
+  containerNumber: string,
+  slotCode: string,
+): Feedback {
+  return result.success
+    ? { success: true, message: `Đã xếp ${containerNumber} vào ${slotCode}. ${result.message}`.trim() }
+    : result;
+}
 
 export function YardAssignment({
   targetVisitId,
@@ -19,16 +32,17 @@ export function YardAssignment({
     isLoading,
     apiReady,
   } = useApp();
-  const initialSlot = yardSlots.find((s) => s.slotCode === initialSlotCode);
   const [visitId, setVisitId] = useState(
     targetVisitId ??
       containerVisits.find((v) => v.state === 'IN_YARD' && !v.currentLocation)?.id ??
       '',
   );
-  const [block, setBlock] = useState(initialSlot?.blockCode ?? yardBlocks[0]?.blockCode ?? '');
-  const [row, setRow] = useState(initialSlot ? String(initialSlot.rowNo) : '');
-  const [bay, setBay] = useState(initialSlot ? String(initialSlot.bayNo) : '');
-  const [tier, setTier] = useState(initialSlot ? String(initialSlot.tierNo) : '');
+  // Coordinates the user picked; '' means "not picked", resolved below once the yard has loaded.
+  // Picking a level also pins the levels above it as shown, so a set block marks a user choice.
+  const [block, setBlock] = useState('');
+  const [row, setRow] = useState('');
+  const [bay, setBay] = useState('');
+  const [tier, setTier] = useState('');
   const [result, setResult] = useState<YardAssignmentCheck>();
   const [checkedKey, setCheckedKey] = useState('');
   const [pending, setPending] = useState(false);
@@ -37,18 +51,34 @@ export function YardAssignment({
   const canAssign =
     currentUser.permissionCodes?.some((p) => p === '*' || p === 'yard.update') ?? false;
   const busy = pending || isLoading || !apiReady;
-  const resolvedBlock = yardBlocks.some((b) => b.blockCode === block)
-    ? block
-    : (yardBlocks[0]?.blockCode ?? '');
-  const slots = yardSlots.filter((s) => s.blockCode === resolvedBlock);
-  const rows = getBlockGeometry(slots).rows;
-  const resolvedRow = rows.includes(row) ? row : (rows[0] ?? '');
-  const bays = getBlockGeometry(slots.filter((s) => String(s.rowNo) === resolvedRow)).bays;
-  const resolvedBay = bays.includes(bay) ? bay : (bays[0] ?? '');
-  const tiers = getBlockGeometry(getSlotsAt(slots, resolvedRow, resolvedBay)).tiers;
-  const resolvedTier = tiers.includes(tier) ? tier : (tiers[0] ?? '');
-  const slot = getSlotsAt(slots, resolvedRow, resolvedBay, resolvedTier)[0];
   const visit = containerVisits.find((v) => v.id === visitId);
+  // Until the user picks, start on the requested slot, else on a free one rather than one to step past.
+  const requested =
+    block || !initialSlotCode ? undefined : yardSlots.find((s) => s.slotCode === initialSlotCode);
+  const placement = resolvePlacement(
+    yardBlocks.map((b) => b.blockCode),
+    yardSlots,
+    requested
+      ? {
+          block: requested.blockCode,
+          row: String(requested.rowNo),
+          bay: String(requested.bayNo),
+          tier: String(requested.tierNo),
+        }
+      : { block, row, bay, tier },
+    visit ? baysSpanned(visit.containerType) : 1,
+  );
+  const { rows, bays, tiers } = placement;
+  const resolvedBlock = placement.block;
+  const resolvedRow = placement.row;
+  const resolvedBay = placement.bay;
+  const resolvedTier = placement.tier;
+  const slot = getSlotsAt(
+    yardSlots.filter((s) => s.blockCode === resolvedBlock),
+    resolvedRow,
+    resolvedBay,
+    resolvedTier,
+  )[0];
   const key = `${visitId}:${slot?.id ?? ''}`;
   // Changing selection invalidates a previous check, including an in-flight response.
   useEffect(() => {
@@ -73,6 +103,11 @@ export function YardAssignment({
   const check = async () => {
     if (!visit || !slot || busy || !canAssign) return;
     const sequence = ++requestSequence.current;
+    // Hold the checked slot, so the refresh after placing it cannot move the form to another one.
+    setBlock(resolvedBlock);
+    setRow(resolvedRow);
+    setBay(resolvedBay);
+    setTier(resolvedTier);
     setPending(true);
     setFeedback(undefined);
     setResult(undefined);
@@ -106,7 +141,13 @@ export function YardAssignment({
       return;
     setPending(true);
     try {
-      setFeedback(await assignYardSlot(visit.id, slot.slotCode));
+      setFeedback(
+        placementFeedback(
+          await assignYardSlot(visit.id, slot.slotCode),
+          visit.containerNumber,
+          slot.slotCode,
+        ),
+      );
       setResult(undefined);
       setCheckedKey('');
     } catch (error) {
@@ -189,6 +230,7 @@ export function YardAssignment({
               disabled={busy || !canAssign}
               value={resolvedRow}
               onChange={(e) => {
+                setBlock(resolvedBlock);
                 setRow(e.target.value);
                 setBay('');
                 setTier('');
@@ -209,6 +251,8 @@ export function YardAssignment({
               disabled={busy || !canAssign}
               value={resolvedBay}
               onChange={(e) => {
+                setBlock(resolvedBlock);
+                setRow(resolvedRow);
                 setBay(e.target.value);
                 setTier('');
               }}
@@ -227,7 +271,12 @@ export function YardAssignment({
               aria-label="Tier xếp vị trí"
               disabled={busy || !canAssign}
               value={resolvedTier}
-              onChange={(e) => setTier(e.target.value)}
+              onChange={(e) => {
+                setBlock(resolvedBlock);
+                setRow(resolvedRow);
+                setBay(resolvedBay);
+                setTier(e.target.value);
+              }}
               className="block w-full border border-slate-300 rounded-lg p-2 mt-1"
             >
               {tiers.map((t) => (

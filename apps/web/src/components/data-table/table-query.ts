@@ -164,6 +164,15 @@ export function readTableState(config: TableConfig, search: string, stored: stri
   return parseTableQuery(config, stored);
 }
 
+/**
+ * Query to remember for the view once `search` is shown: a URL carrying table params
+ * (deep link, back/forward) replaces the stored one, so the menu reopens what was last on screen.
+ */
+export function queryToRemember(config: TableConfig, search: string, stored: string | null): string | null {
+  if (!hasTableParams(config, search)) return stored;
+  return serializeTableQuery(config, parseTableQuery(config, search)).toString();
+}
+
 export function toApiParams(config: TableConfig, state: TableQueryState): TableApiParams {
   const params: TableApiParams = {};
   if (state.status) params[config.statusParam ?? 'status'] = state.status;
