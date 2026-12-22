@@ -191,6 +191,9 @@ describe('CheckpointService.evaluate', () => {
       ['RELEASE_ORDER_MISSING', 'FAIL'],
       ['OUTBOUND_APPOINTMENT_MISSING', 'FAIL'],
     ]);
+    // Operators read these messages on the gate and inspector screens, where the document is "lệnh xuất hàng".
+    expect(evaluation.results[1]?.message).toBe('Chưa có lệnh xuất hàng đã duyệt, còn hiệu lực cho container này.');
+    expect(evaluation.results.map((result) => result.message).join(' ')).not.toContain('Release Order');
     expect(db.releaseOrderItem.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
@@ -220,7 +223,7 @@ describe('CheckpointService.evaluate', () => {
     });
     const evaluation = await service.evaluate(db as never, CheckpointStage.GATE_PASS, ctx);
     expect(evaluation.results.map((result) => result.status)).toEqual(['PASS', 'PASS', 'PASS']);
-    expect(evaluation.results[1]?.message).toBe('Container xuất khẩu không cần Release Order.');
+    expect(evaluation.results[1]?.message).toBe('Container xuất khẩu không cần lệnh xuất hàng.');
     expect(db.releaseOrderItem.findFirst).not.toHaveBeenCalled();
     expect(evaluation.matchedAppointmentId).toBe('appt-out');
   });

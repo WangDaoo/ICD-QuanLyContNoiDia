@@ -234,9 +234,9 @@ export class CheckpointService {
       settings.requireReleaseOrder,
       releaseOrderMissing,
       {
-        pass: isExport ? 'Container xuất khẩu không cần Release Order.' : 'Có Release Order đã duyệt và còn hiệu lực.',
-        fail: 'Chưa có Release Order đã duyệt, còn hiệu lực cho container này.',
-        skipped: 'Không bắt buộc Release Order.',
+        pass: isExport ? 'Container xuất khẩu không cần lệnh xuất hàng.' : 'Có lệnh xuất hàng đã duyệt và còn hiệu lực.',
+        fail: 'Chưa có lệnh xuất hàng đã duyệt, còn hiệu lực cho container này.',
+        skipped: 'Không bắt buộc lệnh xuất hàng.',
       },
     );
 
@@ -258,7 +258,7 @@ export class CheckpointService {
       outbound.status !== 'MATCHED',
       {
         pass: 'Đã có lịch hẹn xe ra cho container.',
-        fail: 'Chưa có lịch hẹn xe ra (OUT) cho container hoặc Release Order của container.',
+        fail: 'Chưa có lịch hẹn xe ra cho container hoặc cho lệnh xuất hàng của container.',
         skipped: 'Không bắt buộc lịch hẹn xe ra.',
       },
     );
