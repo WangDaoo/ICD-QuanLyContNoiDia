@@ -1,5 +1,7 @@
 // apps/web/src/components/data-table/TableNotice.tsx
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { noticeHost } from './notice-host';
 
 export const NOTICE_AUTO_HIDE_MS = 6000;
 
@@ -30,11 +32,25 @@ export function TableNotice({ tone, message, onClose, action }: TableNoticeProps
     return () => window.clearTimeout(timer);
   }, [tone, message]);
 
-  return (
+  const ref = useRef<HTMLDivElement>(null);
+  const [host, setHost] = useState<Element | null>(null);
+  // Before paint: otherwise a notice shown while a dialog is open spends its first frame behind it.
+  useLayoutEffect(() => {
+    // Only dialogs of the same screen count: other screens stay mounted while hidden.
+    const scope = ref.current?.closest('[data-view]') ?? document.body;
+    const follow = () => setHost(noticeHost(scope));
+    follow();
+    const observer = new window.MutationObserver(follow);
+    observer.observe(scope, { attributes: true, attributeFilter: ['open'], childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+
+  const notice = (
     <div
+      ref={ref}
       role={tone === 'error' ? 'alert' : 'status'}
-      // Floats above the page (and above drawers z-50 / dialogs z-[60]) so showing or
-      // auto-hiding it never shifts the table under the user's pointer.
+      // Floats above the page so showing or auto-hiding it never shifts the table under the
+      // user's pointer. Drawers and dialogs are in the top layer, see `noticeHost`.
       className={`fixed left-1/2 top-4 z-[70] flex w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 items-start justify-between gap-3 rounded-lg border px-3 py-2 text-sm shadow-lg ${NOTICE_TONE_CLASS[tone]}`}
     >
       <p>{message}</p>
@@ -50,4 +66,5 @@ export function TableNotice({ tone, message, onClose, action }: TableNoticeProps
       </div>
     </div>
   );
+  return host ? createPortal(notice, host) : notice;
 }

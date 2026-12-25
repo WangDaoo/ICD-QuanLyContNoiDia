@@ -104,3 +104,15 @@ test('buildQrError: QR_TOKEN_MISSING is retryable and shows its own message', ()
   assert.equal(err.retryable, true);
   assert.equal(err.message, QR_TOKEN_MISSING);
 });
+
+test('an unscanned pass tells gate staff to scan it before the truck leaves', () => {
+  const html = render({ needsScan: true });
+  assert.ok(html.includes('Muốn cho xe ra: đóng ngăn này rồi quét mã QR của phiếu ở ô &quot;Tra cứu phiếu ra cổng&quot;.'), html);
+});
+
+test('the scan hint stays away once the pass is scanned, used or expired', () => {
+  assert.ok(!render({ needsScan: true, onGateOut: () => undefined }).includes('quét mã QR của phiếu'), 'scanned');
+  assert.ok(!render({ needsScan: true, row: { ...row, status: 'USED' } }).includes('quét mã QR của phiếu'), 'used');
+  assert.ok(!render({ needsScan: true, now: Date.parse('2026-12-14T00:00:00.000Z') }).includes('quét mã QR của phiếu'), 'expired');
+  assert.ok(!render().includes('quét mã QR của phiếu'), 'no permission to scan');
+});

@@ -37,6 +37,7 @@ import {
 } from './gate-pass/gate-pass-actions';
 import {
   exitOutcome,
+  filtersAfterExit,
   writeNotice,
 } from './gate-pass/gate-pass-write-outcome';
 import {
@@ -53,12 +54,14 @@ interface VerifiedScan {
   token: string;
   visitId: string;
   passId: string;
+  passCode: string;
   canGateOut: boolean;
 }
 
 interface ExitRequest {
   token: string;
   visitId: string;
+  passCode: string;
   containerNumber: string;
   vehiclePlate: string;
 }
@@ -189,7 +192,7 @@ function GatePassTable({ onNavigate, targetVisitId, targetGatePassId, targetActi
         return;
       }
       const pass = result.gatePass;
-      setVerifiedScan({ token, visitId: result.visitId, passId: pass.id, canGateOut: result.canGateOut === true });
+      setVerifiedScan({ token, visitId: result.visitId, passId: pass.id, passCode: pass.code, canGateOut: result.canGateOut === true });
       setNotice({ tone: result.canGateOut ? 'success' : 'info', message: result.message });
       patchState({ status: pass.status === 'ACTIVE' ? 'ACTIVE' : '', filters: { code: pass.code } });
       setDetail(gatePassRowFromPass(pass));
@@ -211,6 +214,7 @@ function GatePassTable({ onNavigate, targetVisitId, targetGatePassId, targetActi
       if (outcome.clearScan) {
         setScanInput('');
         setDetail(null);
+        patchState((current) => ({ filters: filtersAfterExit(current.filters, exit.passCode) }));
       }
       if (outcome.notice) setNotice(outcome.notice);
     } catch (error) {
@@ -233,6 +237,7 @@ function GatePassTable({ onNavigate, targetVisitId, targetGatePassId, targetActi
     void runExit(row.id, {
       token: scanForRow.token,
       visitId: scanForRow.visitId,
+      passCode: scanForRow.passCode,
       containerNumber: row.containerNumber,
       vehiclePlate: row.vehiclePlate,
     });
@@ -243,6 +248,7 @@ function GatePassTable({ onNavigate, targetVisitId, targetGatePassId, targetActi
     void runExit(blocked.visitId, {
       token: blocked.token,
       visitId: blocked.visitId,
+      passCode: blocked.passCode,
       containerNumber: blocked.containerNumber,
       vehiclePlate: blocked.vehiclePlate,
     });
@@ -280,7 +286,7 @@ function GatePassTable({ onNavigate, targetVisitId, targetGatePassId, targetActi
           onSelect: () => setCancelRow(row),
         };
       case 'handover':
-        return { onSelect: () => onNavigate('handovers') };
+        return { onSelect: () => onNavigate('handovers', undefined, { visitId: row.containerVisitId }) };
     }
   };
 
@@ -439,6 +445,7 @@ function GatePassTable({ onNavigate, targetVisitId, targetGatePassId, targetActi
           now={now}
           canViewQr={canViewGatePassQr(detailRow, currentUser, now)}
           onClose={() => setDetail(null)}
+          needsScan={canUse && verifiedScan?.passId !== detailRow.id}
           onGateOut={
             gatePassActions(detailRow, currentUser, scannedPassId, now).includes('gate-out')
               ? () => setGateOutRow(detailRow)

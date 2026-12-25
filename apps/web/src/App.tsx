@@ -251,7 +251,7 @@ const MainLayout: React.FC = () => {
           />
         );
       case 'handovers':
-        return <HandoversView onNavigate={handleNavigate} targetHandoverId={target.handoverId} />;
+        return <HandoversView onNavigate={handleNavigate} targetHandoverId={target.handoverId} targetVisitId={target.visitId} />;
       case 'partner-clients':
         return <PartnerManagementView mode="CLIENTS" />;
       case 'partner-api-logs':

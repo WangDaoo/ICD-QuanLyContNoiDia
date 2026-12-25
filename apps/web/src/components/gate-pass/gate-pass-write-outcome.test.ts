@@ -5,6 +5,7 @@ import {
   GATE_PASS_UNKNOWN_OUTCOME,
   REFRESH_FAILED_SUFFIX,
   exitOutcome,
+  filtersAfterExit,
   writeNotice,
 } from './gate-pass-write-outcome';
 
@@ -90,4 +91,15 @@ test('exitOutcome — regular failure returns error notice', () => {
   assert.equal(o.notice?.message, 'QR hết hạn');
   assert.equal(o.blocked, null);
   assert.equal(o.clearScan, false);
+});
+
+// ─── filtersAfterExit ─────────────────────────────────────────────────────────
+
+test('filtersAfterExit — the code filter set by the scan goes away with the pass', () => {
+  assert.deepEqual(filtersAfterExit({ code: 'GP-1' }, 'GP-1'), {});
+});
+
+test('filtersAfterExit — filters the operator typed since the scan stay', () => {
+  assert.deepEqual(filtersAfterExit({ code: 'GP-1', vehiclePlate: '51C' }, 'GP-1'), { vehiclePlate: '51C' });
+  assert.deepEqual(filtersAfterExit({ code: 'GP-2' }, 'GP-1'), { code: 'GP-2' });
 });

@@ -417,6 +417,7 @@ export interface TransportHandover {
   containerNumber: string;
   containerType: ContainerType;
   partnerClientId: string;
+  partnerCode?: string;
   partnerName: string;
   warehouseId: string;
   warehouseName: string;

@@ -45,6 +45,16 @@ export interface ExitOutcome {
   clearScan: boolean;
 }
 
+/**
+ * A scan narrows the table to its pass (`code`). Once that truck has left, the filter would only
+ * hide the remaining passes. Anything else the operator filters by stays.
+ */
+export function filtersAfterExit<T extends Record<string, string>>(filters: T, exitedCode: string): T {
+  if (filters.code !== exitedCode) return filters;
+  const { code: _exited, ...rest } = filters;
+  return rest as T;
+}
+
 /** Determine the outcome of a gate-out attempt (scanAndGateOut). */
 export function exitOutcome(result: WriteableResult): ExitOutcome {
   if (result.outcome === 'unknown') {

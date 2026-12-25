@@ -14,6 +14,7 @@ import {
   FileCheck,
   ExternalLink,
 } from 'lucide-react';
+import type { NavigationContext } from '../navigation';
 import type { NavTabId } from '../navigation-modules';
 
 import { useCommandAction, CommandNotice } from './useCommandAction';
@@ -21,11 +22,20 @@ import { useFormValidation, FormErrors } from './useFormValidation';
 import { CollectionState, ConfirmedResourceValue, DetailAvailability } from './CollectionState';
 import { API_BASE_URL } from '../services/api/client';
 import { handoverExceptionActions } from './handover-exception-actions';
-import { HANDOVER_STATUS_LABELS, handoverStatusLabel } from './handover-status';
+import {
+  HANDOVER_STATUS_LABELS,
+  handoverConfirmationLabel,
+  handoverForVisit,
+  handoverNextStep,
+  handoverStatusLabel,
+  visitToOpenAfterCreate,
+} from './handover-status';
 
 interface HandoversViewProps {
-  onNavigate: (tab: NavTabId, contextId?: string) => void;
+  onNavigate: (tab: NavTabId, contextId?: string, context?: NavigationContext) => void;
   targetHandoverId?: string;
+  /** Opens the handover of this container, or offers to create one. */
+  targetVisitId?: string;
 }
 
 function HandoverExceptionForm({ handover }: { handover: TransportHandover }) {
@@ -91,7 +101,7 @@ function handoverPartnerChoices(
     .map(p => ({ id: p.id, partnerCode: p.partnerCode, partnerName: p.partnerName }));
 }
 
-export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, targetHandoverId }) => {
+export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, targetHandoverId, targetVisitId }) => {
   const {
     currentUser,
     handovers,
@@ -132,8 +142,31 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
   // An explicit destination must never borrow the first unrelated entity.
   const selectedHandover = targetHandoverId
     ? handovers.find((h) => h.id === targetHandoverId) ?? null
-    : selectedHandoverState;
+    : targetVisitId
+      ? handoverForVisit(handovers, targetVisitId, selectedHandoverState) ?? null
+      : selectedHandoverState;
   const handoverLoadState = resourceStatus?.handovers ?? (isLoading ? 'loading' : 'ready');
+  const targetVisit = targetVisitId ? containerVisits.find((c) => c.id === targetVisitId) : undefined;
+  // What the detail pane says when the requested destination has nothing to show.
+  const missingTarget = () => {
+    if (handoverLoadState === 'loading') return 'Đang tải lệnh bàn giao được yêu cầu…';
+    if (handoverLoadState === 'forbidden') return 'Bạn không có quyền xem lệnh bàn giao này.';
+    if (handoverLoadState === 'error' || handoverLoadState === 'stale')
+      return 'Chưa tải được lệnh bàn giao được yêu cầu. Hãy tải lại dữ liệu để kiểm tra.';
+    if (targetHandoverId)
+      return 'Không tìm thấy lệnh bàn giao được yêu cầu. Hãy quay về danh sách để chọn lại.';
+    if (!targetVisit)
+      return emptyNotice('containerVisits', 'Không tìm thấy container được yêu cầu. Hãy quay về danh sách để chọn lại.');
+    return targetVisit.state === 'EXITED'
+      ? `Container ${targetVisit.containerNumber} chưa có lệnh bàn giao.`
+      : `Container ${targetVisit.containerNumber} chưa ra cổng nên chưa thể bàn giao.`;
+  };
+  const offerCreate =
+    handoverLoadState === 'ready' && !targetHandoverId && targetVisit?.state === 'EXITED' && can('handover.create');
+
+  // Still loading, or a known container without a handover: nothing went wrong.
+  const missingIsInfo =
+    handoverLoadState === 'loading' || (handoverLoadState === 'ready' && !targetHandoverId && !!targetVisit);
 
   useEffect(() => {
     setSelectedHandover(
@@ -225,6 +258,8 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
     if (res?.success && res.handover) {
       setSelectedHandover(res.handover);
       setShowCreateModal(false);
+      const openVisit = visitToOpenAfterCreate({ handoverId: targetHandoverId, visitId: targetVisitId }, cont.id);
+      if (openVisit) onNavigate('handovers', undefined, { visitId: openVisit });
     }
   };
 
@@ -473,7 +508,7 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
               {/* State Machine Stepper */}
               <div>
                 <div className="font-bold text-slate-700 uppercase tracking-wider text-caption mb-3">
-                  Tiến trình Vòng đời Bàn giao (State Machine Lifecycle)
+                  Tiến trình bàn giao
                 </div>
                 <div className="grid grid-cols-6 gap-2 text-center">
                   {[
@@ -519,7 +554,7 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
                   <div>
                     Mã đối tác:{' '}
                     <strong className="font-mono text-blue-700">
-                      {selectedHandover.partnerClientId}
+                      {selectedHandover.partnerCode ?? '-'}
                     </strong>
                   </div>
                   <div>
@@ -556,19 +591,7 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
                 <div>
                   <div className="font-bold text-blue-950">Trạng thái bàn giao:</div>
                   <div className="text-blue-800 text-caption">
-                    {selectedHandover.status === 'DRAFT' &&
-                      'Chuyển sang READY_FOR_HANDOVER để khóa dữ liệu và cấp API token cho đối tác.'}
-                    {selectedHandover.status === 'READY_FOR_HANDOVER' &&
-                      'Đối tác nhận và xác nhận lệnh qua API tích hợp.'}
-                    {selectedHandover.status === 'PARTNER_ACCEPTED' &&
-                      'Xe đã nhận container, xuất bãi và khởi hành trên đường.'}
-                    {selectedHandover.status === 'IN_TRANSIT' &&
-                      'Xe đã đến kho đích. Đối tác nộp biên bản giao nhận POD.'}
-                    {selectedHandover.status === 'PARTNER_CONFIRMED' &&
-                      'Đối tác báo đã giao kho. ICD kiểm tra biên nhận và xác nhận nghiệm thu.'}
-                    {(selectedHandover.status === 'ICD_CONFIRMED' ||
-                      selectedHandover.status === 'COMPLETED') &&
-                      'ICD đã xác nhận hoàn tất bàn giao. Xem lịch sử xác nhận bên dưới.'}
+                    {handoverNextStep(selectedHandover.status)}
                   </div>
                 </div>
 
@@ -582,15 +605,6 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
                     >
                       Sẵn sàng Bàn giao
                     </button>
-                  )}
-
-                  {['READY_FOR_HANDOVER', 'PARTNER_ACCEPTED', 'IN_TRANSIT'].includes(
-                    selectedHandover.status,
-                  ) && (
-                    <p className="text-sm text-blue-700">
-                      Đang chờ xác nhận qua API của đối tác. Dùng Tải lại dữ liệu để cập nhật tiến
-                      trình.
-                    </p>
                   )}
 
                   {['PARTNER_CONFIRMED', 'DISPUTED'].includes(selectedHandover.status) && (
@@ -640,8 +654,8 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
                       >
                         <div className="flex items-center justify-between">
                           <div className="flex items-center space-x-2">
-                            <span className="px-2 py-1 bg-blue-100 text-blue-800 font-mono font-bold text-caption rounded">
-                              {conf.confirmationType}
+                            <span className="px-2 py-1 bg-blue-100 text-blue-800 font-bold text-caption rounded">
+                              {handoverConfirmationLabel(conf.confirmationType)}
                             </span>
                             <span className="font-bold text-slate-800">{conf.actor}</span>
                           </div>
@@ -675,21 +689,25 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
                 )}
               </div>
             </div>
-          ) : targetHandoverId ? (
+          ) : targetHandoverId || targetVisitId ? (
             <div
-              role={handoverLoadState === 'loading' ? 'status' : 'alert'}
+              role={missingIsInfo ? 'status' : 'alert'}
               className="bg-white rounded-xl border border-slate-200 p-6 text-sm text-slate-700 space-y-3"
             >
-              <p>
-                {handoverLoadState === 'loading'
-                  ? 'Đang tải lệnh bàn giao được yêu cầu…'
-                  : handoverLoadState === 'forbidden'
-                    ? 'Bạn không có quyền xem lệnh bàn giao này.'
-                    : handoverLoadState === 'error' || handoverLoadState === 'stale'
-                      ? 'Chưa tải được lệnh bàn giao được yêu cầu. Hãy tải lại dữ liệu để kiểm tra.'
-                      : 'Không tìm thấy lệnh bàn giao được yêu cầu. Hãy quay về danh sách để chọn lại.'}
-              </p>
-              <div className="flex flex-wrap gap-3">
+              <p>{missingTarget()}</p>
+              <div className="flex flex-wrap items-center gap-3">
+                {offerCreate && targetVisitId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedContVisitId(targetVisitId);
+                      setShowCreateModal(true);
+                    }}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg shadow-xs"
+                  >
+                    Tạo lệnh bàn giao cho container này
+                  </button>
+                )}
                 {(handoverLoadState === 'error' || handoverLoadState === 'stale') && (
                   <button
                     type="button"
@@ -775,18 +793,18 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono font-bold bg-white disabled:bg-slate-100 disabled:text-slate-400"
                   >
                     {exitedVisits.length === 0 ? (
-                      <option value="">— Không có container EXITED —</option>
+                      <option value="">— Không có container đã ra cổng —</option>
                     ) : (
                       exitedVisits.map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.containerNumber} — {c.consigneeName} (EXITED)
+                          {c.containerNumber} — {c.consigneeName}
                         </option>
                       ))
                     )}
                   </select>
                   {exitedVisits.length === 0 && (
                     <p className="text-xs text-amber-700 mt-1" role="status">
-                      {emptyNotice('containerVisits', 'Không có container nào đã ra cổng (EXITED) để bàn giao.')}
+                      {emptyNotice('containerVisits', 'Không có container nào đã ra cổng để bàn giao.')}
                     </p>
                   )}
                 </div>
@@ -797,7 +815,7 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
                       htmlFor="handovers-selected-partner-client-id"
                       className="block font-semibold text-slate-700 mb-1"
                     >
-                      Đối tác vận tải (Partner)*
+                      Đối tác vận tải*
                     </label>
                     <select
                       required
@@ -830,7 +848,7 @@ export const HandoversView: React.FC<HandoversViewProps> = ({ onNavigate, target
                       htmlFor="handovers-selected-warehouse-id"
                       className="block font-semibold text-slate-700 mb-1"
                     >
-                      Kho nhận đích (Warehouse)*
+                      Kho nhận đích*
                     </label>
                     <select
                       required

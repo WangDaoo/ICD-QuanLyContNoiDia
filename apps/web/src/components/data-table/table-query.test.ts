@@ -140,3 +140,12 @@ test('a URL carrying table params replaces the remembered query, so the menu reo
   assert.equal(queryToRemember(CONFIG, '?tab=x', 'status=SCHEDULED'), 'status=SCHEDULED');
   assert.equal(queryToRemember(CONFIG, '', null), null);
 });
+
+test('a patch computed from the state sees what the user changed meanwhile', () => {
+  const current = { ...defaultTableState(CONFIG), page: 4, filters: { code: 'GP-1', plate: '51C' } };
+  const next = applyPatch(current, (state) => ({
+    filters: Object.fromEntries(Object.entries(state.filters).filter(([key]) => key !== 'code')),
+  }));
+  assert.deepEqual(next.filters, { plate: '51C' });
+  assert.equal(next.page, 1);
+});

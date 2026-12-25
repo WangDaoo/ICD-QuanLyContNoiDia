@@ -322,6 +322,7 @@ import { errorStatus, errorMessage, readFailureState, type ResourceStatus, type 
 import { resolveContainerIds } from '../components/truck-visits/container-numbers';
 import { getSafetyReadStatus, mergeSafetyRecords, type VisitSafetyStatus } from '../services/visit-safety-data';
 import { canReadRoute } from '../services/read-permissions';
+import { gateOutBlockedMessage } from '../services/readiness-labels';
 
 export interface HandoverPartnerOption {
   id: string;
@@ -780,7 +781,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const canGateOut = scan.canGateOut === true;
       return { success: true, gatePass, visitId, canGateOut, message: canGateOut
         ? `Đã xác thực phiếu ${gatePass.code} (${gatePass.containerNumber}). Đối chiếu xe và người nhận trước khi xuất cổng.`
-        : 'Chưa đủ điều kiện xuất cổng: ' + (asStrings(asRecord(scan.readiness).blockers).join(', ') || gatePass.status) };
+        : gateOutBlockedMessage(asStrings(asRecord(scan.readiness).blockers), gatePass.status) };
     } catch (error: unknown) { return { success: false, message: errorMessage(error) }; }
   };
 

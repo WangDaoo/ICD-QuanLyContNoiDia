@@ -366,6 +366,7 @@ export function mapTransportHandoverDto(input: unknown): TransportHandover {
         asRecord(visit.container).type,
     ),
     partnerClientId: asString(dto?.partnerApiClientId ?? dto?.partnerClientId ?? partner?.id),
+    partnerCode: asOptionalString(partner?.partnerCode),
     partnerName: asString(dto?.partnerName ?? partner?.partnerName ?? partner?.name, '-'),
     warehouseId: asString(dto?.warehouseId ?? warehouse?.id),
     warehouseName: asString(dto?.warehouseName ?? warehouse?.name ?? dto?.destination, '-'),

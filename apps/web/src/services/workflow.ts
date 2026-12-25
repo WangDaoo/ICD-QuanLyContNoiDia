@@ -60,7 +60,7 @@ export const CHECKPOINT_LABELS: Record<string, string> = {
   OPERATIONAL_HOLD: 'Container đang bị giữ (hold)',
   REPAIR_PENDING: 'Container hỏng chưa sửa xong',
   RELEASE_ORDER_MISSING: 'Chưa có lệnh xuất hàng hợp lệ',
-  OUTBOUND_APPOINTMENT_MISSING: 'Chưa có lịch hẹn xe ra',
+  OUTBOUND_APPOINTMENT_MISSING: 'Chưa có lịch hẹn xe ra còn hiệu lực',
 };
 
 export function checkpointLabel(code: string): string {

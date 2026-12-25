@@ -8,6 +8,9 @@ const reasons: Record<string,string> = {
   ACTIVE_YARD_OPERATION: 'Còn tác nghiệp bãi đang thực hiện.',
   INSPECTION_HOLD: 'Container đang bị giữ để kiểm định.',
   OPERATIONAL_HOLD: 'Container đang bị giữ theo nghiệp vụ.',
+  REPAIR_PENDING: 'Container hỏng chưa sửa xong.',
+  RELEASE_ORDER_MISSING: 'Chưa có lệnh xuất hàng hợp lệ.',
+  OUTBOUND_APPOINTMENT_MISSING: 'Chưa có lịch hẹn xe ra còn hiệu lực.',
 };
 export function explainGateBlocker(value: string | {code?:string;message?:string}): string {
   if (typeof value !== 'string' && value.message) return value.message;

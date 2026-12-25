@@ -40,6 +40,8 @@ test('workflow stage helpers', () => {
   assert.equal(workflowStageLabel('UNDER_REPAIR'), 'Đang sửa');
   assert.equal(workflowStageLabel('PENDING'), null);
   assert.equal(checkpointLabel('REPAIR_PENDING'), 'Container hỏng chưa sửa xong');
+  // An appointment past its slot also fails this check, so the label must not claim none was booked.
+  assert.equal(checkpointLabel('OUTBOUND_APPOINTMENT_MISSING'), 'Chưa có lịch hẹn xe ra còn hiệu lực');
   assert.equal(checkpointLabel('SOMETHING_NEW'), 'SOMETHING_NEW');
 });
 

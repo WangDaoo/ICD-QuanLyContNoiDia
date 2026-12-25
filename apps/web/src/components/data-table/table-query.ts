@@ -52,6 +52,9 @@ export interface TableError {
 
 export type TableApiParams = Record<string, string | number>;
 
+/** Use the function form after an await: the user may have changed the table in the meantime. */
+export type TableQueryPatch = Partial<TableQueryState> | ((state: TableQueryState) => Partial<TableQueryState>);
+
 export interface TableQueryApi<Row> {
   state: TableQueryState;
   rows: Row[];
@@ -60,7 +63,7 @@ export interface TableQueryApi<Row> {
   error: TableError | null;
   setStatus: (status: string) => void;
   setFilter: (key: string, value: string) => void;
-  patchState: (patch: Partial<TableQueryState>) => void;
+  patchState: (patch: TableQueryPatch) => void;
   setSort: (sortBy: string) => void;
   setPage: (page: number) => void;
   setPageSize: (pageSize: PageSize) => void;
@@ -187,8 +190,9 @@ export function toApiParams(config: TableConfig, state: TableQueryState): TableA
   return params;
 }
 
-export function applyPatch(state: TableQueryState, patch: Partial<TableQueryState>): TableQueryState {
-  return { ...state, ...patch, page: Math.min(MAX_PAGE, Math.max(1, Math.trunc(patch.page ?? 1) || 1)) };
+export function applyPatch(state: TableQueryState, patch: TableQueryPatch): TableQueryState {
+  const change = typeof patch === 'function' ? patch(state) : patch;
+  return { ...state, ...change, page: Math.min(MAX_PAGE, Math.max(1, Math.trunc(change.page ?? 1) || 1)) };
 }
 
 export function nextSort(state: TableQueryState, sortBy: string): Pick<TableQueryState, 'sortBy' | 'sortOrder'> {

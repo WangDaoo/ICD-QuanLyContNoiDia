@@ -194,6 +194,10 @@ describe('CheckpointService.evaluate', () => {
     // Operators read these messages on the gate and inspector screens, where the document is "lệnh xuất hàng".
     expect(evaluation.results[1]?.message).toBe('Chưa có lệnh xuất hàng đã duyệt, còn hiệu lực cho container này.');
     expect(evaluation.results.map((result) => result.message).join(' ')).not.toContain('Release Order');
+    // An appointment past its slot fails too, so the text must not claim that none was booked.
+    expect(evaluation.results[2]?.message).toBe(
+      'Chưa có lịch hẹn xe ra còn hiệu lực cho container hoặc cho lệnh xuất hàng của container.',
+    );
     expect(db.releaseOrderItem.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({

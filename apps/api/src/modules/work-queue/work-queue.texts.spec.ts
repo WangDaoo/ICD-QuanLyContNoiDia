@@ -1,5 +1,6 @@
 import { WorkQueueService } from './work-queue.service';
 import { WorkQueueUrgencyService } from './work-queue-urgency.service';
+import { checkpointCodeLabel } from './work-queue-texts';
 import type { PrismaService } from '../../database/prisma.service';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user.types';
 
@@ -15,6 +16,10 @@ describe('WorkQueueService task texts', () => {
     const actor = { icdId: 'icd-1', roleCodes: ['ADMIN'], permissionCodes } as AuthenticatedUser;
     return service.getWorkQueue(actor, { page: 1, pageSize: 50, sortOrder: 'desc' }).then((result) => result.data);
   }
+
+  it('does not claim that no exit appointment was booked when it may only be past its slot', () => {
+    expect(checkpointCodeLabel('OUTBOUND_APPOINTMENT_MISSING')).toBe('Chưa có lịch hẹn xe ra còn hiệu lực');
+  });
 
   it('shows the gate-in arrival time as Vietnam local time', async () => {
     const truck = {

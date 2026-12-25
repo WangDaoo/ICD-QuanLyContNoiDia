@@ -258,7 +258,7 @@ export class CheckpointService {
       outbound.status !== 'MATCHED',
       {
         pass: 'Đã có lịch hẹn xe ra cho container.',
-        fail: 'Chưa có lịch hẹn xe ra cho container hoặc cho lệnh xuất hàng của container.',
+        fail: 'Chưa có lịch hẹn xe ra còn hiệu lực cho container hoặc cho lệnh xuất hàng của container.',
         skipped: 'Không bắt buộc lịch hẹn xe ra.',
       },
     );

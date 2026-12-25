@@ -77,7 +77,7 @@ test('Vietnamese labels are not followed by an English gloss in brackets', () =>
     .filter((file) => !file.endsWith('mockData.ts'))
     .flatMap((file) =>
       readFileSync(file, 'utf8').split('\n').flatMap((line, index) =>
-        /\((Gate Pass|Readiness Pass|IN_YARD|Container Lifecycle Events|Gate-in|Gate-out|Yard Staff|Truck Visit|OVERDUE|HIGH|MEDIUM|NORMAL|Yard Assign|Billing|Review POD|Urgency|Consignee|Readiness|Retry Transmission)\)/.test(withoutComments(line))
+        /\((Gate Pass|Readiness Pass|IN_YARD|Container Lifecycle Events|Gate-in|Gate-out|Yard Staff|Truck Visit|OVERDUE|HIGH|MEDIUM|NORMAL|Yard Assign|Billing|Review POD|Urgency|Consignee|Readiness|Retry Transmission|Partner|Warehouse|EXITED|State Machine Lifecycle)\)/.test(withoutComments(line))
           ? [`${relative(srcDir, file)}:${index + 1}: ${line.trim()}`]
           : []));
   assert.deepEqual(offenders, []);
@@ -92,5 +92,14 @@ test('the dashboard and EDI screens use Vietnamese words', () => {
         /Gate Appointment|Shipping Lines|Đã release|Dispatcher|Gate-in và Gate-out|Outbox EDI|^\s*(Outbox|Routes|Alerts|Templates)\s*$|Idempotency Key|Partner Target|Outbound Format|>Transport<|Transport \$|'ENABLED'|'Copy'|Gate (In|Out)<|từ API/.test(withoutComments(line))
           ? [`${relative(srcDir, file)}:${index + 1}: ${line.trim()}`]
           : []));
+  assert.deepEqual(offenders, []);
+});
+
+test('the handover screen names states in Vietnamese, never by their code', () => {
+  const offenders = readFileSync(join(componentsDir, 'HandoversView.tsx'), 'utf8').split('\n').flatMap((line, index) => {
+    // Quoted codes are values the program compares; anything else is text on screen.
+    const text = withoutComments(line).replace(/'[A-Z_]+'/g, '');
+    return /READY_FOR_HANDOVER|EXITED|State Machine|API token/.test(text) ? [`${index + 1}: ${line.trim()}`] : [];
+  });
   assert.deepEqual(offenders, []);
 });

@@ -20,6 +20,7 @@ import {
   type TableMeta,
   type TablePage,
   type TableQueryApi,
+  type TableQueryPatch,
   type TableQueryState,
 } from './table-query';
 
@@ -129,7 +130,7 @@ export function useTableQuery<Row>(
   }, [paramsKey, reloadToken, commit]);
 
   const patchState = useCallback(
-    (patch: Partial<TableQueryState>) => commit(applyPatch(stateRef.current, patch)),
+    (patch: TableQueryPatch) => commit(applyPatch(stateRef.current, patch)),
     [commit],
   );
 

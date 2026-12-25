@@ -43,6 +43,8 @@ export interface GatePassDetailProps {
   onClose: () => void;
   /** Set only for the pass scanned in this session with `canGateOut` (spec §6.2). */
   onGateOut?: () => void;
+  /** The user may let trucks out but has not scanned this pass yet; the drawer then says how. */
+  needsScan?: boolean;
   /**
    * Called once when the QR fetch returns 409 or 404, so the parent can reload the table
    * to reflect a stale row (e.g. the pass was cancelled since the page last loaded).
@@ -55,7 +57,7 @@ const BUTTON =
 const PRIMARY =
   'inline-flex items-center gap-1 rounded bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60';
 
-export function GatePassDetail({ row, canViewQr, now = Date.now(), onClose, onGateOut, onStale }: GatePassDetailProps) {
+export function GatePassDetail({ row, canViewQr, now = Date.now(), onClose, onGateOut, needsScan = false, onStale }: GatePassDetailProps) {
   const [qr, setQr] = useState<QrState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [printError, setPrintError] = useState('');
@@ -140,7 +142,12 @@ export function GatePassDetail({ row, canViewQr, now = Date.now(), onClose, onGa
       title={`Phiếu ${row.code}`}
       onClose={onClose}
       footer={
-        <div className="flex justify-end gap-2">
+        <div className="flex items-center justify-end gap-2">
+          {needsScan && !onGateOut && row.status === 'ACTIVE' && !pastExpiry && (
+            <p className="mr-auto text-xs text-slate-600">
+              Muốn cho xe ra: đóng ngăn này rồi quét mã QR của phiếu ở ô &quot;Tra cứu phiếu ra cổng&quot;.
+            </p>
+          )}
           {canViewQr && !pastExpiry && (
             <button type="button" onClick={print} disabled={qrDisplay.kind !== 'ready'} className={BUTTON}>
               In

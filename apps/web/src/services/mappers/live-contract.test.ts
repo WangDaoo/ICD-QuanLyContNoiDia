@@ -18,6 +18,13 @@ assert.equal(
   }).partnerName,
   'Live partner',
 );
+assert.equal(
+  mapTransportHandoverDto({
+    partnerApiClientId: 'partner',
+    partnerApiClient: { id: 'partner', partnerCode: 'LIVE-01', partnerName: 'Live partner' },
+  }).partnerCode,
+  'LIVE-01',
+);
 
 const visit = mapContainerVisitDto({
   id: 'visit',
